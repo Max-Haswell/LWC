@@ -286,12 +286,22 @@ public class LWC {
     }
 
     /**
-     * Restore the direction the block is facing for when 1.8 broke it
+     * Restore the direction the block is facing for when 1.8 broke it.
+     * <p/>
+     * In 1.7.10 the chest data byte is already correct and its low two bits are
+     * not the facing at all (1 = NORTH, 2 = SOUTH, 3 = WEST, 4 = EAST), so the
+     * whole routine is a 1.8+ only workaround and must not run on 1.7 servers.
      *
      * @param block
      */
     public void adjustChestDirection(Block block, BlockFace face) {
         if (block.getType() != Material.CHEST) {
+            return;
+        }
+
+        // nothing to fix on 1.7.10, applying the 1.8 mapping here would rewrite
+        // the chest data byte to an invalid value
+        if (getApiVersion() < 8) {
             return;
         }
 
@@ -2034,6 +2044,37 @@ public class LWC {
      */
     public double getVersion() {
         return Double.parseDouble(plugin.getDescription().getVersion());
+    }
+
+    /**
+     * Server API version derived from {@link Bukkit#getBukkitVersion()}.
+     * <p/>
+     * 1.7.x reports "1.7.10-R0.1-SNAPSHOT" and returns 7, 1.8.x returns 8.
+     * Used to keep 1.8-only workarounds away from 1.7 servers (e.g. HaswellCore,
+     * the 1.7.10 Crucible/Thermos fork).
+     *
+     * @return the minor API version, 0 when it cannot be determined
+     */
+    public static int getApiVersion() {
+        String version = Bukkit.getBukkitVersion();
+
+        if (version == null || version.isEmpty()) {
+            return 0;
+        }
+
+        // "1.7.10-R0.1-SNAPSHOT" and "1.8.8-R0.1-SNAPSHOT" both expose the
+        // minor version in the second component, which is all we need here
+        String[] parts = version.split("\\.");
+
+        if (parts.length < 2) {
+            return 0;
+        }
+
+        try {
+            return Integer.parseInt(parts[1].replaceAll("\\D.*$", ""));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**

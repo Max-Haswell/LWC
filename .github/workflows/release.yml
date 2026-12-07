@@ -8,7 +8,8 @@ on:
 permissions:
   contents: write
 
-# Only the newest release matters: a new push supersedes an in-flight build
+# A new push supersedes an in-flight build of the same ref; published releases
+# are never removed, so the version history on the releases page keeps growing
 concurrency:
   group: release
   cancel-in-progress: true
@@ -81,6 +82,13 @@ jobs:
           unzip -l "$jar" | grep -q "org/sqlite/JDBC.class"
           unzip -l "$jar" | grep -q "com/mysql/cj/jdbc/Driver.class"
           unzip -p "$jar" META-INF/MANIFEST.MF | grep -qi "Implementation-Version: ${version}"
+          # the plugin must stay loadable on 1.7.10 servers (HaswellCore / Thermos):
+          # no API newer than Java 8 bytecode and no 1.8-only Bukkit classes
+          unzip -p "$jar" com/griefcraft/lwc/LWCPlugin.class | od -An -tu1 -j6 -N2 | tr -s ' ' | grep -q " 52"
+          if unzip -l "$jar" | grep -qE "org/bukkit/(Material|Block|entity)/.*BlockData"; then
+            echo "::error::1.8+ only Bukkit classes found in the artifact"
+            exit 1
+          fi
           # locales must be valid UTF-8 (no mojibake after resource handling)
           for locale in en ru hu; do
             unzip -p "$jar" "lang/lwc_${locale}.properties" | iconv -f UTF-8 -t UTF-8 > /dev/null

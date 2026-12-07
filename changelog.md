@@ -1,33 +1,40 @@
+### 4.5.6
+# 4.5.6
+* **NEW**: описания изменений теперь на русском — changelog и таблица «Внесённые изменения» в релизах ведутся на русском языке
+* **FIX**: совместимость с ядром **HaswellCore** (1.7.10, форк Crucible/Thermos) — убран 1.8-специфичный фикс ориентации сундука, который на 1.7.10 писал в data-байт недопустимое значение (`LWC#getApiVersion()` теперь отсекает такие правки)
+* **FIX**: драйвер MySQL ищется сначала как `com.mysql.cj.jdbc.Driver` (убирает предупреждение `Loading class 'com.mysql.jdbc.Driver' ... deprecated` в логе сервера), с откатом на старый класс и реестр `DriverManager`
+* **FIX**: в release-workflow добавлена проверка, что артефакт собран под Java 8 (major 52) и не тянет классы Bukkit 1.8+, иначе релиз падает
+
 ### 4.5.5
 # 4.5.5
-* **NEW**: releases are no longer deleted — the full version history stays on the releases page and every new version is simply added on top
-* **FIX**: the Russian locale was missing 24 strings (doors, fence gates, trapped/ender chest, `/climits`, `/cstatus`, no-spam and expire messages) — they are translated now
-* **FIX**: `protection.admin.view.noexist`, `.noinventory`, `.viewing`, `protection.create.status.notsign` and `help.flags.redstone.allow|deny` were missing from the English locale, so `/lwc admin view` printed nothing to English players — added
-* **FIX**: the Russian `climited-basic` typo key was removed, and `help.flags` no longer says redstone *may* open doors when the flag allows it to
-* **NEW**: `tools/check-locales.py` compares every locale against `lwc_en.properties` and reports missing/extra keys, duplicates, empty values, broken `%placeholders%`, invalid UTF-8 and untranslated lines
+* **NEW**: релизы больше не удаляются — полная история версий остаётся на странице релизов, новая версия просто добавляется сверху
+* **FIX**: в русской локали не хватало 24 строк (двери, калитки, сундук-ловушка и эндер-сундук, `/climits`, `/cstatus`, сообщения режима nospam и истечения срока защиты) — теперь переведены
+* **FIX**: в английской локали отсутствовали `protection.admin.view.noexist`, `.noinventory`, `.viewing`, `protection.create.status.notsign` и `help.flags.redstone.allow|deny`, из-за чего `/lwc admin view` ничего не выводил англоязычным игрокам — добавлены
+* **FIX**: из русской локали удалён ключ-опечатка `climited-basic`, а `help.flags` больше не пишет, что редстоун *может* открывать двери, когда флаг это разрешает
+* **NEW**: `tools/check-locales.py` сравнивает любую локаль с `lwc_en.properties` и сообщает об отсутствующих и лишних ключах, дубликатах, пустых значениях, сломанных `%плейсхолдерах%`, неверном UTF-8 и непереведённых строках
 
 ### 4.5.4
 # 4.5.4
-* **NEW**: the SQLite and MySQL/MariaDB drivers are bundled in the plugin jar — LWC no longer downloads anything at startup and works on servers without internet access
-* **NEW**: the update check (`core.updateNotifier`) now looks at LWC's own GitHub releases and prints a console notice when a newer version is out; it fails silently when the server is offline
-* **NEW**: MariaDB is fully supported — `database.adapter: mariadb` is accepted (`mysql` keeps working), and the connection is opened with UTF-8 and without SSL
-* **FIX**: the console spam "The updater ran into a minor issue: update.griefcraft.com" is gone together with the dead file host
-* **FIX**: `/lwc admin version` no longer throws when the update check cannot reach GitHub
-* **FIX**: the jar manifest now carries the build version, so version comparisons are exact
+* **NEW**: драйверы SQLite и MySQL/MariaDB вшиты в jar-файл плагина — LWC больше ничего не скачивает при запуске и работает на серверах без доступа к интернету
+* **NEW**: проверка обновлений (`core.updateNotifier`) теперь смотрит на собственные релизы LWC на GitHub и пишет в консоль сообщение, если вышла новая версия; без интернета молча пропускается
+* **NEW**: MariaDB полностью поддерживается — принимается `database.adapter: mariadb` (`mysql` продолжает работать), соединение открывается в UTF-8 и без SSL
+* **FIX**: убран спам в консоли «The updater ran into a minor issue: update.griefcraft.com» — вместе с умершим файлохостингом
+* **FIX**: `/lwc admin version` больше не падает, когда проверка обновлений не может достучаться до GitHub
+* **FIX**: в манифест jar-файла теперь пишется версия сборки, поэтому сравнение версий точное
 
 ### 4.5.2
 # 4.5.2
-* **FIX**: the project builds again — dead Maven repositories (`md-5`, `mcstats`, `kitteh`) replaced with live ones, dead `bPermissions`/MCStats dependencies removed, locale files kept out of resource filtering
-* **NEW**: releases are built and published automatically on every plugin change (`Release` workflow) with a single artifact, `LWC-v<version>.jar`
-* **NEW**: release notes are generated from this changelog as a "Внесённые изменения" table
-* **FIX**: `StringUtil.capitalizeFirstLetter` threw `ArrayIndexOutOfBoundsException` for strings ending with a space (hit by flag/type names)
-* **FIX**: `lwc_hu.properties` was not valid UTF-8, which broke the build
+* **FIX**: проект снова собирается — мёртвые Maven-репозитории (`md-5`, `mcstats`, `kitteh`) заменены рабочими, удалены нерабочие зависимости `bPermissions`/MCStats, файлы локалей исключены из фильтрации ресурсов
+* **NEW**: релизы собираются и публикуются автоматически при каждом изменении плагина (workflow `Release`) единым артефактом `LWC-v<версия>.jar`
+* **NEW**: описание релиза генерируется из этого changelog в виде таблицы «Внесённые изменения»
+* **FIX**: `StringUtil.capitalizeFirstLetter` выбрасывал `ArrayIndexOutOfBoundsException` на строках, заканчивающихся пробелом (проявлялось на именах флагов и типов)
+* **FIX**: `lwc_hu.properties` был не в UTF-8, из-за чего падала сборка
 
 ### 4.5.1
 # 4.5.1
-* **NEW**: LWC is built as a **release** version only (`-SNAPSHOT` is rejected by the build)
-* **NEW**: the version is kept in the `VERSION` file and mirrored into all pom files
-* **NEW**: every plugin change bumps the patch version (`tools/version.sh bump`, git `pre-commit` hook via `tools/install-git-hooks.sh`); e.g. `4.5.0` → `4.5.1`
+* **NEW**: плагин собирается только как **релизная** версия (`-SNAPSHOT` отвергается сборкой)
+* **NEW**: версия хранится в файле `VERSION` и дублируется во все pom-файлы
+* **NEW**: каждое изменение плагина поднимает патч-версию (`tools/version.sh bump`, git-хук `pre-commit` из `tools/install-git-hooks.sh`); например, `4.5.0` → `4.5.1`
 
 ### 4.3.1
 # 4.3.1

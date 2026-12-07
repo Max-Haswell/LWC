@@ -1,0 +1,81 @@
+# Совместимость с HaswellCore (Minecraft 1.7.10)
+
+[HaswellCore](https://github.com/Max-Haswell/HaswellCore) — серверное ядро 1.7.10,
+форк Crucible (линия Thermos/Cauldron): грузит моды Forge и плагины Bukkit одновременно.
+LWC собирается под Spigot API **1.8.8**, поэтому совместимость с 1.7.10 проверяется отдельно.
+
+## Итог проверки
+
+| Что проверялось | Результат |
+|---|---|
+| 60 импортируемых классов `org.bukkit.*` | все есть в `bukkit/src/main/java` ядра |
+| 26 классов bukkit-событий | все есть |
+| Материалы (`Material.*`, всего 26 в коде) | все есть, включая `HOPPER`, `TRAPPED_CHEST`, `ENDER_CHEST` |
+| `getTypeId()`, `getData()`, `setData(byte)` | есть (1.7.10 API) |
+| `ItemStack#getDurability()`, `getItemMeta()` | есть |
+| `effect.DOOR_TOGGLE` | есть |
+| `getOnlinePlayers()` → `Collection` | есть |
+| NMS/`org.bukkit.craftbukkit` импорты | отсутствуют — плагин чистый API |
+| Java-байткод | target 1.7 (major 51), запускается на Java 8 ядра |
+| `class-loader-of: LWC` (LWC-Economy) | ядро читает ключ (`PluginDescriptionFile#getClassLoaderOf`), общий реестр классов Cauldron один на всех |
+
+## Что было исправлено
+
+### 1. Фикс ориентации сундука ломал data-байт на 1.7.10
+`LWC#adjustChestDirection()` — обходной путь для бага 1.8, где `MaterialData` перестала
+хранить направление сундука. В 1.7.10 data-байт сундука **уже** правильный, а младшие
+два бита — это не направление (`1 = NORTH, 2 = SOUTH, 3 = WEST, 4 = EAST`), поэтому
+процедура записывала в блок недопустимое значение.
+
+Администратор мог вызвать это командой `/lwc fix` на сундуке.
+Теперь правка выполняется только при `LWC.getApiVersion() >= 8`.
+
+```java
+public static int getApiVersion() {
+    String version = Bukkit.getBukkitVersion();   // "1.7.10-R0.1-SNAPSHOT"
+    ...
+    return Integer.parseInt(parts[1].replaceAll("\\D.*$", ""));  // 7
+}
+```
+
+### 2. Предупреждение драйвера MySQL в логе
+Connector/J 8.0.33 содержит шим `com.mysql.jdbc.Driver`, который при загрузке пишет в stderr:
+
+```
+Loading class `com.mysql.jdbc.Driver'. This is deprecated. The new driver class is `com.mysql.cj.jdbc.Driver'.
+```
+
+Плагин загружал именно шим. Теперь сначала пробуется `com.mysql.cj.jdbc.Driver`
+(его конструктор объявляет `throws SQLException`, поэтому вместо `newInstance()`
+используется откат на `DriverManager.getDriver(...)`), затем старый класс.
+
+### 3. Проверка артефакта в CI
+В `.github/workflows/release.yml` добавлено:
+
+* major-версия байткода `LWCPlugin.class` должна быть **52** (Java 8) — релиз не соберётся,
+  если кто-то поднимет `<source>`/`<target>` выше;
+* в jar не должно быть классов `org/bukkit/.../BlockData` (появились в 1.8);
+* локали `en`, `ru`, `hu` проверяются `iconv` на валидный UTF-8.
+
+## Чего в ядре нет и почему это не проблема
+
+* `org.bukkit.entity.HangingBreakEvent` в API 1.7.10 отсутствует, но LWC его и не использует.
+  Рамки и картины плагин не защищает — это поведение upstream LWC, к версии ядра не относится.
+* `CreeperHeal` (`com.nitnelave.CreeperHeal.*`) — необязательная зависимость времени компиляции.
+  Классы CreeperHeal читаются только внутри `isCreeperHealActive()` после проверки
+  `getPlugin("CreeperHeal") != null`, поэтому без плагина загрузка LWC не падает.
+
+## Сборка LWC
+
+`pom.xml` собирает `mvn -B -Dmaven.javadoc.skip=true clean package` на JDK 8
+(`actions/setup-java`, `java-version: '8'`). Классы, которых нет в 1.7.10, в плагине
+не используются — это проверено по импортам, а не «на глаз».
+
+## Проверка на сервере
+
+1. Положите `LWC-v<версия>.jar` в `plugins/`.
+2. Запустите HaswellCore и убедитесь, что в логе нет `NoClassDefFoundError`/`NoSuchMethodError`.
+3. Проверьте `core.locale: ru` в `plugins/LWC/config/core.yml` — русские строки
+   должны отображаться без «кракозябр» (файлы в UTF-8, читаются через
+   `new InputStreamReader(..., "UTF-8")`).
+4. Для MariaDB: `database.adapter: mariadb` (или `mysql`), драйвер вшит в jar.

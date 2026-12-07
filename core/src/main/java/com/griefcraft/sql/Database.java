@@ -36,6 +36,7 @@ import com.griefcraft.util.config.Configuration;
 
 import java.sql.Connection;
 import java.sql.Driver;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -220,15 +221,42 @@ public abstract class Database {
         ClassLoader classLoader = Database.class.getClassLoader();
 
         // What class should we try to load?
-        String className = "";
+        // Connector/J 8 lives in com.mysql.cj.jdbc; the old com.mysql.jdbc.Driver
+        // shim prints a deprecation warning to stderr, so prefer the new one and
+        // fall back to the legacy name for older/driver-replaced servers.
+        String[] classNames;
         if (currentType == Type.MySQL) {
-            className = "com.mysql.jdbc.Driver";
+            classNames = new String[]{"com.mysql.cj.jdbc.Driver", "com.mysql.jdbc.Driver"};
         } else {
-            className = "org.sqlite.JDBC";
+            classNames = new String[]{"org.sqlite.JDBC"};
         }
 
-        // Load the driver class
-        Driver driver = (Driver) classLoader.loadClass(className).newInstance();
+        // Load the driver class. Connector/J 8 declares "throws SQLException" on its
+        // constructor, which newInstance() wraps into InstantiationException, so on
+        // failure we fall back to the driver registered through the SPI.
+        Driver driver = null;
+        for (String className : classNames) {
+            try {
+                driver = (Driver) classLoader.loadClass(className).newInstance();
+                break;
+            } catch (ClassNotFoundException e) {
+                // try the next class name
+            } catch (InstantiationException e) {
+                break;
+            } catch (IllegalAccessException e) {
+                break;
+            }
+        }
+
+        if (driver == null) {
+            // drivers bundled in the jar register themselves through META-INF/services
+            try {
+                driver = DriverManager.getDriver("jdbc:" + currentType.toString().toLowerCase() + ":");
+            } catch (SQLException e) {
+                log("The " + currentType + " driver is not available: " + e.getMessage());
+                return false;
+            }
+        }
 
         // Create the properties to pass to the driver
         Properties properties = new Properties();
