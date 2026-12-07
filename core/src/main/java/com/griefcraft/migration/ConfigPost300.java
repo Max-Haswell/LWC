@@ -119,10 +119,23 @@ public class ConfigPost300 implements MigrationUtility {
 
                 // if it's an int, convert it
                 if (blockId > 0) {
-                    protection = Material.getMaterial(blockId).toString().toLowerCase().replaceAll("block", "");
+                    // Material.getMaterial(id) is null above the vanilla range,
+                    // and the id in lwc.properties is exactly where a server owner
+                    // puts a modded block. Dereferencing it used to throw out of
+                    // the migration, so the old config file was never converted
+                    // and LWC started without any of its settings.
+                    Material material = Material.getMaterial(blockId);
 
-                    if (protection.endsWith("_")) {
-                        protection = protection.substring(0, protection.length() - 1);
+                    if (material == null) {
+                        // nothing to translate: keep the id, which is what the
+                        // new config accepts for a modded block anyway
+                        protection = protection.trim();
+                    } else {
+                        protection = material.toString().toLowerCase().replaceAll("block", "");
+
+                        if (protection.endsWith("_")) {
+                            protection = protection.substring(0, protection.length() - 1);
+                        }
                     }
                 }
 

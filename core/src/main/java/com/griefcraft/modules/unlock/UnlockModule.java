@@ -94,7 +94,15 @@ public class UnlockModule extends JavaModule {
                 return;
             }
 
-            if (protection.getPassword().equals(password)) {
+            // The password column is normally a SHA hash, but it is nullable and
+            // rows written by hand or by a much older build can hold nothing at
+            // all. Calling equals() on it threw a NullPointerException out of the
+            // unlock handler, and the player was told nothing. An empty attempt
+            // hash is never accepted either: encrypt("") is a real hash, so
+            // "/cunlock" with no password cannot match a protection that has none.
+            String storedPassword = protection.getPassword();
+
+            if (storedPassword != null && !storedPassword.isEmpty() && storedPassword.equals(password)) {
                 player.addAccessibleProtection(protection);
                 player.removeAction(action);
                 lwc.sendLocale(player, "protection.unlock.password.valid");

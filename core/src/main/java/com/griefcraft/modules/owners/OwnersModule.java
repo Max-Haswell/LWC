@@ -66,7 +66,13 @@ public class OwnersModule extends JavaModule {
         event.setResult(Result.CANCEL);
 
         Action action = player.getAction("owners");
-        int accessPage = Integer.parseInt(action.getData());
+        int accessPage;
+
+        try {
+            accessPage = Integer.parseInt(action.getData());
+        } catch (NumberFormatException e) {
+            accessPage = 0;
+        }
 
         // Calculate range
         int start = (accessPage - 1) * RESULTS_PER_PAGE;

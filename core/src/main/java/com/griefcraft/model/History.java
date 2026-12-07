@@ -237,7 +237,14 @@ public class History {
             return 0;
         }
 
-        return Integer.parseInt(metadata.substring((key + "=").length()));
+        // metadata is free-form text that an admin can edit in the database (it
+        // is how \"creator=\" is stored). A value that is not a number used to
+        // throw NumberFormatException while a history row was being read.
+        try {
+            return Integer.parseInt(metadata.substring((key + "=").length()).trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**

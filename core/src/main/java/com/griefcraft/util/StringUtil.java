@@ -105,6 +105,12 @@ public class StringUtil {
      * @return
      */
     public static String encrypt(String plaintext) {
+        if (plaintext == null) {
+            // new String(byte[]) on a null used to throw a NullPointerException
+            // from here, on the "/cunlock" path
+            return "";
+        }
+
         MessageDigest md;
 
         try {
@@ -117,6 +123,9 @@ public class StringUtil {
 
         }
 
+        // "" is a hash that no password can ever produce (real hashes are 40 hex
+        // characters), which is what makes it safe to fall back to - a failed
+        // encrypt() can never be matched by an unlock attempt.
         return "";
     }
 

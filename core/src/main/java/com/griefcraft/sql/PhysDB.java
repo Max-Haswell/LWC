@@ -1009,7 +1009,7 @@ public class PhysDB extends Database {
             protection.setY(y);
             protection.setZ(z);
             protection.setBlockId(blockId);
-            protection.setType(Protection.Type.values()[type]);
+            protection.setType(resolveType(type));
             protection.setWorld(world);
             protection.setOwner(owner);
             protection.setPassword(password);
@@ -1469,7 +1469,39 @@ public class PhysDB extends Database {
      */
     @Deprecated
     public Protection registerProtection(int blockId, int type, String world, String player, String data, int x, int y, int z) {
-        return registerProtection(blockId, Protection.Type.values()[type], world, player, data, x, y, z);
+        return registerProtection(blockId, resolveType(type), world, player, data, x, y, z);
+    }
+
+    /**
+     * Map the protection type stored in the database back to the enum.
+     * <p/>
+     * The column is a plain number, and a row can hold anything: a database
+     * restored from a build with more types, a hand-edited dump, a broken
+     * migration. {@code values()[type]} threw ArrayIndexOutOfBoundsException for
+     * anything outside the range, which meant a single bad row made the whole
+     * table unreadable - resolveProtections() aborts on it, so every protection
+     * of the server disappeared at once.
+     * <p/>
+     * An unknown type is read as PRIVATE: that is the strictest of them, so a
+     * row we cannot interpret never ends up more open than it was.
+     *
+     * @param type the ordinal stored in the database
+     * @return the matching type, never null
+     */
+    private static Protection.Type resolveType(int type) {
+        Protection.Type[] values = Protection.Type.values();
+
+        if (type < 0 || type >= values.length) {
+            LWC lwc = LWC.getInstance();
+
+            if (lwc != null) {
+                lwc.log("Unknown protection type " + type + " in the database, reading it as PRIVATE");
+            }
+
+            return Protection.Type.PRIVATE;
+        }
+
+        return values[type];
     }
 
     /**
@@ -1645,8 +1677,14 @@ public class PhysDB extends Database {
         String[] metadata = set.getString("metadata").split(",");
         long timestamp = set.getLong("timestamp");
 
-        History.Type type = History.Type.values()[type_ord];
-        History.Status status = History.Status.values()[status_ord];
+        // A history row can outlive the enum it was written with (the type and
+        // status columns are ordinals). Reading one with an unknown value used
+        // to throw out of the whole query, so /lwc history showed nothing at all.
+        History.Type[] types = History.Type.values();
+        History.Status[] statuses = History.Status.values();
+
+        History.Type type = type_ord >= 0 && type_ord < types.length ? types[type_ord] : History.Type.TRANSACTION;
+        History.Status status = status_ord >= 0 && status_ord < statuses.length ? statuses[status_ord] : History.Status.INACTIVE;
 
         history.setId(historyId);
         history.setProtectionId(protectionId);
@@ -2339,7 +2377,7 @@ public class PhysDB extends Database {
                 }
 
                 // create the permission
-                Permission permission = new Permission(entity, Permission.Type.values()[type], Permission.Access.values()[access]);
+                Permission permission = new Permission(entity, Permission.typeAt(type), Permission.accessAt(access));
 
                 // add it to the protection and queue it for saving!
                 protection.addPermission(permission);

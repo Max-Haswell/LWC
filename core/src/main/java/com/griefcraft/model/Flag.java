@@ -132,10 +132,13 @@ public class Flag {
             return null;
         }
 
-        // let's do a range check
+        // let's do a range check. It has to be >=, not >: an id equal to
+        // values.length passed this check and then threw
+        // ArrayIndexOutOfBoundsException on values[ordinal] - from inside the
+        // load of a protection's flags, i.e. while reading a row.
         Type[] values = Type.values();
 
-        if (ordinal > values.length) {
+        if (ordinal < 0 || ordinal >= values.length) {
             return null;
         }
 

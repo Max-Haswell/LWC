@@ -164,17 +164,47 @@ public class Permission {
     public static Permission decodeJSON(JSONObject node) {
         Permission permission = new Permission();
 
-        Access access = Access.values()[((Long) node.get("rights")).intValue()];
+        // The "data" column is JSON that an admin can edit, and a row written by
+        // a build with more enum constants holds numbers this build has no name
+        // for. values()[bad] used to throw ArrayIndexOutOfBoundsException while
+        // the protection was being read, i.e. the chest stopped opening.
+        Access access = accessAt(((Long) node.get("rights")).intValue());
+
         if (access.ordinal() == 0) {
             access = Access.PLAYER;
         }
 
         // The values are stored as longs internally, despite us passing an int
         permission.setName((String) node.get("name"));
-        permission.setType(Type.values()[((Long) node.get("type")).intValue()]);
+        permission.setType(typeAt(((Long) node.get("type")).intValue()));
         permission.setAccess(access);
 
         return permission;
+    }
+
+    /**
+     * The access level at the given ordinal, or PLAYER when it is out of range.
+     *
+     * @param ordinal the stored value
+     * @return a valid access level
+     */
+    public static Access accessAt(int ordinal) {
+        Access[] values = Access.values();
+
+        return ordinal < 0 || ordinal >= values.length ? Access.PLAYER : values[ordinal];
+    }
+
+    /**
+     * The permission type at the given ordinal, or PLAYER when it is out of
+     * range.
+     *
+     * @param ordinal the stored value
+     * @return a valid permission type
+     */
+    public static Type typeAt(int ordinal) {
+        Type[] values = Type.values();
+
+        return ordinal < 0 || ordinal >= values.length ? Type.PLAYER : values[ordinal];
     }
 
     @Override

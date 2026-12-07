@@ -112,7 +112,16 @@ public class HistoryModule extends JavaModule {
         }
 
         // the current "page"
-        int page = Integer.parseInt(action.getData());
+        // The page is stored as text in the action. If it cannot be read (an
+        // action left over from an older build, or hand-edited data), the player
+        // used to get an internal error from inside the tool handler.
+        int page;
+
+        try {
+            page = Integer.parseInt(action.getData());
+        } catch (NumberFormatException e) {
+            page = 0;
+        }
 
         // load the history objects for the protection
         List<History> relatedHistory = null;
@@ -144,7 +153,9 @@ public class HistoryModule extends JavaModule {
         }
 
         // Make sure they can access it
-        if (!lwc.isAdmin(player) && !history.getPlayer().equals(player.getName())) {
+        String historyPlayer = history.getPlayer();
+
+        if (!lwc.isAdmin(player) && (historyPlayer == null || !historyPlayer.equals(player.getName()))) {
             return;
         }
 

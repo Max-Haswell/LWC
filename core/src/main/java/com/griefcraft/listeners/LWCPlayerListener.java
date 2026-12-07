@@ -168,8 +168,14 @@ public class LWCPlayerListener implements Listener {
             Protection hopperProtection = lwc.findProtection(hopperLocation);
 
             if (hopperProtection != null) {
-                // if they're owned by the same person then we can allow the move
-                if (protection.getOwner().equals(hopperProtection.getOwner())) {
+                // if they're owned by the same person then we can allow the move.
+                // The owner column is nullable (a row can lose it), and this runs
+                // for every item a hopper moves - the NPE cancelled the event and
+                // with it every transfer on the server.
+                String owner = protection.getOwner();
+                String hopperOwner = hopperProtection.getOwner();
+
+                if (owner != null && owner.equals(hopperOwner)) {
                     return false;
                 }
             }
