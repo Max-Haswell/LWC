@@ -1,3 +1,11 @@
+### 4.5.5
+# 4.5.5
+* **NEW**: releases are no longer deleted — the full version history stays on the releases page and every new version is simply added on top
+* **FIX**: the Russian locale was missing 24 strings (doors, fence gates, trapped/ender chest, `/climits`, `/cstatus`, no-spam and expire messages) — they are translated now
+* **FIX**: `protection.admin.view.noexist`, `.noinventory`, `.viewing`, `protection.create.status.notsign` and `help.flags.redstone.allow|deny` were missing from the English locale, so `/lwc admin view` printed nothing to English players — added
+* **FIX**: the Russian `climited-basic` typo key was removed, and `help.flags` no longer says redstone *may* open doors when the flag allows it to
+* **NEW**: `tools/check-locales.py` compares every locale against `lwc_en.properties` and reports missing/extra keys, duplicates, empty values, broken `%placeholders%`, invalid UTF-8 and untranslated lines
+
 ### 4.5.4
 # 4.5.4
 * **NEW**: the SQLite and MySQL/MariaDB drivers are bundled in the plugin jar — LWC no longer downloads anything at startup and works on servers without internet access

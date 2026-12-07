@@ -95,14 +95,8 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           tag="v${version}"
 
-          # keep exactly one release: this is the only one that is published
-          for existing in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
-            if [ "$existing" != "$tag" ]; then
-              echo "Removing superseded release $existing"
-              gh release delete "$existing" --yes --cleanup-tag
-            fi
-          done
-
+          # Every release is kept: the full version history stays on the releases page.
+          # A rebuild of an existing version just refreshes its notes and jar.
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release edit "$tag" --title "LWC ${version}" --notes-file release/notes.md
             gh release upload "$tag" "release/LWC-v${version}.jar" --clobber
