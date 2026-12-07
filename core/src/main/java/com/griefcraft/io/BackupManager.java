@@ -186,6 +186,13 @@ public class BackupManager {
             }
 
             System.out.println(String.format("[BackupManager] Restored %d restorables. %d were protections, %d blocks.", count, protectionCount, blockCount));
+
+            // A restore writes rows straight through registerProtection(), not
+            // through the events the limits module listens to, and it can bring
+            // back thousands of them. Rebuild the cache the same way the bulk
+            // delete commands do.
+            LWC.getInstance().getPhysicalDatabase().precache();
+
             return Result.OK;
         } catch (IOException e) {
             System.out.println("[BackupManager] Caught: " + e.getMessage());

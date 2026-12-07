@@ -39,8 +39,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
-import java.util.HashMap;
-import java.util.Map;
 
 public class LimitsModule extends JavaModule {
 
@@ -88,9 +86,14 @@ public class LimitsModule extends JavaModule {
     private Configuration configuration = Configuration.load("limits.yml", false);
 
     /**
-     * Cached protection counts, keyed by "player:blockId" (blockId -1 = all)
+     * Cached protection counts, keyed by "owner:blockId" (blockId -1 = all).
+     * <p/>
+     * Keying and invalidation live in {@link ProtectionCountCache}: the owner
+     * the registration hooks see is a UUID, while the limit check has the player
+     * name, so both have to be reduced to the same key or nothing is ever
+     * invalidated.
      */
-    private final Map<String, Integer> protCountCache = new HashMap<String, Integer>();
+    private final ProtectionCountCache protCountCache = new ProtectionCountCache();
 
     /**
      * Integer value that represents unlimited protections
@@ -163,13 +166,20 @@ public class LimitsModule extends JavaModule {
 
         int protections; // 0 = *
 
+        // The cache is keyed by the player's UUID, which is exactly what the
+        // protection owner holds. Keying by the name (what this used to do)
+        // meant the registration and removal hooks - which see the owner, a
+        // UUID - could never find the entry, so a count read once was never
+        // invalidated.
+        String ownerKey = player.getUniqueId() != null ? player.getUniqueId().toString() : player.getName();
+
         switch (type) {
             case CUSTOM:
-                protections = countProtections(player.getName(), block.getTypeId());
+                protections = countProtections(ownerKey, block.getTypeId());
                 break;
 
             case DEFAULT:
-                protections = countProtections(player.getName(), -1);
+                protections = countProtections(ownerKey, -1);
                 break;
 
             default:
@@ -188,13 +198,12 @@ public class LimitsModule extends JavaModule {
      * thousands of rows. The cache lives until something changes the number,
      * and {@link #invalidateCounts()} is called from the registration hooks.
      *
-     * @param player  the player name
+     * @param player  the player name or UUID; only used for the database query
      * @param blockId the block id, or -1 for all protections
      * @return how many protections the player has
      */
     private int countProtections(String player, int blockId) {
-        String key = player.toLowerCase() + ":" + blockId;
-        Integer cached = protCountCache.get(key);
+        Integer cached = protCountCache.get(player, blockId);
 
         if (cached != null) {
             return cached;
@@ -205,7 +214,7 @@ public class LimitsModule extends JavaModule {
                 ? lwc.getPhysicalDatabase().getProtectionCount(player)
                 : lwc.getPhysicalDatabase().getProtectionCount(player, blockId);
 
-        protCountCache.put(key, count);
+        protCountCache.put(player, blockId, count);
         return count;
     }
 
@@ -222,25 +231,17 @@ public class LimitsModule extends JavaModule {
      * protections appeared or disappeared. Adjusting is much cheaper than
      * clearing: with limits enabled a player who builds a lot would otherwise
      * flush the whole cache on every single block placed.
+     * <p/>
+     * When the entry is not there yet there is nothing to adjust, and that is
+     * fine - the next limit check reads the count from the database, which
+     * already contains this protection.
      *
-     * @param owner the protection owner
-     * @param delta +1 when a protection was added, -1 when it was removed
+     * @param owner   the protection owner, a name or a UUID
+     * @param blockId the block id of the protection that changed
+     * @param delta   +1 when a protection was added, -1 when it was removed
      */
-    private void adjustCounts(String owner, int delta) {
-        if (owner == null) {
-            return;
-        }
-
-        String prefix = owner.toLowerCase() + ":";
-
-        for (Map.Entry<String, Integer> entry : protCountCache.entrySet()) {
-            if (!entry.getKey().startsWith(prefix)) {
-                continue;
-            }
-
-            int value = entry.getValue() + delta;
-            entry.setValue(value < 0 ? 0 : value);
-        }
+    private void adjustCounts(String owner, int blockId, int delta) {
+        protCountCache.adjust(owner, blockId, delta);
     }
 
     /**
@@ -537,7 +538,7 @@ public class LimitsModule extends JavaModule {
             return;
         }
 
-        adjustCounts(event.getProtection().getOwner(), 1);
+        adjustCounts(event.getProtection().getOwner(), event.getProtection().getBlockId(), 1);
     }
 
     @Override
@@ -546,7 +547,7 @@ public class LimitsModule extends JavaModule {
             return;
         }
 
-        adjustCounts(event.getProtection().getOwner(), -1);
+        adjustCounts(event.getProtection().getOwner(), event.getProtection().getBlockId(), -1);
     }
 
     @Override

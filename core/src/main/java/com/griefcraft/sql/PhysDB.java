@@ -101,6 +101,35 @@ public class PhysDB extends Database {
     public void refreshProtectionCount() {
         // getProtectionCount() reports its own failures
         protectionCount = getProtectionCount();
+
+        // the rows disappeared behind the limits module's back: it caches the
+        // count per player to avoid one COUNT(*) per placed block, and only the
+        // registration/removal hooks ever adjust it
+        invalidateLimitCounts();
+    }
+
+    /**
+     * Forget the protection counts the limits module has cached.
+     * <p/>
+     * The bulk commands (purge, expire, cleanup, admin clear, backup restore)
+     * change the number of protections with raw SQL and never go through
+     * {@code Protection.remove()}, so the hooks that normally adjust the cached
+     * counts are never called. Without this a player whose protections were
+     * purged stays "at their limit" until the server restarts.
+     */
+    private void invalidateLimitCounts() {
+        LWC lwc = LWC.getInstance();
+
+        if (lwc == null) {
+            // during startup the module is not loaded yet
+            return;
+        }
+
+        Module rawModule = lwc.getModuleLoader().getModule(LimitsModule.class);
+
+        if (rawModule instanceof LimitsModule) {
+            ((LimitsModule) rawModule).invalidateCounts();
+        }
     }
 
     /**
@@ -1155,6 +1184,10 @@ public class PhysDB extends Database {
         // keeps hitting the database even though the cache is complete.
         protectionCount = getProtectionCount();
 
+        // the same commands change how many protections a player owns, and the
+        // limits module caches that number per player
+        invalidateLimitCounts();
+
         int precacheSize = lwc.getConfiguration().getInt("core.precache", -1);
 
         if (precacheSize == -1) {
@@ -2068,6 +2101,9 @@ public class PhysDB extends Database {
         } catch (SQLException e) {
             printException(e);
         }
+
+        // every protection is gone, so every cached count is wrong
+        invalidateLimitCounts();
     }
 
     /**
