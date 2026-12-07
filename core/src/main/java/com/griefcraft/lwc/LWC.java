@@ -945,8 +945,20 @@ public class LWC {
      * @return
      */
     public int fastRemoveProtectionsByPlayer(CommandSender sender, String player, boolean shouldRemoveBlocks) {
-        // remove their protections first
-        int ret = fastRemoveProtections(sender, "Lower(owner) = Lower('" + player + "')", shouldRemoveBlocks);
+        // remove their protections first. Protections created by current builds
+        // store the UUID, older ones store the name, so both spellings are
+        // matched - otherwise the command removed nothing and still reported
+        // success.
+        String owner = UUIDRegistry.toStorageKey(player);
+        String where;
+
+        if (owner.equalsIgnoreCase(player)) {
+            where = "Lower(owner) = Lower('" + player + "')";
+        } else {
+            where = "Lower(owner) = Lower('" + owner + "') OR Lower(owner) = Lower('" + player + "')";
+        }
+
+        int ret = fastRemoveProtections(sender, where, shouldRemoveBlocks);
 
         // invalid any history objects associated with the player
         physicalDatabase.invalidateHistory(player);

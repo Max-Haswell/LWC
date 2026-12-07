@@ -51,7 +51,9 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class PhysDB extends Database {
@@ -155,6 +157,50 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Build a WHERE fragment that matches both the UUID and the name spelling of
+     * an owner, because rows written before the UUID switch hold the name.
+     *
+     * @param column the column to compare, e.g. "owner"
+     * @param player a player name or a UUID
+     * @param values receives the values to bind, in order
+     * @return the fragment, already using LOWER() on both sides
+     */
+    private String playerClause(String column, String player, List<String> values) {
+        String[] keys = UUIDRegistry.storageKeys(player);
+        StringBuilder clause = new StringBuilder();
+
+        for (int i = 0; i < keys.length; i++) {
+            if (i > 0) {
+                clause.append(" OR ");
+            }
+
+            clause.append("LOWER(").append(column).append(") = LOWER(?)");
+            values.add(keys[i]);
+        }
+
+        return clause.toString();
+    }
+
+    /**
+     * Bind the player values collected by {@link #playerClause} starting at the
+     * given parameter index.
+     *
+     * @param statement
+     * @param startIndex the first parameter index to bind (1-based)
+     * @param values
+     * @return the next free parameter index
+     */
+    private int bindPlayers(PreparedStatement statement, int startIndex, List<String> values) throws SQLException {
+        int index = startIndex;
+
+        for (String value : values) {
+            statement.setString(index++, value);
+        }
+
+        return index;
+    }
+
+    /**
      * Get the amount of protections a player has
      *
      * @param player
@@ -164,8 +210,9 @@ public class PhysDB extends Database {
         int count = 0;
 
         try {
-            PreparedStatement statement = prepare("SELECT COUNT(*) as count FROM " + prefix + "protections WHERE owner = ?");
-            statement.setString(1, player);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT COUNT(*) as count FROM " + prefix + "protections WHERE " + playerClause("owner", player, values));
+            bindPlayers(statement, 1, values);
 
             ResultSet set = statement.executeQuery();
 
@@ -191,8 +238,9 @@ public class PhysDB extends Database {
         int count = 0;
 
         try {
-            PreparedStatement statement = prepare("SELECT COUNT(*) AS count FROM " + prefix + "history WHERE LOWER(player) = LOWER(?)");
-            statement.setString(1, player);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT COUNT(*) AS count FROM " + prefix + "history WHERE " + playerClause("player", player, values));
+            bindPlayers(statement, 1, values);
 
             ResultSet set = statement.executeQuery();
 
@@ -218,9 +266,10 @@ public class PhysDB extends Database {
         int count = 0;
 
         try {
-            PreparedStatement statement = prepare("SELECT COUNT(*) AS count FROM " + prefix + "protections WHERE owner = ? AND blockId = ?");
-            statement.setString(1, player);
-            statement.setInt(2, blockId);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT COUNT(*) AS count FROM " + prefix + "protections WHERE " + playerClause("owner", player, values) + " AND blockId = ?");
+            int next = bindPlayers(statement, 1, values);
+            statement.setInt(next, blockId);
 
             ResultSet set = statement.executeQuery();
 
@@ -400,6 +449,86 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Rewrite player names stored in owner/player columns to UUIDs.
+     * <p/>
+     * Protections created by builds before the UUID switch hold the player name.
+     * Reads now match both spellings, so nothing is broken without this pass, but
+     * converting means a name change can no longer silently hand a protection to
+     * whoever picks that name next. Names that cannot be resolved (offline-mode
+     * servers, players who never joined) are left as they are - they keep working
+     * through the name branch of the lookup.
+     */
+    private void convertPlayerNamesToUUIDs() {
+        int convertedProtections = 0;
+        int convertedHistory = 0;
+
+        try {
+            convertedProtections = convertColumn("protections", "id", "owner");
+            convertedHistory = convertColumn("history", "id", "player");
+        } catch (SQLException e) {
+            printException(e);
+            return;
+        }
+
+        if (convertedProtections > 0 || convertedHistory > 0) {
+            log("Converted player names to UUIDs: " + convertedProtections + " protections, "
+                    + convertedHistory + " history entries");
+        } else {
+            log("All player names are already stored as UUIDs");
+        }
+    }
+
+    /**
+     * Convert the non-UUID values of one column, row by row.
+     *
+     * @param table
+     * @param idColumn the primary key used for the update
+     * @param column the column holding names or UUIDs
+     * @return how many rows were rewritten
+     */
+    private int convertColumn(String table, String idColumn, String column) throws SQLException {
+        Map<String, String> resolved = new HashMap<String, String>();
+        int converted = 0;
+
+        PreparedStatement select = prepare("SELECT " + idColumn + ", " + column + " FROM " + prefix + table);
+        ResultSet set = select.executeQuery();
+
+        while (set.next()) {
+            int id = set.getInt(idColumn);
+            String value = set.getString(column);
+
+            if (value == null || value.length() == 0 || UUIDRegistry.isValidUUID(value)) {
+                continue;
+            }
+
+            String key = value.toLowerCase();
+
+            if (!resolved.containsKey(key)) {
+                UUID uuid = UUIDRegistry.getUUID(value);
+                resolved.put(key, uuid != null ? uuid.toString() : null);
+            }
+
+            String uuid = resolved.get(key);
+
+            if (uuid == null) {
+                // cannot be resolved here (offline mode); the name lookup still works
+                continue;
+            }
+
+            PreparedStatement update = prepare("UPDATE " + prefix + table + " SET " + column + " = ? WHERE " + idColumn + " = ?");
+            update.setString(1, uuid);
+            update.setInt(2, id);
+            update.executeUpdate();
+
+            converted++;
+        }
+
+        set.close();
+
+        return converted;
+    }
+
+    /**
      * Perform any database updates
      */
     public void performDatabaseUpdates() {
@@ -502,6 +631,11 @@ public class PhysDB extends Database {
                 lwc.log("If you DO NOT want this as protected, simply remove it from core.yml! (search/look for trapped_chests under protections -> blocks");
             }
 
+            incrementDatabaseVersion();
+        }
+
+        if (databaseVersion == 6) {
+            convertPlayerNamesToUUIDs();
             incrementDatabaseVersion();
         }
 
@@ -1092,8 +1226,9 @@ public class PhysDB extends Database {
         List<Protection> protections = new ArrayList<Protection>();
 
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE owner = ?");
-            statement.setString(1, player);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE " + playerClause("owner", player, values));
+            bindPlayers(statement, 1, values);
 
             return resolveProtections(statement);
         } catch (Exception e) {
@@ -1114,13 +1249,12 @@ public class PhysDB extends Database {
     public List<Protection> loadProtectionsByPlayer(String player, int start, int count) {
         List<Protection> protections = new ArrayList<Protection>();
 
-        UUID uuid = UUIDRegistry.getUUID(player);
-
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE owner = ? ORDER BY id DESC limit ?,?");
-            statement.setString(1, uuid != null ? uuid.toString() : player);
-            statement.setInt(2, start);
-            statement.setInt(3, count);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE " + playerClause("owner", player, values) + " ORDER BY id DESC limit ?,?");
+            int next = bindPlayers(statement, 1, values);
+            statement.setInt(next, start);
+            statement.setInt(next + 1, count);
 
             return resolveProtections(statement);
         } catch (Exception e) {
@@ -1167,10 +1301,16 @@ public class PhysDB extends Database {
         try {
             PreparedStatement statement = prepare("INSERT INTO " + prefix + "protections (blockId, type, world, owner, password, x, y, z, date, last_accessed) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
+            // the owner column holds the UUID for every protection created by a
+            // current build; older rows keep the name, and both are matched when
+            // reading. Resolving here also covers the API callers that still pass
+            // a name in.
+            String ownerKey = UUIDRegistry.toStorageKey(player);
+
             statement.setInt(1, blockId);
             statement.setInt(2, type.ordinal());
             statement.setString(3, world);
-            statement.setString(4, player);
+            statement.setString(4, ownerKey);
             statement.setString(5, data);
             statement.setInt(6, x);
             statement.setInt(7, y);
@@ -1189,7 +1329,9 @@ public class PhysDB extends Database {
             if (LWC.getInstance().isHistoryEnabled() && protection != null) {
                 History transaction = protection.createHistoryObject();
 
-                transaction.setPlayer(player);
+                // history rows use the same key as the protection row, so
+                // /lwc history and /lwc admin purge agree on who owns what
+                transaction.setPlayer(ownerKey);
                 transaction.setType(History.Type.TRANSACTION);
                 transaction.setStatus(History.Status.ACTIVE);
 
@@ -1272,9 +1414,10 @@ public class PhysDB extends Database {
      */
     public void invalidateHistory(String player) {
        try {
-           PreparedStatement statement = prepare("UPDATE " + prefix + "history SET status = ? WHERE Lower(player) = Lower(?)");
+           List<String> values = new ArrayList<String>();
+           PreparedStatement statement = prepare("UPDATE " + prefix + "history SET status = ? WHERE " + playerClause("player", player, values));
            statement.setInt(1, History.Status.INACTIVE.ordinal());
-           statement.setString(2, player);
+           bindPlayers(statement, 2, values);
 
            statement.executeUpdate();
        } catch (SQLException e) {
@@ -1380,8 +1523,9 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE LOWER(player) = LOWER(?) ORDER BY id DESC");
-            statement.setString(1, player);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE " + playerClause("player", player, values) + " ORDER BY id DESC");
+            bindPlayers(statement, 1, values);
 
             ResultSet set = statement.executeQuery();
 
@@ -1462,10 +1606,11 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE LOWER(player) = LOWER(?) ORDER BY id DESC LIMIT ?,?");
-            statement.setString(1, player);
-            statement.setInt(2, start);
-            statement.setInt(3, count);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE " + playerClause("player", player, values) + " ORDER BY id DESC LIMIT ?,?");
+            int next = bindPlayers(statement, 1, values);
+            statement.setInt(next, start);
+            statement.setInt(next + 1, count);
 
             ResultSet set = statement.executeQuery();
 
@@ -1610,11 +1755,12 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE LOWER(player) = LOWER(?) AND x = ? AND y = ? AND z = ?");
-            statement.setString(1, player);
-            statement.setInt(2, x);
-            statement.setInt(3, y);
-            statement.setInt(4, z);
+            List<String> values = new ArrayList<String>();
+            PreparedStatement statement = prepare("SELECT * FROM " + prefix + "history WHERE " + playerClause("player", player, values) + " AND x = ? AND y = ? AND z = ?");
+            int next = bindPlayers(statement, 1, values);
+            statement.setInt(next, x);
+            statement.setInt(next + 1, y);
+            statement.setInt(next + 2, z);
 
             ResultSet set = statement.executeQuery();
 

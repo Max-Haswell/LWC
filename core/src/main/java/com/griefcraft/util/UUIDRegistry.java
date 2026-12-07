@@ -55,7 +55,14 @@ public class UUIDRegistry {
      * @return true if the string is a valid UUID
      */
     public static boolean isValidUUID(String uuid) {
-        return uuid.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+        if (uuid == null) {
+            return false;
+        }
+
+        // both forms are accepted: history rows written by older builds and
+        // hand-edited rows sometimes hold the undashed form
+        return uuid.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+                || uuid.matches("[0-9a-fA-F]{32}");
     }
 
     /**
@@ -119,7 +126,8 @@ public class UUIDRegistry {
             }
 
             if (isValidUUID(name)) {
-                return UUID.fromString(name);
+                // UUID.fromString only accepts the dashed form
+                return UUID.fromString(normalizeUUID(name));
             }
 
             if (Bukkit.getOnlineMode()) {
@@ -156,6 +164,80 @@ public class UUIDRegistry {
     }
 
     /**
+     * Every spelling that a stored owner/player value may have for this player.
+     * <p/>
+     * Rows written before the UUID switch hold the name, rows written since hold
+     * the UUID, so a lookup has to match both or it silently misses half of a
+     * player's protections.
+     *
+     * @param player a player name or a UUID in string form
+     * @return one or two distinct values, never null
+     */
+    public static String[] storageKeys(String player) {
+        String key = toStorageKey(player);
+
+        if (key == null) {
+            return new String[]{""};
+        }
+
+        if (key.equalsIgnoreCase(player)) {
+            return new String[]{key};
+        }
+
+        return new String[]{key, player};
+    }
+
+    /**
+     * Normalise a UUID string to the dashed form Java prints, so the dashed and
+     * undashed spellings of the same UUID compare equal in a database lookup.
+     *
+     * @param uuid
+     * @return the dashed form, or the input if it is not a UUID at all
+     */
+    public static String normalizeUUID(String uuid) {
+        if (uuid == null) {
+            return null;
+        }
+
+        String plain = uuid.replace("-", "");
+
+        if (plain.matches("[0-9a-fA-F]{32}")) {
+            return plain.substring(0, 8) + "-" + plain.substring(8, 12) + "-" + plain.substring(12, 16)
+                    + "-" + plain.substring(16, 20) + "-" + plain.substring(20);
+        }
+
+        return uuid;
+    }
+
+    /**
+     * Turn whatever a command or a database row holds into the value that is
+     * actually stored in an owner/player column.
+     * <p/>
+     * Protections created before the UUID switch store the player name; every
+     * protection created since stores the UUID. Without this helper the two
+     * halves of the plugin disagree: the writer stores a UUID and the reader
+     * (limits, /lwc admin find, /lwc admin purge, history) looks up the name,
+     * so "0 / limit" and an empty listing are reported for an owner that does
+     * have protections. Every lookup goes through here instead.
+     *
+     * @param player a player name or a UUID in string form
+     * @return the UUID in string form when it can be resolved, otherwise the input
+     */
+    public static String toStorageKey(String player) {
+        if (player == null) {
+            return null;
+        }
+
+        if (isValidUUID(player)) {
+            return normalizeUUID(player);
+        }
+
+        UUID uuid = getUUID(player);
+
+        return uuid != null ? uuid.toString() : player;
+    }
+
+    /**
      * Attempts to format a player's name, which can be a name or a UUID. If the owner is a UUID and then
      * UUID is unknown, then "Unknown (uuid)" will be returned.
      *
@@ -164,6 +246,7 @@ public class UUIDRegistry {
      */
     public static String formatPlayerName(String name) {
         if (isValidUUID(name)) {
+            name = normalizeUUID(name);
             String formattedName = getName(UUID.fromString(name));
 
             if (formattedName == null) {

@@ -30,6 +30,7 @@ package com.griefcraft.model;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.modules.history.HistoryModule;
+import com.griefcraft.util.UUIDRegistry;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -299,7 +300,8 @@ public class LWCPlayer implements CommandSender {
     public History createHistoryObject() {
         History history = new History();
 
-        history.setPlayer(player.getName());
+        // store the UUID, matching what protection rows and lookups use
+        history.setPlayer(UUIDRegistry.toStorageKey(player.getName()));
         history.setStatus(History.Status.INACTIVE);
 
         return history;
