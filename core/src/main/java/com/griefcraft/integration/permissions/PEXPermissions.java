@@ -29,6 +29,7 @@
 package com.griefcraft.integration.permissions;
 
 import org.bukkit.entity.Player;
+import ru.tehkode.permissions.PermissionManager;
 import ru.tehkode.permissions.PermissionUser;
 import ru.tehkode.permissions.bukkit.PermissionsEx;
 
@@ -39,13 +40,44 @@ import java.util.List;
 public class PEXPermissions extends SuperPermsPermissions {
 
     public List<String> getGroups(Player player) {
-        PermissionUser user = PermissionsEx.getPermissionManager().getUser(player);
-
-        if (user == null) {
+        if (player == null) {
             return new ArrayList<String>();
         }
 
-        return Arrays.asList(user.getGroupsNames());
+        // PermissionsEx.getPermissionManager() is null while PEX is disabled or
+        // shutting down (for example during a /reload), and a server that still
+        // has the class on its classpath but the plugin turned off reaches this
+        // code as well. The old line dereferenced it directly, so the NPE came
+        // out of an access check - i.e. out of a chest being opened.
+        PermissionUser user;
+
+        try {
+            PermissionManager manager = PermissionsEx.getPermissionManager();
+
+            if (manager == null) {
+                return super.getGroups(player);
+            }
+
+            user = manager.getUser(player);
+        } catch (Throwable e) {
+            // never let an optional plugin lock a player out of their own chest
+            return super.getGroups(player);
+        }
+
+        if (user == null) {
+            return super.getGroups(player);
+        }
+
+        String[] groups = user.getGroupsNames();
+
+        if (groups == null || groups.length == 0) {
+            // PEX hands out the groups as permission nodes too; this keeps the
+            // configured groupPrefix working on servers where getGroupsNames()
+            // comes back empty
+            return super.getGroups(player);
+        }
+
+        return Arrays.asList(groups);
     }
 
 }
