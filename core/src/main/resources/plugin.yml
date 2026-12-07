@@ -172,3 +172,7 @@ permissions:
   lwc.autoprotect:
       default: false
       description: Allows you to auto protect LWC protections regardless of how LWC is configured
+
+  lwc.noprotect:
+      default: false
+      description: Stops LWC from automatically protecting blocks this player places. They can still lock containers by hand with /cprivate and friends.

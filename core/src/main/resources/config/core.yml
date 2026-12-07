@@ -71,6 +71,13 @@ optional:
     # If protections limits will be enabled (defaults to unlimited protections)
     useProtectionLimits: true
 
+    # If true, a player with the lwc.noprotect permission is never given an
+    # automatic protection when placing a block. Grant that node to the players
+    # or groups who want to lock containers by hand instead of everything they
+    # place (requests #939 and #985). Leave this on: the node does nothing
+    # unless it is actually granted.
+    allowOptOut: true
+
 # Database information for LWC
 database:
 
