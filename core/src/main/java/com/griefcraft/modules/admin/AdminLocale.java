@@ -65,8 +65,13 @@ public class AdminLocale extends JavaModule {
         String locale = args[1];
         String[] localeArgs = new String[0];
 
-        if (args.length > 3) {
-            localeArgs = StringUtil.join(args, 3).split(" ");
+        // The syntax is "/lwc admin locale <key> <name> <value> ...": args[0] is
+        // "locale" and args[1] is the key, so the binds start at args[2]. The
+        // offset used to be 3, which dropped the *first key* of every test
+        // message and slid the remaining words one position: "name Notch" became
+        // just "Notch", i.e. a key with no value, and %name% was never bound.
+        if (args.length > 2) {
+            localeArgs = StringUtil.join(args, 2).split(" ");
         }
 
         if (localeArgs.length > 0) {

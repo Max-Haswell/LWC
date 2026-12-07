@@ -156,6 +156,55 @@ public class History {
     }
 
     /**
+     * Mark the object as loaded from the database.
+     * <p/>
+     * {@code resolveHistory()} fills the object through the regular setters, and
+     * every one of them sets {@code modified = true}. A history row that was
+     * merely <i>read</i> therefore counted as changed, and
+     * {@code Protection.checkAndSaveHistory()} wrote it straight back - once per
+     * interaction with the protection, while {@code id} was not even known yet.
+     * A load is not a change.
+     */
+    public void markClean() {
+        this.modified = false;
+    }
+
+    /**
+     * Identity of the row.
+     * <p/>
+     * {@code Protection.historyCache} is a {@code HashSet<History>} and History
+     * had no equals()/hashCode(), so it compared references: the same row read
+     * twice (once through {@code createHistoryObject()}, once through
+     * {@code loadHistory()}) was stored twice, and being "modified" (see above)
+     * each copy was written back again. Rows are identified by their id; an
+     * object without an id yet falls back to identity, so two unsaved history
+     * objects are never merged.
+     */
+    @Override
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+
+        if (!(object instanceof History)) {
+            return false;
+        }
+
+        History other = (History) object;
+
+        if (id != other.id) {
+            return false;
+        }
+
+        return id != 0 || other == this;
+    }
+
+    @Override
+    public int hashCode() {
+        return id;
+    }
+
+    /**
      * @return the Protection this history value is associated with
      */
     public Protection getProtection() {

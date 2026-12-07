@@ -1776,6 +1776,11 @@ public class PhysDB extends Database {
         history.setMetaData(metadata);
         history.setTimestamp(timestamp);
 
+        // every setter above marked the object as changed. Reading a row is not
+        // a change: without this, checkAndSaveHistory() issued an UPDATE for
+        // every history row it displayed, on every interaction.
+        history.markClean();
+
         return history;
     }
 

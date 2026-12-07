@@ -195,6 +195,18 @@ public class StringUtil {
             return str;
         }
 
+        // an offset past the end used to answer "" silently, and a negative one
+        // threw ArrayIndexOutOfBoundsException: both come from command parsing,
+        // where the caller has already checked the argument count, so neither may
+        // turn into a wrong string or an exception
+        if (offset < 0) {
+            offset = 0;
+        }
+
+        if (offset >= arr.length) {
+            return str;
+        }
+
         for (int i = offset; i < arr.length; i++) {
             str += arr[i] + delim;
         }
