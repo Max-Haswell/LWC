@@ -169,9 +169,10 @@ public abstract class Database {
         } catch (SQLException e) {
             // The driver does not reopen a closed connection by itself, so
             // logging the failure left the server without a database until it
-            // was restarted.
+            // was restarted. reconnect() is not enough here: the dead connection
+            // is not reported as closed, so a new one has to be forced.
             log("Keepalive packet (ping) failed: " + e.getMessage());
-            reconnect();
+            openNewConnection();
         } finally {
             try {
                 if (stmt != null) {
@@ -363,10 +364,34 @@ public abstract class Database {
             // treat an unreadable state as "needs reconnecting"
         }
 
+        return openNewConnection();
+    }
+
+    /**
+     * Throw the current connection away and open a new one.
+     * <p/>
+     * Needed after a query failed: a dropped MySQL connection is usually not
+     * closed from the driver's point of view (isClosed() keeps answering false
+     * for a dead socket until something else happens), so {@link #reconnect()}
+     * found a "usable" connection, returned true and did nothing - the keepalive
+     * then failed on every following pass and LWC never got its database back.
+     *
+     * @return true if there is a usable connection afterwards
+     */
+    public boolean openNewConnection() {
         log("The database connection was lost, reconnecting...");
 
         // statement handles belong to the dead connection and must not be reused
         statementCache.clear();
+
+        try {
+            if (connection != null) {
+                connection.close();
+            }
+        } catch (Exception e) {
+            // it is already broken, nothing to do about it
+        }
+
         connection = null;
         connected = false;
 

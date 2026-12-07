@@ -196,10 +196,23 @@ public class DatabaseThread implements Runnable {
      * connection is noticed even when nothing is being written.
      */
     private void pingIfNecessary() {
-        if (System.currentTimeMillis() > nextKeepalivePacket && lwc.getPhysicalDatabase().isConnected()) {
-            nextKeepalivePacket = System.currentTimeMillis() + (pingInterval * 1000);
-            lwc.getPhysicalDatabase().pingDatabase();
+        if (System.currentTimeMillis() <= nextKeepalivePacket) {
+            return;
         }
+
+        nextKeepalivePacket = System.currentTimeMillis() + (pingInterval * 1000);
+
+        if (lwc.getPhysicalDatabase().isConnected()) {
+            lwc.getPhysicalDatabase().pingDatabase();
+            return;
+        }
+
+        // Not connected at all: this is the state left behind by a failed
+        // reconnect (a database that was down for a moment, a restart of the
+        // MySQL server). The old code only pinged while isConnected() was true,
+        // so it never tried again - LWC stayed without a database until the
+        // whole server was restarted.
+        lwc.getPhysicalDatabase().reconnect();
     }
 
     /**

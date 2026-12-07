@@ -55,7 +55,7 @@ public class EssentialsCurrency implements ICurrency {
     }
 
     public boolean isActive() {
-        return true;
+        return essentials != null;
     }
 
     public boolean usingCentralBank() {
@@ -63,10 +63,21 @@ public class EssentialsCurrency implements ICurrency {
     }
 
     public String format(double money) {
+        // the economy object can be gone while LWC still holds this instance
+        // (Essentials disabled or /reload), and /lwc history formats a stored
+        // charge without asking isActive() first
+        if (essentials == null) {
+            return Double.toString(money);
+        }
+
         return Economy.format(money);
     }
 
     public String getMoneyName() {
+        if (essentials == null || essentials.getSettings() == null) {
+            return "";
+        }
+
         return essentials.getSettings().getCurrencySymbol();
     }
 
@@ -115,6 +126,15 @@ public class EssentialsCurrency implements ICurrency {
     }
 
     public double removeMoney(Player player, double money) {
+        if (player == null) {
+            return 0;
+        }
+
+        // subtracting a negative amount is a payment in Essentials
+        if (money < 0) {
+            money = -money;
+        }
+
         try {
             Economy.subtract(player.getName(), money);
         } catch (UserDoesNotExistException e) {

@@ -46,8 +46,11 @@ import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 
@@ -95,6 +98,17 @@ public class BackupManager {
      * The folder backups are stored in
      */
     private File backupFolder = new File(BACKUP_FOLDER);
+
+    /**
+     * The files a background thread is writing right now.
+     * <p/>
+     * createBackup() returns before a single byte is on disk, so the name of a
+     * backup is known (and listed, and restorable) while it is still being
+     * filled in. Restoring such a file read whatever happened to have been
+     * flushed so far and reported success - the rest of the protections simply
+     * never came back.
+     */
+    private final Set<File> inProgress = Collections.synchronizedSet(new HashSet<File>());
 
     /**
      * Backup creation flags
@@ -219,6 +233,33 @@ public class BackupManager {
     }
 
     /**
+     * Find a name that is not taken yet.
+     *
+     * @param name      the base name
+     * @param extension the file extension, including the dot
+     * @return a file in the backup folder that does not exist
+     */
+    static File nextFreeFile(File folder, String name, String extension) {
+        File file = new File(folder, name + extension);
+
+        // -1, -2, ... up to a sane limit: never loop forever on a folder the
+        // plugin cannot see (a file that always looks absent)
+        for (int suffix = 1; file.exists() && suffix < 1000; suffix++) {
+            file = new File(folder, name + "-" + suffix + extension);
+        }
+
+        return file;
+    }
+
+    /**
+     * @param file the backup file
+     * @return true while a background thread is still writing it
+     */
+    private boolean isBeingWritten(File file) {
+        return file != null && inProgress.contains(file.getAbsoluteFile());
+    }
+
+    /**
      * Remove a backup file whose creation failed.
      *
      * @param file the file to remove
@@ -242,6 +283,11 @@ public class BackupManager {
         file = new File(BACKUP_FOLDER, name + FILE_EXTENSION_COMPRESSED);
 
         if (file.exists()) {
+            if (isBeingWritten(file)) {
+                System.out.println("[BackupManager] The backup " + file.getName() + " is still being written, refusing to restore it.");
+                return null;
+            }
+
             // Bingo
             return new Backup(file, Backup.OperationMode.READ, EnumSet.of(Flag.COMPRESSION));
         }
@@ -250,6 +296,11 @@ public class BackupManager {
         file = new File(BACKUP_FOLDER, name + FILE_EXTENSION_UNCOMPRESSED);
 
         if (file.exists()) {
+            if (isBeingWritten(file)) {
+                System.out.println("[BackupManager] The backup " + file.getName() + " is still being written, refusing to restore it.");
+                return null;
+            }
+
             return new Backup(file, Backup.OperationMode.READ, EnumSet.noneOf(Flag.class));
         }
 
@@ -330,11 +381,19 @@ public class BackupManager {
         Server server = Bukkit.getServer();
         final BukkitScheduler scheduler = server.getScheduler();
         String extension = flags.contains(Flag.COMPRESSION) ? FILE_EXTENSION_COMPRESSED : FILE_EXTENSION_UNCOMPRESSED;
-        final File backupFile = new File(backupFolder, name + extension);
+        // The default name only has minute resolution, so two backups within the
+        // same minute (two "/lwc admin backup create" in a row, or a scheduled
+        // one racing an admin's) landed on the same path. The second
+        // FileOutputStream truncated the file the first thread was still
+        // writing, and both threads then appended to one file: an unreadable
+        // backup, plus the first backup destroyed.
+        final File backupFile = nextFreeFile(backupFolder, name, extension);
 
         // Our backup file
         try {
             final Backup backup = new Backup(backupFile, Backup.OperationMode.WRITE, flags);
+
+            inProgress.add(backupFile.getAbsoluteFile());
 
             scheduler.scheduleAsyncDelayedTask(plugin, new Runnable() {
                 public void run() {
@@ -458,6 +517,8 @@ public class BackupManager {
                         if (database != null) {
                             database.dispose();
                         }
+
+                        inProgress.remove(backupFile.getAbsoluteFile());
                     }
                 }
             });
@@ -465,6 +526,11 @@ public class BackupManager {
             return backup;
         } catch (IOException e) {
             e.printStackTrace();
+
+            // the backup could not even be opened: nothing will finish it, so
+            // dropping the marker here is what keeps the file from looking
+            // "in progress" forever
+            inProgress.remove(backupFile.getAbsoluteFile());
         }
 
         return null;

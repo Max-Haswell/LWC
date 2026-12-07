@@ -33,6 +33,7 @@ import com.griefcraft.util.config.Configuration;
 import cosine.boseconomy.BOSEconomy;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 
 public class BOSECurrency implements ICurrency {
 
@@ -52,8 +53,22 @@ public class BOSECurrency implements ICurrency {
     private String serverAccount;
 
     public BOSECurrency() {
-        handler = (BOSEconomy) Bukkit.getServer().getPluginManager().getPlugin("BOSEconomy");
+        Plugin plugin = Bukkit.getServer().getPluginManager().getPlugin("BOSEconomy");
+
+        // This class is only built when the plugin is present, but a getPlugin()
+        // that comes back null (a reload in progress) used to be dereferenced on
+        // the next line, out of LWC's whole startup
+        if (!(plugin instanceof BOSEconomy)) {
+            serverAccount = "";
+            return;
+        }
+
+        handler = (BOSEconomy) plugin;
         serverAccount = configuration.getString("iConomy.serverBankAccount", "");
+
+        if (serverAccount == null) {
+            serverAccount = "";
+        }
 
         // create the bank if it does not exist
         if (!serverAccount.isEmpty() && !handler.bankExists(serverAccount)) {
@@ -62,7 +77,7 @@ public class BOSECurrency implements ICurrency {
     }
 
     public boolean isActive() {
-        return true;
+        return handler != null;
     }
 
     public boolean usingCentralBank() {
@@ -70,15 +85,23 @@ public class BOSECurrency implements ICurrency {
     }
 
     public String format(double money) {
+        if (handler == null) {
+            return Double.toString(money);
+        }
+
         return handler.getMoneyFormatted(money);
     }
 
     public String getMoneyName() {
+        if (handler == null) {
+            return "";
+        }
+
         return handler.getMoneyName();
     }
 
     public double getBalance(Player player) {
-        if (player == null) {
+        if (player == null || handler == null) {
             return 0;
         }
 
@@ -91,11 +114,17 @@ public class BOSECurrency implements ICurrency {
     }
 
     public boolean canCentralBankAfford(double money) {
+        if (handler == null || !usingCentralBank()) {
+            // no bank configured for this currency, the same way the iConomy
+            // integrations answer: the refund is paid out of nothing
+            return true;
+        }
+
         return handler.getBankMoneyDouble(serverAccount) >= money;
     }
 
     public double addMoney(Player player, double money) {
-        if (player == null) {
+        if (player == null || handler == null) {
             return 0;
         }
 
@@ -114,17 +143,31 @@ public class BOSECurrency implements ICurrency {
     }
 
     public double removeMoney(Player player, double money) {
+        if (player == null || handler == null) {
+            return 0;
+        }
+
         // we're removing money, so it should be positive
-        if (money > 0) {
+        if (money < 0) {
             money = -money;
         }
+
+        // The player is charged first, and the server bank is only credited
+        // afterwards. It used to be the other way round: the bank was credited
+        // even when the player did not have the money, so a player who could not
+        // pay still increased the server's balance.
+        double balance = getBalance(player);
+
+        if (balance < money) {
+            return balance;
+        }
+
+        handler.addPlayerMoney(player.getName(), -money, false);
 
         // add the money to the central bank if applicable
         if (usingCentralBank()) {
             handler.addBankMoney(serverAccount, money, true);
         }
-
-        handler.addPlayerMoney(player.getName(), money, false);
 
         return getBalance(player);
     }

@@ -39,6 +39,7 @@ import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegisterEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent;
 import com.griefcraft.scripting.event.LWCProtectionRemovePostEvent;
+import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.config.Configuration;
 import org.bukkit.Bukkit;
@@ -108,6 +109,16 @@ public class EconomyModule extends JavaModule {
 
     public EconomyModule(LWCEconomyPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    @Override
+    public void onReload(LWCReloadEvent event) {
+        // Both caches key off values read from iconomy.yml and from the group
+        // list, and both were filled once and kept forever: /lwc admin reload
+        // did not change a single price until the server was restarted, and
+        // every player who ever got a price stayed in memory for the uptime.
+        cache.clear();
+        priceCache.clear();
     }
 
     @Override
@@ -416,15 +427,23 @@ public class EconomyModule extends JavaModule {
         // used for price cache
         Location location = block.getLocation();
 
-        // cache the charge momentarily
-        if (lwc.isHistoryEnabled()) {
-            priceCache.put(location, (usedDiscount ? "d" : "") + charge);
-        }
-
         // It's free!
         if (charge == 0) {
             player.sendMessage(Colors.Green + "This one's on us!");
+
+            // an entry must never survive this handler: it is only removed in
+            // POST_REGISTRATION, which does not fire for a free protection, so
+            // the map kept one Location per free chest for the uptime of the
+            // server - and a *later* protection on the same block could pick up
+            // the old price
+            priceCache.remove(location);
+
             return;
+        }
+
+        // cache the charge momentarily
+        if (lwc.isHistoryEnabled()) {
+            priceCache.put(location, (usedDiscount ? "d" : "") + charge);
         }
 
         // charge them

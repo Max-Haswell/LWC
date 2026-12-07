@@ -120,12 +120,25 @@ public class RestorableBlock implements Restorable {
                     // Get the block's inventory
                     Inventory inventory = ((InventoryHolder) block.getState()).getInventory();
 
-                    // Set all of the items to it
+                    // The slot numbers come from the file. A slot past the end of
+                    // the inventory (a bigger chest before, a hand-edited or
+                    // truncated backup) threw ArrayIndexOutOfBoundsException in the
+                    // middle of a restore; and a second double chest read as two
+                    // separate chests while one half has no inventory at all, so
+                    // the other half's items were dropped with no word about it.
+                    int size = inventory.getSize();
+
                     for (Map.Entry<Integer, ItemStack> entry : items.entrySet()) {
                         int slot = entry.getKey();
                         ItemStack stack = entry.getValue();
 
                         if (stack == null) {
+                            continue;
+                        }
+
+                        if (slot < 0 || slot >= size) {
+                            System.out.println(String.format("[Backup] Skipping the item in slot %d of the block at [%d, %d, %d]: the inventory only has %d slots",
+                                    slot, x, y, z, size));
                             continue;
                         }
 

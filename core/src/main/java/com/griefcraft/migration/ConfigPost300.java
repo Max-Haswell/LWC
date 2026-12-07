@@ -35,9 +35,9 @@ import org.bukkit.Material;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.util.Arrays;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
@@ -71,20 +71,45 @@ public class ConfigPost300 implements MigrationUtility {
 
         // load lwc.properties
         Properties old = new Properties();
+        InputStream inputStream = null;
 
         try {
-            InputStream inputStream = new FileInputStream(configFile);
+            inputStream = new FileInputStream(configFile);
             old.load(inputStream);
-            inputStream.close();
         } catch (Exception e) {
             e.printStackTrace();
             return;
+        } finally {
+            // a throw from load() (a malformed escape sequence) used to keep
+            // the file handle, and on Windows that also blocks the delete()
+            // at the end of this method
+            if (inputStream != null) {
+                try {
+                    inputStream.close();
+                } catch (Exception e) { }
+            }
         }
 
         // convert the easy to do mappings
         for (Map.Entry<String, String> entry : mappings.entrySet()) {
             String oldKey = entry.getKey();
             String newKey = entry.getValue();
+
+            // The old "database" key can already say mysql: an operator who
+            // moved to MySQL on an old build has exactly that, and the raw copy
+            // below then wrote the value unchanged. PhysDB resolves the type
+            // with Type.matchType(), which only knows "mysql"/"sqlite", so a
+            // value such as "MySQL" (or the old "mysql-5") left the adapter
+            // unusable and the SQLite conversion - the whole point of this
+            // class - never ran.
+            if (newKey.equals("database.adapter")) {
+                String adapter = mysqlAdapter(old.getProperty(oldKey, ""));
+
+                if (adapter != null) {
+                    lwc.getConfiguration().setProperty(newKey, adapter);
+                    continue;
+                }
+            }
 
             // Don't mind me, just making the converted values appear correctly!
             try {
@@ -147,21 +172,86 @@ public class ConfigPost300 implements MigrationUtility {
         String enforceWorldGuard = old.getProperty("enforce-worldguard-regions");
 
         if (Boolean.parseBoolean(enforceWorldGuard)) {
+            // The module is only registered on a server that actually runs
+            // WorldGuard (LWC does it conditionally). getModule() then returns
+            // null and the old code dereferenced it on the next line: every
+            // other server that had enforce-worldguard-regions set - i.e. after
+            // converting an old config - threw a NullPointerException on the
+            // next start, very early in the plugin's setup.
             WorldGuard worldGuard = (WorldGuard) lwc.getModuleLoader().getModule(WorldGuard.class);
-            List<String> regions = null;
 
-            String oldRegions = old.getProperty("worldguard-allowed-regions");
-            regions = Arrays.asList(oldRegions.split(","));
+            if (worldGuard == null) {
+                logger.info("enforce-worldguard-regions is set but WorldGuard is not running: skipping the WorldGuard conversion");
+            } else {
+                String oldRegions = old.getProperty("worldguard-allowed-regions", "");
 
-            worldGuard.set("worldguard.enabled", true);
-            worldGuard.set("worldguard.regions", regions);
-            worldGuard.save();
+                List<String> regions = splitRegions(oldRegions);
+
+                worldGuard.set("worldguard.enabled", true);
+                worldGuard.set("worldguard.regions", regions);
+                worldGuard.save();
+            }
         }
 
         // we're done, free up the mappings & save
         mappings = null;
         lwc.getConfiguration().save();
         configFile.delete();
+    }
+
+    /**
+     * Split the old comma separated region list.
+     * <p/>
+     * the old file is written by hand, so it has spaces after the commas.
+     * isRegionAllowed() compares an entry with a region name exactly, so
+     * " spawn" never matched and the converted list silently allowed nothing.
+     * Empty entries are dropped as well: "a,,b" used to produce a region whose
+     * name is an empty string.
+     *
+     * @param oldRegions the value from lwc.properties
+     * @return the trimmed, non-empty entries
+     */
+    static List<String> splitRegions(String oldRegions) {
+        List<String> regions = new ArrayList<String>();
+
+        if (oldRegions == null) {
+            return regions;
+        }
+
+        for (String region : oldRegions.split(",")) {
+            String trimmed = region.trim();
+
+            if (trimmed.length() > 0) {
+                regions.add(trimmed);
+            }
+        }
+
+        return regions;
+    }
+
+    /**
+     * Translate the old {@code database} property to the value the new config
+     * understands, but only when it actually names an adapter.
+     *
+     * @param oldValue the value from lwc.properties
+     * @return "mysql" or "sqlite", or null if the value is not an adapter name
+     */
+    static String mysqlAdapter(String oldValue) {
+        if (oldValue == null) {
+            return null;
+        }
+
+        String value = oldValue.trim().toLowerCase();
+
+        if (value.startsWith("mysql") || value.startsWith("mariadb")) {
+            return "mysql";
+        }
+
+        if (value.startsWith("sqlite")) {
+            return "sqlite";
+        }
+
+        return null;
     }
 
     // populate the mappings table with well the mappings

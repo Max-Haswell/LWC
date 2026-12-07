@@ -72,18 +72,39 @@ public class VaultCurrency implements ICurrency {
     }
 
     public String format(double money) {
+        // Vault can be installed without any economy plugin behind it, and
+        // Vault then never registers a provider. isActive() answers false in
+        // that case, but the object is still the one LWC hands out - and
+        // /lwc history prints the money name without asking isActive() first,
+        // so this used to be a NullPointerException on every history entry
+        if (economy == null) {
+            return Double.toString(money);
+        }
+
         return economy.format(money);
     }
 
     public String getMoneyName() {
+        if (economy == null) {
+            return "";
+        }
+
         return economy.currencyNameSingular();
     }
 
     public double getBalance(Player player) {
+        if (player == null || economy == null) {
+            return 0;
+        }
+
         return economy.getBalance(player.getName());
     }
 
     public boolean canAfford(Player player, double money) {
+        if (player == null || economy == null) {
+            return false;
+        }
+
         return economy.has(player.getName(), money);
     }
 
@@ -92,11 +113,24 @@ public class VaultCurrency implements ICurrency {
     }
 
     public double addMoney(Player player, double money) {
+        if (player == null || economy == null) {
+            return 0;
+        }
+
         economy.depositPlayer(player.getName(), money);
         return getBalance(player);
     }
 
     public double removeMoney(Player player, double money) {
+        if (player == null || economy == null) {
+            return 0;
+        }
+
+        // withdrawing a negative amount is a deposit in every Vault bridge
+        if (money < 0) {
+            money = -money;
+        }
+
         economy.withdrawPlayer(player.getName(), money);
         return getBalance(player);
     }

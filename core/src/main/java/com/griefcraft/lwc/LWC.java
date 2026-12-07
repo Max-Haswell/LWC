@@ -2315,6 +2315,17 @@ public class LWC {
         try {
             databaseThread.flush();
             databaseThread.stop();
+
+            // The old connection was never closed: every /lwc admin setup dbreload
+            // (and the SQLite conversion, which calls this) left a live MySQL
+            // connection behind, one per call, until the MySQL server refused new
+            // ones or the server was restarted.
+            PhysDB previous = physicalDatabase;
+
+            if (previous != null) {
+                previous.dispose();
+            }
+
             physicalDatabase = new PhysDB();
             physicalDatabase.connect();
             physicalDatabase.load();

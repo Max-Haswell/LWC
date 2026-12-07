@@ -72,11 +72,27 @@ public class iConomy6Currency implements ICurrency {
     }
 
     public String format(double money) {
-        return iConomy.format(money);
+        try {
+            return iConomy.format(money);
+        } catch (Throwable e) {
+            return Double.toString(money);
+        }
     }
 
     public String getMoneyName() {
-        return Constants.Nodes.Major.getStringList().get(1);
+        try {
+            // the list is read from iConomy's own configuration; it is empty
+            // when iConomy failed to load, and get(1) then threw out of /lwc history
+            java.util.List<String> majors = Constants.Nodes.Major.getStringList();
+
+            if (majors == null || majors.size() < 2) {
+                return "";
+            }
+
+            return majors.get(1);
+        } catch (Throwable e) {
+            return "";
+        }
     }
 
     public double getBalance(Player player) {
@@ -118,6 +134,13 @@ public class iConomy6Currency implements ICurrency {
             return 0;
         }
 
+        // the player's account is looked up BEFORE the central bank is touched
+        Account account = accounts.get(player.getName());
+
+        if (account == null) {
+            return 0;
+        }
+
         // remove the money from the central bank if applicable
         if (usingCentralBank()) {
             if (!canCentralBankAfford(money)) {
@@ -131,12 +154,6 @@ public class iConomy6Currency implements ICurrency {
             }
 
             central.getHoldings().subtract(money);
-        }
-
-        Account account = accounts.get(player.getName());
-
-        if (account == null) {
-            return 0;
         }
 
         Holdings holdings = account.getHoldings();
@@ -155,17 +172,6 @@ public class iConomy6Currency implements ICurrency {
             money = -money;
         }
 
-        // add the money to the central bank if applicable
-        if (usingCentralBank()) {
-            Account central = accounts.get(serverAccount);
-
-            if (central == null) {
-                return 0;
-            }
-
-            central.getHoldings().add(money);
-        }
-
         Account account = accounts.get(player.getName());
 
         if (account == null) {
@@ -174,9 +180,20 @@ public class iConomy6Currency implements ICurrency {
 
         Holdings holdings = account.getHoldings();
 
-        // this SHOULD be a transaction, ensure they have enough
+        // checked BEFORE the central bank is credited, see iConomy5Currency
         if (!holdings.hasEnough(money)) {
             return holdings.getBalance();
+        }
+
+        // add the money to the central bank if applicable
+        if (usingCentralBank()) {
+            Account central = accounts.get(serverAccount);
+
+            if (central == null) {
+                return holdings.getBalance();
+            }
+
+            central.getHoldings().add(money);
         }
 
         holdings.subtract(money);
