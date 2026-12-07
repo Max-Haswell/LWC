@@ -57,7 +57,7 @@ public class AdminQuery extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("query") && !args[0].equals("updateprotections") && !args[0].equals("deleteprotections") && !args[0].equals("selectprotections")) {
+        if (args.length == 0 || (!args[0].equals("query") && !args[0].equals("updateprotections") && !args[0].equals("deleteprotections") && !args[0].equals("selectprotections"))) {
             return;
         }
 

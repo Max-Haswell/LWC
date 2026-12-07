@@ -50,7 +50,7 @@ public class AdminLocale extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("locale")) {
+        if (args.length == 0 || !args[0].equals("locale")) {
             return;
         }
 

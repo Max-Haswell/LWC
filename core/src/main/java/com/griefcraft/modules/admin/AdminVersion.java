@@ -53,7 +53,7 @@ public class AdminVersion extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("version")) {
+        if (args.length == 0 || !args[0].equals("version")) {
             return;
         }
 
@@ -66,7 +66,11 @@ public class AdminVersion extends JavaModule {
         Version latestVersion = updater.getLatestVersion();
         String latest = latestVersion == null ? "unknown (update check unavailable)" : latestVersion.toString();
 
-        if (latestVersion != null && latestVersion.newerThan(currVersion)) {
+        // FULL_VERSION is filled in by onEnable; a command dispatched before that
+        // (or from a reload race) used to throw a NullPointerException here,
+        // which the server reported as a bare "Unhandled exception executing
+        // command 'cadmin'". Compare only when both sides are known.
+        if (currVersion != null && latestVersion != null && latestVersion.newerThan(currVersion)) {
             pluginColor = Colors.Red;
         }
 

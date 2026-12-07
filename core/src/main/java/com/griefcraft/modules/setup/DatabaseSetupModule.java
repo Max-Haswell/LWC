@@ -52,7 +52,7 @@ public class DatabaseSetupModule extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("database")) {
+        if (args.length == 0 || !args[0].equals("database")) {
             return;
         }
 

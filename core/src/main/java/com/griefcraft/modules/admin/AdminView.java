@@ -44,7 +44,7 @@ public class AdminView extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("view")) {
+        if (args.length == 0 || !args[0].equals("view")) {
             return;
         }
 

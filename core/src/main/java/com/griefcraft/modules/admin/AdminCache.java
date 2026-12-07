@@ -51,7 +51,7 @@ public class AdminCache extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("cache")) {
+        if (args.length == 0 || !args[0].equals("cache")) {
             return;
         }
 

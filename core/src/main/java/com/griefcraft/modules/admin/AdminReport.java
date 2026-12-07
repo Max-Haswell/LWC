@@ -48,7 +48,7 @@ public class AdminReport extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("report")) {
+        if (args.length == 0 || !args[0].equals("report")) {
             return;
         }
 

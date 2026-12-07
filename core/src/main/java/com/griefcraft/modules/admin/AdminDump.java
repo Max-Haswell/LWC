@@ -56,7 +56,7 @@ public class AdminDump extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("dump")) {
+        if (args.length == 0 || !args[0].equals("dump")) {
             return;
         }
 

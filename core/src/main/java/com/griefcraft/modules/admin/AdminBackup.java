@@ -52,7 +52,7 @@ public class AdminBackup extends JavaModule {
         final CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("backup")) {
+        if (args.length == 0 || !args[0].equals("backup")) {
             return;
         }
 

@@ -49,7 +49,7 @@ public class AdminReload extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("reload")) {
+        if (args.length == 0 || !args[0].equals("reload")) {
             return;
         }
 

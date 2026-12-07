@@ -49,7 +49,7 @@ public class AdminClear extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("clear")) {
+        if (args.length == 0 || !args[0].equals("clear")) {
             return;
         }
 

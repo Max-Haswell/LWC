@@ -50,7 +50,7 @@ public class AdminPurge extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("purge")) {
+        if (args.length == 0 || !args[0].equals("purge")) {
             return;
         }
 
