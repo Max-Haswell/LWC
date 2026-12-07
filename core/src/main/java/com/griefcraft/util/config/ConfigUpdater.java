@@ -31,6 +31,7 @@ package com.griefcraft.util.config;
 import com.griefcraft.lwc.LWC;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,27 +75,40 @@ public class ConfigUpdater {
             return referenceConfigFileCache;
         }
 
-        // Load our jar file
+        // Load our jar file. It has to be closed: an open ZipFile holds a
+        // handle on the plugin jar, which on Windows prevents the jar from being
+        // replaced (a plugin update) until the server is restarted.
         ZipFile jarFile = new ZipFile(URLDecoder.decode(LWC.getInstance().getPlugin().getFile().getPath(), "UTF-8"));
 
-        // Begin loading the files
-        Enumeration entries = jarFile.entries();
-        while (entries.hasMoreElements()) {
-            ZipEntry file = (ZipEntry) entries.nextElement();
-            String name = file.getName();
+        try {
+            // Begin loading the files
+            Enumeration entries = jarFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry file = (ZipEntry) entries.nextElement();
+                String name = file.getName();
 
-            // We only want config dir
-            if (!name.startsWith("config/") || !name.endsWith(".yml")) {
-                continue;
+                // We only want config dir
+                if (!name.startsWith("config/") || !name.endsWith(".yml")) {
+                    continue;
+                }
+
+                // Get just the name
+                String realName = name.substring(name.indexOf('/') + 1);
+
+                // Insert it
+                Configuration configuration = new Configuration(null);
+                InputStream stream = jarFile.getInputStream(file);
+
+                try {
+                    configuration.load(stream);
+                } finally {
+                    stream.close();
+                }
+
+                referenceConfigFileCache.put(realName, configuration);
             }
-
-            // Get just the name
-            String realName = name.substring(name.indexOf('/') + 1);
-
-            // Insert it
-            Configuration configuration = new Configuration(null);
-            configuration.load(jarFile.getInputStream(file));
-            referenceConfigFileCache.put(realName, configuration);
+        } finally {
+            jarFile.close();
         }
 
         return referenceConfigFileCache;

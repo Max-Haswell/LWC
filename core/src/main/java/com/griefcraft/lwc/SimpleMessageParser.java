@@ -34,6 +34,7 @@ import com.griefcraft.util.StringUtil;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SimpleMessageParser implements MessageParser {
 
@@ -43,14 +44,25 @@ public class SimpleMessageParser implements MessageParser {
     private final ResourceBundle locale;
 
     /**
-     * Cached messages
+     * How many bound messages are cached before the cache is dropped.
+     * <p/>
+     * The keys hold the bind values, i.e. player names and block coordinates, so
+     * without a limit the map grows for as long as the server runs.
      */
-    private final Map<String, String> basicMessageCache = new HashMap<String, String>();
+    private static final int BIND_CACHE_LIMIT = 4096;
+
+    /**
+     * Cached messages. Messages are also parsed from asynchronous threads (the
+     * admin cleanup and backup tasks send locale messages), so the caches have to
+     * be thread safe - a plain HashMap could be corrupted by the concurrent
+     * writes.
+     */
+    private final Map<String, String> basicMessageCache = new ConcurrentHashMap<String, String>();
 
     /**
      * A heavy cache that includes binds.
      */
-    private final Map<String, String> bindMessageCache = new HashMap<String, String>();
+    private final Map<String, String> bindMessageCache = new ConcurrentHashMap<String, String>();
 
     public SimpleMessageParser(ResourceBundle locale) {
         this.locale = locale;
@@ -62,13 +74,18 @@ public class SimpleMessageParser implements MessageParser {
         // For the bind cache
         String cacheKey = key;
 
-        // add the arguments to the cache key
+        // add the arguments to the cache key. The values are separated (and
+        // their length recorded) because a plain concatenation collides:
+        // ("ab","c") and ("a","bc") used to produce the same key, and the second
+        // message was then answered with the first one's formatted text.
         if (args != null && args.length > 0) {
             for (Object argument : args) {
                 // a bind value is allowed to be null (several callers pass a
                 // possibly-missing player name); toString() on it used to throw
                 // out of the message parser, i.e. out of the command
-                cacheKey += argument == null ? "null" : argument.toString();
+                String part = argument == null ? "null" : argument.toString();
+
+                cacheKey += part.length() + ":" + part + "|";
             }
         }
 
@@ -118,10 +135,17 @@ public class SimpleMessageParser implements MessageParser {
         for (String bindKey : bind.keySet()) {
             Object object = bind.get(bindKey);
 
-            value = StringUtil.fastReplace(value, "%" + bindKey + "%", object.toString());
+            // a bind value may be null: callers pass possibly-missing player
+            // names, and object.toString() there threw a NullPointerException
+            // out of the message parser, i.e. out of whatever was running
+            value = StringUtil.fastReplace(value, "%" + bindKey + "%", object == null ? "" : object.toString());
         }
 
         // include the binds
+        if (bindMessageCache.size() >= BIND_CACHE_LIMIT) {
+            bindMessageCache.clear();
+        }
+
         bindMessageCache.put(cacheKey, value);
         return value;
     }

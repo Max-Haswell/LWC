@@ -55,6 +55,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Future;
 
 public class PhysDB extends Database {
 
@@ -1211,7 +1213,7 @@ public class PhysDB extends Database {
         ProtectionCache cache = lwc.getProtectionCache();
 
         // clear the cache incase we're working on a dirty cache
-        cache.clear();
+        clearCacheSafely(lwc, cache);
 
         // and re-read how many protections there are: the commands that call
         // this (purge, expire, admin query) delete rows with bulk SQL and never
@@ -1245,6 +1247,42 @@ public class PhysDB extends Database {
             }
         } catch (SQLException e) {
             printException(e);
+        }
+    }
+
+    /**
+     * Clear the protection cache on the main thread.
+     * <p/>
+     * {@code precache()} is reached from asynchronous threads as well -
+     * {@code /lwc admin backup restore} restores in one - while the cache is
+     * read and written by the main thread on every block interaction. The cache
+     * is a plain {@link java.util.LinkedHashMap} in access order, so clearing it
+     * from another thread can corrupt it or throw
+     * {@code ConcurrentModificationException} inside a player's click. When we
+     * are not on the main thread, hop over and wait for it.
+     *
+     * @param lwc   the plugin instance
+     * @param cache the cache to clear
+     */
+    private static void clearCacheSafely(LWC lwc, ProtectionCache cache) {
+        if (lwc.getPlugin().getServer().isPrimaryThread()) {
+            cache.clear();
+            return;
+        }
+
+        try {
+            Future<?> reset = lwc.getPlugin().getServer().getScheduler().callSyncMethod(lwc.getPlugin(), new Callable<Object>() {
+                public Object call() {
+                    LWC.getInstance().getProtectionCache().clear();
+                    return null;
+                }
+            });
+
+            reset.get();
+        } catch (Exception e) {
+            // the server is shutting down and can no longer schedule tasks:
+            // clearing the cache is best effort at that point
+            System.out.println("Cannot reset the protection cache on the main thread: " + e.getMessage());
         }
     }
 

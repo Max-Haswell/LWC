@@ -350,7 +350,27 @@ public class AdminCleanup extends JavaModule {
                 // bulk DELETE above bypasses removeProtection(), which is the
                 // only place that keeps that counter in step.
                 if (removed > 0) {
-                    lwc.getProtectionCache().clear();
+                    // This thread is asynchronous while the cache is read and
+                    // written by the main thread on every block interaction,
+                    // and LRUCache is a plain LinkedHashMap: clearing it here
+                    // could corrupt it or throw ConcurrentModificationException
+                    // in the middle of a player's click. Do it on the main
+                    // thread, and do not report completion before it ran.
+                    final LWC cleanupLwc = lwc;
+
+                    Future<?> cacheReset = Bukkit.getScheduler().callSyncMethod(lwc.getPlugin(), new Callable<Object>() {
+                        public Object call() {
+                            cleanupLwc.getProtectionCache().clear();
+                            return null;
+                        }
+                    });
+
+                    try {
+                        cacheReset.get();
+                    } catch (Exception e) {
+                        System.out.println("Exception caught resetting the protection cache: " + e.getMessage());
+                    }
+
                     lwc.getPhysicalDatabase().refreshProtectionCount();
                 }
 
