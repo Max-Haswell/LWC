@@ -105,6 +105,7 @@ public class AdminDebug extends JavaModule {
         rows.add(new String[]{"allowOptOut", lwc.getConfiguration().getString("optional.allowOptOut", "true")});
         rows.add(new String[]{"locale", lwc.getConfiguration().getString("core.locale", "en")});
         rows.add(new String[]{"updateNotifier", lwc.getConfiguration().getString("core.updateNotifier", "true")});
+        rows.add(new String[]{"requireLogin", lwc.getConfiguration().getString("optional.requireLogin", "true")});
 
         // --- engine and data
         PhysDB database = lwc.getPhysicalDatabase();
@@ -126,6 +127,10 @@ public class AdminDebug extends JavaModule {
         if (lwc.getProtectionCache() != null) {
             rows.add(new String[]{"protection cache", String.valueOf(lwc.getProtectionCache().size())});
         }
+
+        // --- login plugin
+        String loginPlugin = com.griefcraft.util.AuthGate.getPluginName();
+        rows.add(new String[]{"login plugin", com.griefcraft.util.AuthGate.isActive() ? loginPlugin + " (active)" : "none"});
 
         // --- integrations
         List<String> found = new ArrayList<String>();

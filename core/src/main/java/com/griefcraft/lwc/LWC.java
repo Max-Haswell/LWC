@@ -106,6 +106,7 @@ import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.scripting.event.LWCSendLocaleEvent;
 import com.griefcraft.sql.Database;
 import com.griefcraft.sql.PhysDB;
+import com.griefcraft.util.AuthGate;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.DatabaseThread;
 import com.griefcraft.util.ProtectionFinder;
@@ -210,6 +211,11 @@ public class LWC {
      * Worlds (lower case names) where LWC is switched off entirely
      */
     private final Set<String> excludedWorlds = new HashSet<String>();
+
+    /**
+     * Whether protections require the player to be logged in (see AuthGate)
+     */
+    private boolean requireLogin = true;
 
     public LWC(LWCPlugin plugin) {
         this.plugin = plugin;
@@ -833,6 +839,13 @@ public class LWC {
         }
 
         if (!hasAccess) {
+            // Say the real reason: "this is locked" is confusing for a player
+            // who simply has not run /login yet (#714, #805, #660).
+            if (isLoginMissing(player)) {
+                sendLocale(player, "protection.notauthenticated");
+                return false;
+            }
+
             Protection.Type type = protection.getType();
 
             if (type == Protection.Type.PASSWORD) {
@@ -859,6 +872,14 @@ public class LWC {
 
         if (isAdmin(player)) {
             return true;
+        }
+
+        // Someone who has not logged in yet is not the player they claim to be,
+        // so none of their rights (owner, password, item keys) mean anything
+        // yet. Without this a password protection could be opened through an
+        // account that is still sitting on the login prompt (#714, #805, #660).
+        if (isLoginMissing(player)) {
+            return false;
         }
 
         if (isMod(player)) {
@@ -1534,6 +1555,22 @@ public class LWC {
      * @param block
      * @return
      */
+    /**
+     * Is this player still not logged in to the server's login plugin?
+     * <p/>
+     * Used to gate protections on big servers that run AuthMe/LoginSecurity: a
+     * player who has not authenticated is not yet the account they claim to be,
+     * so none of their LWC rights can be trusted (#714, #805, #660). Servers
+     * without such a plugin, or with the check switched off in core.yml, are
+     * unaffected.
+     *
+     * @param player the player
+     * @return TRUE if the player may not use protections yet
+     */
+    public boolean isLoginMissing(Player player) {
+        return requireLogin && player != null && !AuthGate.isAuthenticated(player);
+    }
+
     public boolean isProtectable(Block block) {
         // No early return for a null Material: a block from a mod has none, and
         // bailing out here made it impossible to protect such a block even
@@ -1551,6 +1588,8 @@ public class LWC {
      */
     private void loadExcludedWorlds() {
         excludedWorlds.clear();
+
+        requireLogin = configuration == null || configuration.getBoolean("optional.requireLogin", true);
 
         if (configuration == null) {
             return;
@@ -2053,6 +2092,7 @@ public class LWC {
     public void reload() {
         plugin.loadLocales();
         protectionConfigurationCache.clear();
+        AuthGate.reset();
         Configuration.reload();
         configuration = Configuration.load("core.yml");
         loadExcludedWorlds();

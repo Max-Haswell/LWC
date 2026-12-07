@@ -77,6 +77,14 @@ optional:
     # (requests #407, #472, #815, #931, #949).
     disabledWorlds: []
 
+    # If true, protections can only be used after the player has logged in with
+    # the server's login plugin (AuthMe, LoginSecurity). A player who is still on
+    # the login prompt is not yet the account they claim to be, so nothing they
+    # do with protections can be trusted (#714, #805, #660).
+    # Servers without such a plugin are unaffected. If a login plugin is present
+    # but this is false, LWC behaves as it did before.
+    requireLogin: true
+
     # If true, a player with the lwc.noprotect permission is never given an
     # automatic protection when placing a block. Grant that node to the players
     # or groups who want to lock containers by hand instead of everything they

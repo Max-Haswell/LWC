@@ -104,6 +104,15 @@ public class CreateModule extends JavaModule {
             return;
         }
 
+        // A player who has not logged in yet must not be able to register a
+        // protection under someone else's name: the account could be anybody
+        // (#714, #805, #660).
+        if (lwc.isLoginMissing(event.getPlayer())) {
+            lwc.sendLocale(event.getPlayer(), "protection.notauthenticated");
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         // misc data we'll use later
         String playerName = player.getName();
         String worldName = block.getWorld().getName();

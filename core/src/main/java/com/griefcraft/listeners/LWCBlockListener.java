@@ -451,6 +451,12 @@ public class LWCBlockListener implements Listener {
             return;
         }
 
+        // autoRegister would register the protection under a player who has not
+        // proven they are this account yet (#714, #805, #660)
+        if (lwc.isLoginMissing(player)) {
+            return;
+        }
+
         String autoRegisterType = lwc.resolveProtectionConfiguration(block, "autoRegister");
 
         // is it auto protectable?
