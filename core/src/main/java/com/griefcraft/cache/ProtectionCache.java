@@ -428,13 +428,24 @@ public class ProtectionCache {
 
     /**
      * Fixes the internal caches and adjusts them to the new cache total capacity
+     * <p/>
+     * The limits of the smaller caches have to be kept, not flattened to the
+     * total: byKnownNulls exists as a bounded buffer for "no protection here"
+     * answers and byEntity is sized for the frames and vehicles a server has.
+     * Setting both to the full cache size (which is how this was written) made
+     * the adaptive growth - i.e. exactly what runs when the server is busy and
+     * the cache is full - turn both of them into full sized caches, growing
+     * memory use far beyond what the operator configured.
      */
     private void adjustCacheSizes() {
-        references.maxCapacity = totalCapacity();
-        byCacheKey.maxCapacity = totalCapacity();
-        byId.maxCapacity = totalCapacity();
-        byKnownBlock.maxCapacity = totalCapacity();
-        byKnownNulls.maxCapacity = totalCapacity();
+        int total = totalCapacity();
+
+        references.maxCapacity = total;
+        byCacheKey.maxCapacity = total;
+        byId.maxCapacity = total;
+        byKnownBlock.maxCapacity = total;
+        byKnownNulls.maxCapacity = Math.min(10000, total);
+        byEntity.maxCapacity = Math.min(2000, total);
     }
 
 }

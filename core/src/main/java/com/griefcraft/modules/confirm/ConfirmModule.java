@@ -67,7 +67,16 @@ public class ConfirmModule extends JavaModule {
 
         // They were!
         if (action instanceof ConfirmAction) {
+            // The action is removed BEFORE the callback runs. It used to stay
+            // registered, so "/lwc confirm" for a destructive command (purge,
+            // removeall, ...) could be repeated any number of times without
+            // being asked again - including by accident, since the chat line is
+            // still in the player's history and the callback was never cleared.
+            lwcPlayer.removeAction(action);
+
             ((ConfirmAction) action).onConfirm();
+        } else {
+            lwc.sendLocale(sender, "lwc.confirm.none");
         }
     }
 

@@ -62,10 +62,34 @@ public class CreditsModule extends JavaModule {
      */
     private final Map<CommandSender, Integer> scrolling = Collections.synchronizedMap(new HashMap<CommandSender, Integer>());
 
+    /**
+     * Set by {@link #shutdown()}. The loop used to look at LWC.ENABLED, which
+     * only ever goes false when the whole plugin is disabled - a reload that
+     * rebuilds the module list leaves the old thread running for the rest of the
+     * server's life.
+     */
+    private volatile boolean running = true;
+
+    /**
+     * The thread scrolling the credits, if it was started
+     */
+    private Thread thread;
+
+    /**
+     * The thread of the module that is currently loaded.
+     * <p/>
+     * LWC builds a fresh module list every time the plugin is enabled (a
+     * /reload of the server, a plugin manager), and the old module's thread was
+     * only stopped by LWC.ENABLED - which goes back to true right away, so the
+     * old thread woke up again and kept scrolling with its stale state. One more
+     * thread per reload, forever.
+     */
+    private static volatile Thread current;
+
     private class CreditsTask implements Runnable {
 
         public void run() {
-            while (LWC.ENABLED) {
+            while (running && LWC.ENABLED && current == thread) {
                 synchronized (scrolling) {
                     Iterator<Map.Entry<CommandSender, Integer>> iter = scrolling.entrySet().iterator();
 
@@ -108,11 +132,35 @@ public class CreditsModule extends JavaModule {
 
                 try {
                     Thread.sleep(UPDATE_INTERVAL);
+                } catch (InterruptedException e) {
+                    // shutdown() interrupts us: end the loop instead of
+                    // swallowing the interrupt and sleeping again
+                    Thread.currentThread().interrupt();
+                    return;
                 } catch (Exception e) {
                 }
             }
         }
 
+    }
+
+    /**
+     * Stop the credits thread; called when the module list is torn down.
+     */
+    public void shutdown() {
+        running = false;
+
+        if (thread != null) {
+            thread.interrupt();
+
+            if (current == thread) {
+                current = null;
+            }
+
+            thread = null;
+        }
+
+        scrolling.clear();
     }
 
     @Override
@@ -224,8 +272,25 @@ public class CreditsModule extends JavaModule {
 
         // not using the bukkit scheduler because tick rates vary from server to server
         // on one server, it'll send every second, while on another, every 5 seconds!
+        //
+        // A daemon thread, and one per plugin instance: LWC builds a new module
+        // list every time it is enabled, and the old thread used to stay in its
+        // while (LWC.ENABLED) loop forever (LWC.ENABLED goes back to true right
+        // away) - one more thread per reload, forever. As a non-daemon thread it
+        // also kept the JVM alive after a shutdown.
         CreditsTask task = new CreditsTask();
-        new Thread(task).start();
+
+        // stop the thread of a previous module instance before starting ours
+        Thread previous = current;
+
+        if (previous != null && previous.isAlive()) {
+            previous.interrupt();
+        }
+
+        thread = new Thread(task, "LWC-Credits");
+        thread.setDaemon(true);
+        current = thread;
+        thread.start();
         // lwc.getPlugin().getServer().getScheduler().scheduleSyncRepeatingTask(lwc.getPlugin(), task, 10, 10);
     }
 

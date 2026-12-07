@@ -65,7 +65,16 @@ public class StringUtil {
      * @return
      */
     public static String fastReplace(String haystack, String needle, String replace) {
-        // TODO it is a lie
+        if (haystack == null) {
+            return null;
+        }
+
+        // String.replace(null, ...) throws, and the char overload above already
+        // treats a null haystack as an error rather than crashing halfway
+        if (needle == null) {
+            return haystack;
+        }
+
         return haystack.replace(needle, replace);
     }
 
@@ -76,6 +85,12 @@ public class StringUtil {
      * @return
      */
     public static String capitalizeFirstLetter(String str) {
+        if (str == null) {
+            // every caller passes an enum's toString(), but the method is public
+            // and a null used to throw from length() itself
+            return "";
+        }
+
         if (str.length() == 0) {
             return str;
         } else if (str.length() == 1) {
@@ -156,6 +171,10 @@ public class StringUtil {
      * @return
      */
     public static boolean hasFlag(String command, String checkFlag) {
+        if (command == null) {
+            return false;
+        }
+
         return command.equals(checkFlag) || command.equals("-" + checkFlag);
     }
 
@@ -222,6 +241,10 @@ public class StringUtil {
      * @return the transformed string
      */
     public static String transform(String str, char chr) {
+        if (str == null) {
+            return "";
+        }
+
         char[] charArray = str.toCharArray();
 
         for (int i = 0; i < charArray.length; i++) {

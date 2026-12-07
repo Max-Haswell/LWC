@@ -160,6 +160,11 @@ public class ConfigUpdater {
             }
         } catch (IOException e) {
             e.printStackTrace();
+        } catch (RuntimeException e) {
+            // a config file that cannot be read is repaired by hand, never by
+            // aborting the plugin's startup: /lwc admin reload has to survive a
+            // broken file as well
+            e.printStackTrace();
         }
     }
 
@@ -180,8 +185,14 @@ public class ConfigUpdater {
     private List<String> getKeysDepth2(Configuration configuration) {
         List<String> keys = new ArrayList<String>();
 
+        List<String> rootKeys = configuration.getKeys(null);
+
+        if (rootKeys == null) {
+            return keys;
+        }
+
         // go through the root
-        for (String key : configuration.getKeys(null)) {
+        for (String key : rootKeys) {
             // Is it blacklisted?
             if (BLACKLIST.contains(key)) {
                 continue;
@@ -189,8 +200,19 @@ public class ConfigUpdater {
 
             keys.add(key);
 
+            // getKeys() answers null for anything that is not a section - and a
+            // user can easily turn one into a scalar ("optional: false" instead
+            // of the section). Iterating that null threw a NullPointerException
+            // out of this updater, which runs while the configuration is being
+            // loaded, i.e. LWC failed to start on a file it was meant to repair.
+            List<String> subKeys = configuration.getKeys(key);
+
+            if (subKeys == null) {
+                continue;
+            }
+
             // Add the subnodes
-            for (String subkey : configuration.getKeys(key)) {
+            for (String subkey : subKeys) {
                 String fullKey = key + "." + subkey;
 
                 // Is it blacklisted?

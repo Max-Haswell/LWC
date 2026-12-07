@@ -252,10 +252,17 @@ public class LWCPlugin extends JavaPlugin {
     public void loadDatabase() {
         String database = lwc.getConfiguration().getString("database.adapter");
 
-        if (database.equalsIgnoreCase("mysql")) {
-            Database.DefaultType = Database.Type.MySQL;
-        } else {
-            Database.DefaultType = Database.Type.SQLite;
+        // core.yml documents "sqlite, mysql or mariadb", and Database.Type
+        // itself accepts mariadb (matchType() maps it to the MySQL adapter), but
+        // this check only knew the literal "mysql". An operator who followed the
+        // documentation therefore got SQLite: MariaDB was never contacted and
+        // LWC silently ran on a fresh local file, i.e. every lock looked gone.
+        Database.Type type = database == null ? null : Database.Type.matchType(database.trim());
+
+        Database.DefaultType = type == null ? Database.Type.SQLite : type;
+
+        if (database != null && !database.trim().isEmpty() && type == null) {
+            log("Unknown database.adapter \"" + database.trim() + "\", using sqlite. Valid values are sqlite, mysql and mariadb.");
         }
     }
 

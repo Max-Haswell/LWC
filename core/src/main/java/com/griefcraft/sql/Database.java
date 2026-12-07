@@ -69,6 +69,12 @@ public abstract class Database {
          * @return
          */
         public static Type matchType(String str) {
+            if (str == null) {
+                // /lwc setup database without a value, and the config path both
+                // feed this: equalsIgnoreCase(null) throws right here
+                return null;
+            }
+
             // MariaDB speaks the MySQL protocol, so it is handled by the MySQL adapter
             if (str.equalsIgnoreCase("mariadb")) {
                 return MySQL;

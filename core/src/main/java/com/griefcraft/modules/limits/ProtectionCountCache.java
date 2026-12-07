@@ -57,6 +57,47 @@ public class ProtectionCountCache {
     private final Map<String, Integer> counts = new HashMap<String, Integer>();
 
     /**
+     * The last time an entry was written, keyed by <code>owner:blockId</code>.
+     * <p/>
+     * The cache has to be bounded: a server with thousands of players kept one
+     * entry per owner and block type for the whole uptime, because nothing ever
+     * removed them - a leaked count from two years ago was still answered to the
+     * limits module. Entries that have not been used for a while are dropped.
+     */
+    private final Map<String, Long> writtenAt = new HashMap<String, Long>();
+
+    /**
+     * How long an entry may sit unused before it is dropped, and how many
+     * entries are allowed to accumulate before a sweep happens.
+     */
+    private static final long IDLE_EXPIRY_MILLISECONDS = 30 * 60 * 1000L;
+    private static final int SWEEP_THRESHOLD = 2000;
+
+    /**
+     * Drop entries that have not been written for a long time.
+     * <p/>
+     * Called from the write path only, and only once the map has grown past
+     * {@link #SWEEP_THRESHOLD}, so it costs nothing on a quiet server.
+     */
+    private void expireIdle() {
+        if (counts.size() < SWEEP_THRESHOLD) {
+            return;
+        }
+
+        long deadline = System.currentTimeMillis() - IDLE_EXPIRY_MILLISECONDS;
+        Iterator<Map.Entry<String, Long>> entries = writtenAt.entrySet().iterator();
+
+        while (entries.hasNext()) {
+            Map.Entry<String, Long> entry = entries.next();
+
+            if (entry.getValue() < deadline) {
+                counts.remove(entry.getKey());
+                entries.remove();
+            }
+        }
+    }
+
+    /**
      * The canonical spelling of an owner, used as the first half of the key.
      * <p/>
      * {@link UUIDRegistry#normalizeUUID(String)} folds the dashed and undashed
@@ -102,7 +143,11 @@ public class ProtectionCountCache {
      * @param count   the count to remember
      */
     public void put(String owner, int blockId, int count) {
-        counts.put(key(owner, blockId), count);
+        String cacheKey = key(owner, blockId);
+
+        expireIdle();
+        counts.put(cacheKey, count);
+        writtenAt.put(cacheKey, System.currentTimeMillis());
     }
 
     /**
@@ -110,6 +155,7 @@ public class ProtectionCountCache {
      */
     public void clear() {
         counts.clear();
+        writtenAt.clear();
     }
 
     /**
@@ -178,6 +224,7 @@ public class ProtectionCountCache {
 
             int value = counts.get(entryKey) + delta;
             counts.put(entryKey, value < 0 ? 0 : value);
+            writtenAt.put(entryKey, System.currentTimeMillis());
             matched = true;
         }
 

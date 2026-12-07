@@ -56,6 +56,12 @@ public class UUIDRegistry {
      * @param name
      */
     public static void updateCache(UUID uuid, String name) {
+        if (name == null) {
+            // the cache is keyed by name: a null one used to be dereferenced by
+            // the toLowerCase() below, out of the player's join event
+            return;
+        }
+
         PlayerInfo playerInfo = new PlayerInfo(uuid, name);
         String key = name.toLowerCase();
 
@@ -144,9 +150,28 @@ public class UUIDRegistry {
      * @throws Exception
      */
     public static UUID getUUID(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            // every caller reaches this with a value out of the database, and a
+            // row with an empty owner (or a name that could not be read) used to
+            // throw a NullPointerException out of toStorageKey() - i.e. out of an
+            // access check, a /lwc admin find or a limits lookup
+            return null;
+        }
+
         String nameLower = name.toLowerCase();
 
         try {
+            // A valid UUID is checked before the caches and before the negative
+            // cache below. UUIDs are the values that are stored in the database,
+            // so getUUID() is called with them on every lookup; one that was not
+            // in the name cache got a network round trip (UUIDFetcher) for the
+            // *string form of a UUID*, which is never a name, and a fresh
+            // database could therefore block the main thread for seconds.
+            if (isValidUUID(name)) {
+                // UUID.fromString only accepts the dashed form
+                return UUID.fromString(normalizeUUID(name));
+            }
+
             if (unresolvedNames.contains(nameLower)) {
                 return null;
             }
@@ -155,11 +180,6 @@ public class UUIDRegistry {
 
             if (cached != null) {
                 return cached.getUUID();
-            }
-
-            if (isValidUUID(name)) {
-                // UUID.fromString only accepts the dashed form
-                return UUID.fromString(normalizeUUID(name));
             }
 
             if (Bukkit.getOnlineMode()) {
