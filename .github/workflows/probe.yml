@@ -4,21 +4,18 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        url:
+          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/spigot-api-1.7.10-R0.1-SNAPSHOT.pom"
+          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/spigot-api-1.8.8-R0.1-SNAPSHOT.pom"
+          - "https://repo.papermc.io/repository/maven-public/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/spigot-api-1.7.10-R0.1-SNAPSHOT.pom"
+          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/bukkit/bukkit/1.7.10-R0.1-SNAPSHOT/bukkit-1.7.10-R0.1-SNAPSHOT.pom"
+          - "https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
+          - "https://repo.papermc.io/repository/maven-public/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
+          - "https://repo1.maven.org/maven2/com/googlecode/json-simple/json-simple/1.1.1/json-simple-1.1.1.pom"
+          - "https://repo1.maven.org/maven2/commons-lang/commons-lang/2.6/commons-lang-2.6.pom"
     steps:
-      - name: probe matrix
-        run: |
-          probe() { printf '%-95s %s\n' "$1" "$(curl -sSL -m 25 -o /dev/null -w '%{http_code}' "$1" || echo ERR)"; }
-          for v in 1.7.10 1.8.8 1.12.2 1.16.5; do
-            probe "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
-            probe "https://repo.papermc.io/repository/maven-public/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
-            probe "https://repo.codemc.io/repository/nms/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
-          done
-          for v in 1.7.10 1.8.8; do
-            probe "https://repo.papermc.io/repository/maven-public/org/bukkit/bukkit/$v-R0.1-SNAPSHOT/bukkit-$v-R0.1-SNAPSHOT.pom"
-            probe "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/bukkit/bukkit/$v-R0.1-SNAPSHOT/bukkit-$v-R0.1-SNAPSHOT.pom"
-          done
-          probe "https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
-          probe "https://repo.papermc.io/repository/maven-public/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
-          probe "https://repo1.maven.org/maven2/com/googlecode/json-simple/json-simple/1.1.1/json-simple-1.1.1.pom"
-          probe "https://repo1.maven.org/maven2/commons-lang/commons-lang/2.6/commons-lang-2.6.pom"
-          probe "https://repo1.maven.org/maven2/org/yaml/snakeyaml/1.33/snakeyaml-1.33.pom"
+      - name: "${{ matrix.url }}"
+        run: curl -sSfL -m 30 -o /dev/null "${{ matrix.url }}"
