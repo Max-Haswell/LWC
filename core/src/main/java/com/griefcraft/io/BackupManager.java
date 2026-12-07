@@ -209,6 +209,17 @@ public class BackupManager {
     }
 
     /**
+     * Remove a backup file whose creation failed.
+     *
+     * @param file the file to remove
+     */
+    private static void deletePartialBackup(File file) {
+        if (file != null && file.exists() && !file.delete()) {
+            System.out.println("[Backup] Could not remove the incomplete backup " + file.getName());
+        }
+    }
+
+    /**
      * Load a backup
      *
      * @param name
@@ -309,7 +320,7 @@ public class BackupManager {
         Server server = Bukkit.getServer();
         final BukkitScheduler scheduler = server.getScheduler();
         String extension = flags.contains(Flag.COMPRESSION) ? FILE_EXTENSION_COMPRESSED : FILE_EXTENSION_UNCOMPRESSED;
-        File backupFile = new File(backupFolder, name + extension);
+        final File backupFile = new File(backupFolder, name + extension);
 
         // Our backup file
         try {
@@ -317,6 +328,11 @@ public class BackupManager {
 
             scheduler.scheduleAsyncDelayedTask(plugin, new Runnable() {
                 public void run() {
+                    // its own connection for the streaming read. It used to be
+                    // left open: every /lwc admin backup created one, and a server
+                    // that backs up on a schedule ran out of MySQL connections.
+                    PhysDB database = null;
+
                     try {
                         System.out.println("Processing backup request now in a separate thread");
 
@@ -332,7 +348,7 @@ public class BackupManager {
 
                         // TODO separate stream logic to somewhere else :)
                         // Create a new database connection, we are just reading
-                        PhysDB database = new PhysDB();
+                        database = new PhysDB();
                         database.connect();
                         database.load();
 
@@ -393,6 +409,12 @@ public class BackupManager {
                         System.out.println("Backup completed!");
                     } catch (Exception e) { // database.connect() throws Exception
                         System.out.println("Backup exception caught: " + e.getMessage());
+
+                        // The file holds a header and possibly part of the data.
+                        // Leaving it there means the next automatic backup with
+                        // the same name picks the same path and a "successful"
+                        // restore of it silently restores a truncated set.
+                        deletePartialBackup(backupFile);
                     } finally {
                         // a failure halfway through used to leave the file open,
                         // and on Windows that also blocks deleting or replacing it
@@ -400,6 +422,10 @@ public class BackupManager {
                             backup.close();
                         } catch (IOException e) {
                             System.out.println("[Backup] Could not close the backup: " + e.getMessage());
+                        }
+
+                        if (database != null) {
+                            database.dispose();
                         }
                     }
                 }

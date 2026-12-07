@@ -274,13 +274,42 @@ public class RestorableProtection implements Restorable {
             }
 
             rprotection.data = data.toJSONString();
-            rprotection.created = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(protection.getCreation()).getTime() / 1000;
+            rprotection.created = parseCreation(protection.getCreation());
             rprotection.updated = protection.getLastAccessed();
 
             return rprotection;
-        } catch (ParseException e) {
+        } catch (Exception e) {
+            // A protection with an unreadable date used to be dropped from the
+            // backup entirely: the ParseException (and a NullPointerException
+            // for a null/empty date) made wrapProtection() return null, and the
+            // caller then threw on the null it was handed - inside a catch that
+            // only logs. So a backup could silently miss whole protections.
             System.out.println("Failed to wrap protection: " + protection + " " + e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * The epoch seconds of a stored creation date.
+     * <p/>
+     * The date column is a string written by {@link java.sql.Timestamp}, and
+     * rows from older builds or from hand-edited databases are not always in
+     * that exact format. A date we cannot read must not cost the protection
+     * itself, so it degrades to 0 ("unknown"), which restore treats as "leave
+     * the new row's own date alone".
+     *
+     * @param creation the stored date, possibly null or not parsable
+     * @return epoch seconds, or 0 when there is nothing usable
+     */
+    static long parseCreation(String creation) {
+        if (creation == null || creation.trim().isEmpty()) {
+            return 0;
+        }
+
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(creation.trim()).getTime() / 1000;
+        } catch (ParseException e) {
+            return 0;
         }
     }
 

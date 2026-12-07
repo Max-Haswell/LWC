@@ -223,6 +223,10 @@ public class AdminCleanup extends JavaModule {
             int removed = 0;
             int percentChecked = 0;
 
+            // its own connection for the streaming read; it has to be closed, or
+            // every /lwc admin cleanup leaves one behind until the server stops
+            PhysDB database = null;
+
             try {
                 sender.sendMessage(Colors.Red + "Processing cleanup request now in a separate thread");
 
@@ -235,7 +239,7 @@ public class AdminCleanup extends JavaModule {
 
                 // TODO separate stream logic to somewhere else :)
                 // Create a new database connection, we are just reading
-                PhysDB database = new PhysDB();
+                database = new PhysDB();
                 database.connect();
                 database.load();
 
@@ -315,6 +319,10 @@ public class AdminCleanup extends JavaModule {
                 sender.sendMessage("Cleanup completed. Removed " + removed + " protections out of " + checked + " checked protections.");
             } catch (Exception e) { // database.connect() throws Exception
                 System.out.println("Exception caught during cleanup: " + e.getMessage());
+            } finally {
+                if (database != null) {
+                    database.dispose();
+                }
             }
         }
 
