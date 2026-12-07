@@ -46,13 +46,39 @@ public class SuperPermsPermissions implements IPermissions {
      */
     private String groupPrefix;
 
+    /**
+     * The prefix is read on every call, not once here.
+     * <p/>
+     * PermissionsBukkit and several other SuperPerms bridges hand their groups
+     * to players as {@code <prefix><group>} nodes, so this prefix is what makes
+     * a group AC entry such as {@code /cmodify g:Builder} do anything at all.
+     * It used to be captured when the class was constructed, and the object is
+     * built once during startup: a changed {@code core.groupPrefix} was ignored
+     * until the server was restarted, and an admin who "fixed" it with
+     * {@code /lwc admin reload} saw no effect and had no way to tell why.
+     */
     public SuperPermsPermissions() {
-        groupPrefix = LWC.getInstance().getConfiguration().getString("core.groupPrefix", "group.");
+        groupPrefix = defaultGroupPrefix();
+    }
+
+    /**
+     * @return the group prefix from core.yml, or the generic SuperPerms one
+     */
+    private static String defaultGroupPrefix() {
+        LWC lwc = LWC.getInstance();
+
+        if (lwc == null || lwc.getConfiguration() == null) {
+            return "group.";
+        }
+
+        return lwc.getConfiguration().getString("core.groupPrefix", "group.");
     }
 
     // modified implementation by ZerothAngel ( https://github.com/Hidendra/LWC/issues/88#issuecomment-2017807 )
     public List<String> getGroups(Player player) {
-        LWC lwc = LWC.getInstance();
+        // re-read so /lwc admin reload can change it
+        groupPrefix = defaultGroupPrefix();
+
         List<String> groups = new ArrayList<String>();
 
         for (PermissionAttachmentInfo pai : player.getEffectivePermissions()) {
