@@ -230,8 +230,7 @@ public class LWCBlockListener implements Listener {
             }
         } catch (Exception e) {
             event.setCancelled(true);
-            lwc.sendLocale(player, "protection.internalerror", "id", "BLOCK_BREAK");
-            e.printStackTrace();
+            lwc.reportInternalError(player, "BLOCK_BREAK", block, e);
         }
     }
 
@@ -523,8 +522,7 @@ public class LWCBlockListener implements Listener {
                 lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));
             }
         } catch (Exception e) {
-            lwc.sendLocale(player, "protection.internalerror", "id", "PLAYER_INTERACT");
-            e.printStackTrace();
+            lwc.reportInternalError(player, "PLAYER_INTERACT", block, e);
         }
     }
 

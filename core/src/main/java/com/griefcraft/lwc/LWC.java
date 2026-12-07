@@ -55,6 +55,7 @@ import com.griefcraft.modules.admin.AdminBackup;
 import com.griefcraft.modules.admin.AdminCache;
 import com.griefcraft.modules.admin.AdminCleanup;
 import com.griefcraft.modules.admin.AdminClear;
+import com.griefcraft.modules.admin.AdminDebug;
 import com.griefcraft.modules.admin.AdminDump;
 import com.griefcraft.modules.admin.AdminExpire;
 import com.griefcraft.modules.admin.AdminFind;
@@ -697,6 +698,59 @@ public class LWC {
      */
     public void log(String str) {
         plugin.getLogger().info(str);
+    }
+
+    /**
+     * Report an internal error with enough context to act on it.
+     * <p/>
+     * The old pattern was a bare <code>e.printStackTrace()</code> plus the
+     * message "Notify an admin immediately", which tells the admin nothing:
+     * no block, no world, no coordinates, no player. Roughly thirty upstream
+     * reports were unactionable for exactly this reason (see docs/issues.md,
+     * the "no reproducible defect" bucket).
+     *
+     * @param player the player who triggered it, may be null
+     * @param where  short identifier of the code path, e.g. PLAYER_INTERACT
+     * @param block  the block involved, may be null
+     * @param error  the exception that was caught
+     */
+    public void reportInternalError(Player player, String where, Block block, Throwable error) {
+        StringBuilder context = new StringBuilder();
+        context.append("[").append(where).append("] ");
+
+        if (player != null) {
+            context.append("player=").append(player.getName()).append(" ");
+        }
+
+        if (block != null) {
+            context.append("block=").append(materialToString(block));
+            context.append(" id=").append(block.getTypeId());
+
+            try {
+                context.append(" at ").append(block.getWorld().getName()).append(" ");
+                context.append(block.getX()).append(",").append(block.getY()).append(",").append(block.getZ());
+            } catch (Exception ignored) {
+                // a broken/invalid block must not break reporting
+            }
+
+            context.append(" ");
+        }
+
+        context.append("LWC ").append(LWCInfo.FULL_VERSION);
+
+        plugin.getLogger().severe(context.toString());
+
+        if (error != null) {
+            plugin.getLogger().severe(error.toString());
+
+            for (StackTraceElement element : error.getStackTrace()) {
+                plugin.getLogger().severe("    at " + element);
+            }
+        }
+
+        if (player != null) {
+            sendLocale(player, "protection.internalerror", "id", where);
+        }
     }
 
     /**
@@ -1764,6 +1818,7 @@ public class LWC {
         registerModule(new AdminPurge());
         registerModule(new AdminReload());
         registerModule(new AdminRemove());
+        registerModule(new AdminDebug());
         registerModule(new AdminReport());
         registerModule(new AdminVersion());
         registerModule(new AdminQuery());
