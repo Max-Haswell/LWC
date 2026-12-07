@@ -1,10 +1,10 @@
-### 4.5.0
-# 4.5.0
+### 4.5.1
+# 4.5.1
 * **NEW**: LWC is now built as a **release** version only (`-SNAPSHOT` is rejected by the build)
 * **NEW**: the version is kept in the `VERSION` file and mirrored into all pom files
 * **NEW**: every plugin change bumps the patch version (`tools/version.sh bump`, git `pre-commit` hook via `tools/install-git-hooks.sh`); e.g. `4.5.0` → `4.5.1`
 * **NEW**: release artifacts are named `LWC-release-<version>.jar` / `LWC-Economy-release-<version>.jar`
-* **FIX**: `VERSION` (4.4.0) and the poms (4.5.0-SNAPSHOT) no longer disagree — the release is `4.5.0`
+* **FIX**: `VERSION` (4.4.0) and the poms (4.5.0-SNAPSHOT) no longer disagree — the release is `4.5.1`
 
 ### 4.3.1
 # 4.3.1
