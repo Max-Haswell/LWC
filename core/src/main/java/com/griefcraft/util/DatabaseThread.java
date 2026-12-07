@@ -53,14 +53,23 @@ public class DatabaseThread implements Runnable {
     private final Thread thread = new Thread(this);
 
     /**
-     * If the database thread is active and running
+     * If the database thread is active and running.
+     * <p/>
+     * Written by {@link #stop()} from the main thread and read by the loop in
+     * {@link #run()}: without volatile the loop is not required to ever see the
+     * change, so a stopping server could keep flushing until the JVM exits.
      */
-    private boolean running = false;
+    private volatile boolean running = false;
 
     /**
-     * The last time the queue was flushed to the database
+     * The last time the queue was flushed to the database.
+     * <p/>
+     * Also written by {@link #flush()} from other threads. A long is not
+     * guaranteed to be written atomically on 32-bit JVMs either, so a tear here
+     * would make the loop compare against a nonsense timestamp (and skip, or
+     * repeat, a flush).
      */
-    private long lastFlush = -1L;
+    private volatile long lastFlush = -1L;
 
     /**
      * The time the next keepalive packet will be sent at
@@ -76,8 +85,13 @@ public class DatabaseThread implements Runnable {
         this.lwc = lwc;
         this.running = true;
         this.lastFlush = System.currentTimeMillis();
-        this.thread.start();
+
+        // read the setting *before* starting the thread: it used to start first,
+        // so the first loop iteration ran with pingInterval == 0 and pinged the
+        // database on every pass until the field was assigned
         pingInterval = lwc.getConfiguration().getInt("database.ping_interval", 300);
+
+        this.thread.start();
     }
 
     /**

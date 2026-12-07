@@ -145,6 +145,22 @@ public class EntityModule extends JavaModule {
             protectionType = Protection.Type.PRIVATE;
         }
 
+        // The registration event is what enforces the protection limits
+        // (LimitsModule and LimitsV2 cancel it), what checks WorldGuard regions
+        // and what runs every other module's hook. Entity protections were
+        // registered straight into the database, so /centity ignored all of it
+        // while /cprivate enforced it. There is no block for an entity, so the
+        // event carries the block the entity is standing on - that is what the
+        // limit check counts block ids from.
+        com.griefcraft.scripting.event.LWCProtectionRegisterEvent registerEvent =
+                new com.griefcraft.scripting.event.LWCProtectionRegisterEvent(player, target.getLocation().getBlock());
+
+        lwc.getModuleLoader().dispatchEvent(registerEvent);
+
+        if (registerEvent.isCancelled()) {
+            return;
+        }
+
         Protection protection = lwc.getPhysicalDatabase().registerEntityProtection(
                 entityUuid, protectionType, target.getWorld().getName(), player.getUniqueId().toString(),
                 target.getLocation().getBlockX(), target.getLocation().getBlockY(), target.getLocation().getBlockZ());

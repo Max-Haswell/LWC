@@ -381,6 +381,14 @@ public class ProtectionFinder {
         protectables.clear();
         baseBlock = null;
         searched = false;
+
+        // matchedProtection was never cleared. matchBlocks() answers "true"
+        // straight away when it is set, so a finder that was reused for a
+        // second block reported *the first* protection - and loadProtection()
+        // returns it as-is. Today every caller creates a fresh finder, but that
+        // is an implicit precondition no signature states, and the comment right
+        // above matchBlocks() says "First, reset".
+        matchedProtection = null;
     }
 
     /**
