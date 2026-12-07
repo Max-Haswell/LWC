@@ -36,7 +36,9 @@ public class LocaleClassLoader extends ClassLoader {
 
     @Override
     protected URL findResource(String name) {
-        File file = new File("plugins/LWC/locale/" + name);
+        // resolved against the plugin's data folder, so custom locales keep
+        // working when the plugins folder is renamed
+        File file = new File(new File(com.griefcraft.scripting.ModuleLoader.ROOT_PATH, "locale"), name);
 
         try {
             return new URL("file:" + file.getAbsolutePath());

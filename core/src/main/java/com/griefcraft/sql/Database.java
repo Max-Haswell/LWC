@@ -301,10 +301,11 @@ public abstract class Database {
      * @return the absolute path of the SQLite file
      */
     public String prepareSQLiteFile() {
-        String path = LWC.getInstance().getConfiguration().getString("database.path", "plugins/LWC/lwc.db");
+        String defaultPath = new File(com.griefcraft.scripting.ModuleLoader.ROOT_PATH, "lwc.db").getAbsolutePath();
+        String path = LWC.getInstance().getConfiguration().getString("database.path", defaultPath);
 
         if (path == null || path.trim().length() == 0) {
-            path = "plugins/LWC/lwc.db";
+            path = defaultPath;
         }
 
         File file = new File(path).getAbsoluteFile();

@@ -32,6 +32,7 @@ import com.griefcraft.listeners.LWCBlockListener;
 import com.griefcraft.listeners.LWCEntityListener;
 import com.griefcraft.listeners.LWCPlayerListener;
 import com.griefcraft.listeners.LWCServerListener;
+import com.griefcraft.scripting.ModuleLoader;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.Database;
 import com.griefcraft.util.StringUtil;
@@ -321,6 +322,18 @@ public class LWCPlugin extends JavaPlugin {
     private void preload() {
         // Database drivers are bundled in the jar, so nothing is downloaded at startup.
         updater = new Updater();
+
+        // Resolve the data folder once, before any config, locale or backup file
+        // is touched. A server that renames plugins/ (or loads the plugin from a
+        // sub folder) otherwise got an empty config folder and LWC looked
+        // unconfigured even though its files were right next to the jar.
+        String dataFolder = getDataFolder().getAbsolutePath();
+
+        if (!dataFolder.endsWith(File.separator)) {
+            dataFolder += File.separator;
+        }
+
+        ModuleLoader.ROOT_PATH = dataFolder;
     }
 
     /**

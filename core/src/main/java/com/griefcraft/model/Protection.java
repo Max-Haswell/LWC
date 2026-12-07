@@ -919,6 +919,23 @@ public class Protection {
      * @return the Bukkit Player object of the owner
      */
     public Player getBukkitOwner() {
+        // the owner column holds a UUID for every protection created since 2015,
+        // and getPlayer(String) only understands a player name, so a UUID owner
+        // always resolved to null. That silently disabled owner discounts in
+        // LWC-Economy and made the moderator check treat the owner as unknown.
+        if (UUIDRegistry.isValidUUID(owner)) {
+            try {
+                Player player = Bukkit.getServer().getPlayer(UUID.fromString(UUIDRegistry.normalizeUUID(owner)));
+
+                if (player != null) {
+                    return player;
+                }
+            } catch (IllegalArgumentException e) {
+                // fall through to the name lookup
+            }
+        }
+
+        // the owner may still be stored as a name (rows written by old builds)
         return Bukkit.getServer().getPlayer(owner);
     }
 

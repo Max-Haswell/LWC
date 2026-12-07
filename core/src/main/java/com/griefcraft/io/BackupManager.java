@@ -62,6 +62,12 @@ public class BackupManager {
     /**
      * The folder where backups are stored at
      */
+    /**
+     * Filled in by the constructor from the plugin's own data folder, so a
+     * server that renames plugins/ (or runs the plugin from a sub folder) still
+     * writes backups next to its data. The literal is only a fallback for the
+     * case where the manager is used before the plugin is initialised.
+     */
     public static String BACKUP_FOLDER = "plugins/LWC/backups/";
 
     /**
@@ -87,7 +93,7 @@ public class BackupManager {
     /**
      * The folder backups are stored in
      */
-    private final File backupFolder = new File(BACKUP_FOLDER);
+    private File backupFolder = new File(BACKUP_FOLDER);
 
     /**
      * Backup creation flags
@@ -112,8 +118,15 @@ public class BackupManager {
     }
 
     public BackupManager() {
+        LWC lwc = LWC.getInstance();
+
+        if (lwc != null && lwc.getPlugin() != null && lwc.getPlugin().getDataFolder() != null) {
+            BACKUP_FOLDER = new File(lwc.getPlugin().getDataFolder(), "backups").getAbsolutePath() + File.separator;
+            backupFolder = new File(BACKUP_FOLDER);
+        }
+
         if (!backupFolder.exists()) {
-            backupFolder.mkdir();
+            backupFolder.mkdirs();
         }
     }
 

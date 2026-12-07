@@ -267,19 +267,21 @@ public class LWC {
     public static String normalizeMaterialName(Material material) {
         String name = StringUtils.replace(material.toString().toLowerCase(), "block", "");
 
-        // some name normalizations
+        // some name normalizations. The value is compared in lower case, so the
+        // spelling has to be decided on the way out - a localized "Sign" is what
+        // lang/ keys are built from, and the old code set "Sign" and then
+        // lower-cased it again, so the branch did nothing.
         if (name.contains("sign")) {
-            name = "Sign";
-        }
-
-        if (name.contains("furnace")) {
-            name = "furnace";
+            name = "sign";
         }
 
         if (name.endsWith("_")) {
             name = name.substring(0, name.length() - 1);
         }
 
+        // "_block" was stripped above, which turned FURNACE into "furnace" but
+        // also made names such as "wooden_door" unaffected; keep the remainder
+        // lower case because every language file keys on the lower-case name
         return name.toLowerCase();
     }
 
@@ -872,7 +874,7 @@ public class LWC {
             int plrZ = location.getBlockZ();
 
             // simple check of the ranges
-            if (plrX >= minX && plrX <= maxX && plrY >= plrY && plrY <= maxY && plrZ >= minZ && plrZ <= maxZ) {
+            if (plrX >= minX && plrX <= maxX && plrY >= minY && plrY <= maxY && plrZ >= minZ && plrZ <= maxZ) {
                 return player;
             }
         }

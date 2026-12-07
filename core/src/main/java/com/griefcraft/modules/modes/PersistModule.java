@@ -67,6 +67,11 @@ public class PersistModule extends JavaModule {
             lwc.sendLocale(player, "protection.modes.persist.finalize");
         } else {
             player.disableMode(player.getMode(mode));
+
+            // A pending action (e.g. /lock or /cprivate) would otherwise stay
+            // armed after persist is switched off, and the player would apply it
+            // by accident the next time they punch a block.
+            player.removeAllActions();
             lwc.sendLocale(player, "protection.modes.persist.off");
         }
 

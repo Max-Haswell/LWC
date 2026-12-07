@@ -161,9 +161,14 @@ public class ModuleLoader {
     private LWC lwc;
 
     /**
-     * Path to the root of scripts
+     * Path to the root of the plugin's data (configs, locales, dumps).
+     * <p/>
+     * A server may rename the plugins folder or load the plugin from a sub
+     * folder, so this is not final: {@link com.griefcraft.lwc.LWCPlugin} sets it
+     * from the plugin's own data folder during startup. The literal is only the
+     * fallback used before that happens.
      */
-    public final static String ROOT_PATH = "plugins/LWC/";
+    public static String ROOT_PATH = "plugins/LWC/";
 
     /**
      * Map of loaded modules

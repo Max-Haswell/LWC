@@ -51,14 +51,19 @@ public class ConfigPost300 implements MigrationUtility {
 
     public void run() {
         LWC lwc = LWC.getInstance();
-        File configFile = new File("plugins/LWC/lwc.properties");
+
+        // use the plugin's own data folder: a server may rename plugins/ or load
+        // the plugin from a sub folder, and the hard-coded path then missed the
+        // files entirely, so the conversion never ran
+        File coreDir = lwc.getPlugin().getDataFolder();
+        File configFile = new File(coreDir, "lwc.properties");
 
         if (!configFile.exists()) {
             return;
         }
 
         // delete internal.ini
-        new File("plugins/LWC/internal.ini").delete();
+        new File(coreDir, "internal.ini").delete();
         logger.info("Converting lwc.properties to new variants");
 
         // we need to convert..

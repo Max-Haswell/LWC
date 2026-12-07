@@ -139,6 +139,27 @@ SQLite не создаёт папку сам, и подключение к не�
 (порядок параметров в `UPDATE ... SET status = ? WHERE ...` — отдельная ловушка,
 покрыта проверкой).
 
+## Открытые пул-реквесты апстрима: что из них у нас
+
+В [Hidendra/LWC/pulls](https://github.com/Hidendra/LWC/pulls) висят 12 PR, часть
+с 2013 года. Проверены все: перенесено то, что чинит реальные дефекты, остальное
+либо уже есть, либо относится к 1.8+.
+
+| PR | Что делает | У нас |
+|---|---|---|
+| [#946](https://github.com/Hidendra/LWC/pull/946) | очистка действий при выключении persist | **перенесено** (4.5.11) |
+| [#938](https://github.com/Hidendra/LWC/pull/938) | `plrY >= plrY` → `plrY >= minY` | **перенесено** (4.5.11), это был живой баг |
+| [#913](https://github.com/Hidendra/LWC/pull/913) | UUID при поиске защит (скидки) | **уже было** в 4.5.10; остаток про `getBukkitOwner` перенесён в 4.5.11 |
+| [#721](https://github.com/Hidendra/LWC/pull/721) | путь к плагинам из Bukkit | **перенесено** (4.5.11), без него ломается переименованная папка |
+| [#784](https://github.com/Hidendra/LWC/pull/784) | `brewing_stand`, `enchantment_table` в en | **перенесено** (4.5.11) |
+| [#679](https://github.com/Hidendra/LWC/pull/679) | «Spelling» в `normalizeMaterialName` | перенесено в исправленном виде: в PR сравнение с `"Sign"` по строке в нижнем регистре, то есть ветка не срабатывала |
+| [#942](https://github.com/Hidendra/LWC/pull/942) | событие `LWCMagnetPullEvent` | нет: расширение API, а не исправление; можно добавить по запросу |
+| [#810](https://github.com/Hidendra/LWC/pull/810) | отдельный слушатель хопперов | нет: у нас уже есть `optional.denyHoppers` и блокировка в `LWCPlayerListener` |
+| [#804](https://github.com/Hidendra/LWC/pull/804) | поддержка H2 | нет: третий движок БД без запроса, тянет новую зависимость |
+| [#862](https://github.com/Hidendra/LWC/pull/862) | весь проект под Spigot 1.8 | нет: несовместимо с задачей держать 1.7.10 |
+| [#890](https://github.com/Hidendra/LWC/pull/890) | слизни не двигают таблички | нет для 1.7.10: `SLIME_BLOCK` появился в 1.8, использовать нечего; пригодится, если появится 1.8-ветка |
+| [#697](https://github.com/Hidendra/LWC/pull/697) | полная французская локаль | нет: в нашей `fr` 190 ключей против 229 в `en` (не хватает 40), перенос требует сверки перевода, отдельная задача |
+
 ## Чего в ядре нет и почему это не проблема
 
 * `org.bukkit.entity.HangingBreakEvent` в API 1.7.10 отсутствует, но LWC его и не использует.

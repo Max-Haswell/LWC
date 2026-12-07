@@ -542,6 +542,14 @@ public class EconomyModule extends JavaModule {
         // resolve the limits type
         String value;
 
+        if (player == null) {
+            // the owner may be offline, and getBukkitOwner() then returns null;
+            // fall back to the default value instead of throwing. map() can
+            // return null itself, and callers expect a non-null string.
+            String fallback = map("iConomy." + node, null);
+            return fallback != null ? fallback : "";
+        }
+
         // try the player
         value = configuration.getString("players." + player.getName() + "." + node, null);
 
