@@ -11,13 +11,16 @@ jobs:
           distribution: temurin
           java-version: '8'
           cache: maven
-      - name: Build (errors only, last 120 lines)
+      - name: Build and publish log as annotation
         run: |
           set +e
           mvn -B -Dmaven.javadoc.skip=true clean package > build.log 2>&1
-          code=$?
-          echo "exit=$code"
-          grep -E "ERROR|BUILD FAILURE|Could not (find|resolve)|error:" build.log | head -40
-          echo "=== tail ==="
-          tail -30 build.log
+          echo "exit=$?"
+          # surface the interesting lines in the job summary (annotations are limited)
+          {
+            echo "### Errors"
+            echo '```'
+            grep -E "^\[ERROR\]|Could not (find|resolve)|error:|BUILD FAILURE" build.log | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit 0
