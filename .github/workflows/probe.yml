@@ -15,13 +15,17 @@ jobs:
         run: |
           set +e
           mvn -B -q -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
-          echo "build exit=$?"
           jar=$(ls core/target/LWC-v*.jar 2>/dev/null | head -1)
-          echo "jar=$jar"
-          if [ -z "$jar" ]; then tail -20 /tmp/build.log; exit 0; fi
-          echo "== sqlite =="; unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|native/Linux/x86_64/" | awk '{print $4}' | head -5
-          echo "== mysql =="; unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver" | awk '{print $4}'
-          echo "== manifest =="; unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i Implementation-Version || echo "NO VERSION IN MANIFEST"
-          echo "== old host refs =="; unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "update.griefcraft.com"
-          echo "== new feed =="; unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep "github" | head -3
+          if [ -z "$jar" ]; then
+            echo "::error title=build::build failed: $(grep -m3 '^\[ERROR\]' /tmp/build.log | tr -d '%' | tr '\n' ' ' | cut -c1-400)"
+            exit 0
+          fi
+          sqlite=$(unzip -l "$jar" | grep -c "org/sqlite/JDBC.class")
+          native=$(unzip -l "$jar" | grep -c "org/sqlite/native/Linux/x86_64/libsqlitejdbc.so")
+          mysql=$(unzip -l "$jar" | grep -c "com/mysql/cj/jdbc/Driver.class")
+          svc=$(unzip -l "$jar" | grep -c "META-INF/services/java.sql.Driver")
+          ver=$(unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i "Implementation-Version" | head -1)
+          oldhost=$(unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "update.griefcraft.com")
+          feed=$(unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -o "https://api.github.com[^\"]*" | head -1)
+          echo "::error title=inspect::sqlite=$sqlite native=$native mysql=$mysql services=$svc | $ver | oldhost_refs=$oldhost | feed=$feed"
           exit 0
