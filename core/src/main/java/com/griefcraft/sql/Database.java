@@ -171,6 +171,13 @@ public abstract class Database {
      * @return TRUE if successful, FALSE if exception was thrown
      */
     public boolean setAutoCommit(boolean autoCommit) {
+        // Only SQLException was caught, so a lost connection (connection left
+        // null by close()) surfaced as a NullPointerException from here
+        // instead of a database error (#752, #835).
+        if (connection == null) {
+            return false;
+        }
+
         try {
             // Commit the database if we are setting auto commit back to true
             if (autoCommit) {
@@ -180,7 +187,7 @@ public abstract class Database {
             connection.setAutoCommit(autoCommit);
             return true;
         } catch (SQLException e) {
-            e.printStackTrace();
+            printException(e);
             return false;
         }
     }
@@ -392,8 +399,13 @@ public abstract class Database {
      * @return
      */
     public PreparedStatement prepare(String sql, boolean returnGeneratedKeys) {
+        // Returning null here used to push the failure to the caller, and not
+        // one of the 42 call sites checks the result: the server reported a
+        // bare NullPointerException from deep inside the SQL layer instead of
+        // "the database is not connected" (upstream #444 and friends). Fail
+        // with something that says what actually happened.
         if (connection == null) {
-            return null;
+            throw new IllegalStateException("Cannot prepare a statement: the database is not connected");
         }
 
         if (useStatementCache && statementCache.containsKey(sql)) {

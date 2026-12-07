@@ -464,6 +464,14 @@ public class LWC {
      */
     public Map<Integer, ItemStack> depositItems(Block block, ItemStack itemStack) {
         BlockState blockState;
+        Map<Integer, ItemStack> empty = new HashMap<Integer, ItemStack>();
+
+        // Callers use the result immediately (remaining.size()), and
+        // DropTransferModule does not guard it at all, so a non-container
+        // block used to throw a NullPointerException there (#478).
+        if (block == null) {
+            return empty;
+        }
 
         if ((blockState = block.getState()) != null && (blockState instanceof InventoryHolder)) {
             Block doubleChestBlock = null;
@@ -484,7 +492,10 @@ public class LWC {
                             && inventory.getItem(1).getMaxStackSize() >= (inventory.getItem(1).getAmount() + itemStack.getAmount())) {
                         // ItemStack fits on Slot 1
                     } else {
-                        return null;
+                        // The furnace cannot take this stack. This used to
+                        // return null, and DropTransferModule calls
+                        // remaining.size() straight away (#478).
+                        return empty;
                     }
                 }
             }
@@ -1195,6 +1206,13 @@ public class LWC {
      * @return
      */
     public Protection findProtection(Location location) {
+        // Every interaction path calls this with whatever Bukkit handed it, and
+        // a null location used to blow up inside cacheKey() as a bare
+        // NullPointerException (the "PLAYER_INTERACT" crashes, #573, #556, #563).
+        if (location == null) {
+            return null;
+        }
+
         String cacheKey = protectionCache.cacheKey(location);
 
         if (protectionCache.isKnownNull(cacheKey)) {

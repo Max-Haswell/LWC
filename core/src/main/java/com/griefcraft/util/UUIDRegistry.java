@@ -91,9 +91,16 @@ public class UUIDRegistry {
         // Second way: if they have been on the server before
         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(uuid);
 
-        if (offlinePlayer != null && offlinePlayer.getName() != null) {
-            updateCache(uuid, offlinePlayer.getName());
-            return offlinePlayer.getName();
+        if (offlinePlayer != null) {
+            // getName() is called three times here and the 1.7.10 implementation
+            // can return null, so the two calls after the check could disagree
+            // with it (#825). Read it once.
+            String offlineName = offlinePlayer.getName();
+
+            if (offlineName != null) {
+                updateCache(uuid, offlineName);
+                return offlineName;
+            }
         }
 
         // Third way: use the web API

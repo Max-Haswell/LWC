@@ -222,7 +222,10 @@ public class ProtectionCache {
             for (BlockState state : protection.getProtectionFinder().getBlocks()) {
                 if (!protectedBlock.equals(state.getBlock())) {
                     String cacheKey = cacheKey(state.getLocation());
-                    byKnownBlock.put(cacheKey, protection);
+
+                    if (cacheKey != null) {
+                        byKnownBlock.put(cacheKey, protection);
+                    }
                 }
             }
         }
@@ -241,7 +244,11 @@ public class ProtectionCache {
 
         if (protection.getProtectionFinder() != null) {
             for (BlockState state : protection.getProtectionFinder().getBlocks()) {
-                remove(cacheKey(state.getLocation()));
+                String cacheKey = cacheKey(state.getLocation());
+
+                if (cacheKey != null) {
+                    remove(cacheKey);
+                }
             }
         }
     }
@@ -347,6 +354,10 @@ public class ProtectionCache {
      * @return
      */
     public String cacheKey(Location location) {
+        if (location == null || location.getWorld() == null) {
+            return null;
+        }
+
         return cacheKey(location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 

@@ -162,7 +162,11 @@ public class LWCPlayerListener implements Listener {
             }
         }
 
-        boolean denyHoppers = Boolean.parseBoolean(lwc.resolveProtectionConfiguration(Material.getMaterial(protection.getBlockId()), "denyHoppers"));
+        // The protection may outlive the block it describes, and getMaterial
+        // then returns null; resolveProtectionConfiguration dereferences it.
+        Material protectionMaterial = Material.getMaterial(protection.getBlockId());
+        boolean denyHoppers = protectionMaterial != null
+                && Boolean.parseBoolean(lwc.resolveProtectionConfiguration(protectionMaterial, "denyHoppers"));
 
         // xor = (a && !b) || (!a && b)
         if (denyHoppers ^ protection.hasFlag(Flag.Type.HOPPER)) {
