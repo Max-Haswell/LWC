@@ -32,8 +32,6 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCPlugin;
 import com.griefcraft.model.Flag;
 import com.griefcraft.model.Protection;
-import com.nitnelave.CreeperHeal.config.CreeperConfig;
-import com.nitnelave.CreeperHeal.config.WorldConfig;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Entity;
@@ -148,21 +146,37 @@ public class LWCEntityListener implements Listener {
 
         Plugin creeperHealPlugin = plugin.getServer().getPluginManager().getPlugin("CreeperHeal");
 
-        if (creeperHealPlugin != null) {
-            WorldConfig worldConfig = CreeperConfig.loadWorld(entity.getWorld());
-
-            if (worldConfig == null) {
-                return false; // Uh-oh?
-            }
-
-            if (entity instanceof Creeper) {
-                return worldConfig.creepers;
-            } else if (entity instanceof TNTPrimed) {
-                return worldConfig.tnt;
-            }
+        if (creeperHealPlugin == null) {
+            return false;
         }
 
-        return false;
+        // Called through reflection on purpose. Linking against CreeperHeal at
+        // class level meant that a server *without* it threw NoClassDefFoundError
+        // the moment this class was loaded, and a server with a different
+        // CreeperHeal build threw NoSuchMethodError from inside the explosion
+        // handler (upstream #672). Reflection fails softly instead.
+        String field = entity instanceof Creeper ? "creepers" : (entity instanceof TNTPrimed ? "tnt" : null);
+
+        if (field == null) {
+            return false;
+        }
+
+        try {
+            Class<?> configClass = Class.forName("com.nitnelave.CreeperHeal.config.CreeperConfig");
+            Object worldConfig = configClass
+                    .getMethod("loadWorld", org.bukkit.World.class)
+                    .invoke(null, entity.getWorld());
+
+            if (worldConfig == null) {
+                return false;
+            }
+
+            java.lang.reflect.Field flag = worldConfig.getClass().getField(field);
+            return flag.getBoolean(worldConfig);
+        } catch (Throwable e) {
+            // no CreeperHeal, an incompatible version, or a renamed field
+            return false;
+        }
     }
 
 }

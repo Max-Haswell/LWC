@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.griefcraft</groupId>
         <artifactId>lwc-parent</artifactId>
-        <version>4.5.13</version>
+        <version>4.5.14</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -94,13 +94,9 @@
             <scope>system</scope>
             <systemPath>${project.basedir}/lib/plugins/BOSEconomy.jar</systemPath>
         </dependency>
-        <dependency>
-            <groupId>CreeperHeal</groupId>
-            <artifactId>CreeperHeal</artifactId>
-            <version>5.8.5</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/plugins/CreeperHeal.jar</systemPath>
-        </dependency>
+        <!-- CreeperHeal is no longer a compile dependency: LWCEntityListener
+             reaches it through reflection so that a server without the plugin
+             (or with another build of it) cannot fail to link against it. -->
         <dependency>
             <groupId>Essentials</groupId>
             <artifactId>Essentials</artifactId>
