@@ -1124,6 +1124,15 @@ public class LWC {
      * @return
      */
     public int fastRemoveProtectionsByPlayer(CommandSender sender, String player, boolean shouldRemoveBlocks) {
+        // The where clause is built by string concatenation, so the name has to
+        // be checked here, not only in the command that happens to call this
+        // first: /lwc admin purgebanned feeds names straight from
+        // banned-players.txt and never did that check.
+        if (!isSafePlayerName(player)) {
+            log("Refusing to purge protections for an unsafe player name: " + player);
+            return 0;
+        }
+
         // remove their protections first. Protections created by current builds
         // store the UUID, older ones store the name, so both spellings are
         // matched - otherwise the command removed nothing and still reported
@@ -1143,6 +1152,32 @@ public class LWC {
         physicalDatabase.invalidateHistory(player);
 
         return ret;
+    }
+
+    /**
+     * Can this player name be put into a SQL string literal safely?
+     * <p/>
+     * Names come from commands and from <code>banned-players.txt</code>, and the
+     * purge queries are built by concatenation. A quote in the name used to end
+     * the literal and turn the rest of the line into SQL.
+     *
+     * @param player the name to check
+     * @return true if the name contains nothing that can end a literal
+     */
+    public static boolean isSafePlayerName(String player) {
+        if (player == null || player.trim().isEmpty()) {
+            return false;
+        }
+
+        for (int i = 0; i < player.length(); i++) {
+            char c = player.charAt(i);
+
+            if (c == '\'' || c == '"' || c == '\\' || c == ';' || c == '\n' || c == '\r' || c == '\0') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -66,7 +66,12 @@ public class AdminPurge extends JavaModule {
         String players = StringUtil.join(args, shouldRemoveBlocks ? 2 : 1);
 
         for (String toRemove : players.split(" ")) {
-            if (toRemove.contains("'")) continue; // bad me
+            // the check lives in LWC as well; keeping it here means the admin
+            // gets a message instead of a silent no-op
+            if (!LWC.isSafePlayerName(toRemove)) {
+                lwc.sendSimpleUsage(sender, "/lwc admin purge <Players>");
+                continue;
+            }
 
             // Remove all of them
             lwc.fastRemoveProtectionsByPlayer(sender, toRemove, shouldRemoveBlocks);

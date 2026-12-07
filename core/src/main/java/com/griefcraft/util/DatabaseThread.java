@@ -32,7 +32,6 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.sql.Database;
 
-import java.util.Iterator;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -135,28 +134,72 @@ public class DatabaseThread implements Runnable {
     private void flushDatabase() {
         if (!updateQueue.isEmpty()) {
             Database database = lwc.getPhysicalDatabase();
-            database.setAutoCommit(false);
-            database.setUseStatementCache(false);
 
-            // Begin iterating through the queue
-            Iterator<Protection> iter = updateQueue.iterator();
-            while (iter.hasNext()) {
-                Protection protection = iter.next();
-                iter.remove();
-                protection.saveNow();
+            try {
+                database.setAutoCommit(false);
+                database.setUseStatementCache(false);
+
+                // Begin iterating through the queue. An entry is only dropped
+                // once it has been saved: the old loop removed it up front, so a
+                // failed save lost that protection's change for good instead of
+                // retrying it on the next flush.
+                for (Protection protection : updateQueue) {
+                    protection.saveNow();
+                    updateQueue.remove(protection);
+                }
+            } catch (RuntimeException e) {
+                // saveNow() reaches the database, and a database error is
+                // reported by throwing ModuleException. Without this the
+                // exception escaped into the thread body, where nothing catches
+                // it: the whole flush thread died, and from then on every save
+                // stayed in the queue forever - locks, passwords and owner
+                // changes silently stopped being written to the database until
+                // the server was restarted.
+                logException(e);
+            } finally {
+                // Commit the changes to the database - and do it even if a
+                // single save failed, otherwise the connection stayed in manual
+                // commit mode for every other user of it
+                try {
+                    database.setUseStatementCache(true);
+                    database.setAutoCommit(true);
+                } catch (RuntimeException e) {
+                    logException(e);
+                }
             }
-
-            // Commit the changes to the database
-            database.setUseStatementCache(true);
-            database.setAutoCommit(true);
         }
 
         // update the time we last flushed at
         lastFlush = System.currentTimeMillis();
 
+    }
+
+    /**
+     * Ping the database when the keepalive interval has passed.
+     * <p/>
+     * This used to live in {@link #flushDatabase()}, which only runs when the
+     * queue is non-empty; the loop calls it every second instead, so a lost
+     * connection is noticed even when nothing is being written.
+     */
+    private void pingIfNecessary() {
         if (System.currentTimeMillis() > nextKeepalivePacket && lwc.getPhysicalDatabase().isConnected()) {
             nextKeepalivePacket = System.currentTimeMillis() + (pingInterval * 1000);
             lwc.getPhysicalDatabase().pingDatabase();
+        }
+    }
+
+    /**
+     * Report an error without letting it kill the flush thread.
+     *
+     * @param e the error
+     */
+    private void logException(RuntimeException e) {
+        Throwable cause = e.getCause() != null ? e.getCause() : e;
+        lwc.log("Database flush failed: " + cause.getMessage());
+
+        if (!(cause instanceof java.sql.SQLException)) {
+            // not a plain database error: keep the trace, it is a real bug
+            e.printStackTrace();
         }
     }
 
@@ -174,13 +217,30 @@ public class DatabaseThread implements Runnable {
 
             // compare the current time to the last flush
             if (currentTime - lastFlush > intervalMilliseconds) {
-                flushDatabase();
+                try {
+                    flushDatabase();
+                } catch (RuntimeException e) {
+                    // nothing may leave this loop: an uncaught exception ends
+                    // the thread and the queue is never written again
+                    logException(e);
+                }
+            }
+
+            try {
+                // the keepalive is part of flushDatabase(), so an unreachable
+                // database must not be able to end the thread either
+                pingIfNecessary();
+            } catch (RuntimeException e) {
+                logException(e);
             }
 
             try {
                 Thread.sleep(1000L);
             } catch (InterruptedException e) {
                 running = false;
+                // keep the interrupt flag: stop() interrupts the thread and
+                // expects it to end, and swallowing the exception resets it
+                Thread.currentThread().interrupt();
             }
         }
     }
