@@ -48,6 +48,14 @@
             <artifactId>spigot-api</artifactId>
             <version>1.8.8-R0.1-SNAPSHOT</version>
             <scope>provided</scope>
+            <exclusions>
+                <!-- only used by BungeeCord chat components; LWC never touches them,
+                     and the artifact is no longer published anywhere -->
+                <exclusion>
+                    <groupId>net.md-5</groupId>
+                    <artifactId>bungeecord-chat</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- Vault API (economy/permissions bridge). Was previously resolved from a dead repo -->
         <dependency>
