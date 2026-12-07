@@ -1132,9 +1132,13 @@ public class PhysDB extends Database {
                     }
                 }
             } else {
-                for (int x = baseX - radius; x < baseX + radius; x++) {
-                    for (int y = baseY - radius; y < baseY + radius; y++) {
-                        for (int z = baseZ - radius; z < baseZ + radius; z++) {
+                // Inclusive bounds, the same as the SQL branch below and the
+                // cache scan above. With "<" the far edge of the radius was
+                // never looked at, so a magnetic chest with an even radius
+                // pulled items from an area shifted towards -x/-y/-z (#449).
+                for (int x = baseX - radius; x <= baseX + radius; x++) {
+                    for (int y = baseY - radius; y <= baseY + radius; y++) {
+                        for (int z = baseZ - radius; z <= baseZ + radius; z++) {
                             Protection protection = cache.getProtection(world + ":" + x + ":" + y + ":" + z);
 
                             if (protection != null) {
