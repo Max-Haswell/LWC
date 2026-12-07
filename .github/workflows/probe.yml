@@ -10,25 +10,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
-      - name: repo reachability
-        run: |
-          for u in \
-            https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/maven-metadata.xml \
-            https://repo.papermc.io/repository/maven-public/ \
-            https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom \
-            https://repo1.maven.org/maven2/junit/junit/4.10/junit-4.10.pom \
-            http://repo.md-5.net/content/repositories/snapshots/ \
-            http://repo.mcstats.org/content/repositories/public/ \
-            http://repo.kitteh.org/content/groups/public/ ; do
-            printf '%s -> %s\n' "$u" "$(curl -sSL -m 20 -o /dev/null -w '%{http_code}' "$u" || echo ERR)"
-          done
-      - name: dependency:get probes
-        run: |
-          set +e
-          mvn -B -q dependency:get -Dartifact=org.spigotmc:spigot-api:1.7.10-R0.1-SNAPSHOT -DremoteRepositories=spigot::default::https://hub.spigotmc.org/nexus/content/repositories/snapshots/ 2>&1 | tail -5
-          echo "spigot-api exit: $?"
-          mvn -B -q dependency:get -Dartifact=com.github.MilkBowl:VaultAPI:1.7 -DremoteRepositories=jitpack::default::https://jitpack.io 2>&1 | tail -5
-          echo "vault exit: $?"
-      - name: source/target check
-        run: |
-          cd core && mvn -B -Dmaven.javadoc.skip=true -DskipTests package 2>&1 | tail -60
+      - name: spigot-api 1.7.10 (hub.spigotmc.org)
+        run: mvn -B -q dependency:get -Dartifact=org.spigotmc:spigot-api:1.7.10-R0.1-SNAPSHOT -DremoteRepositories=spigot::default::https://hub.spigotmc.org/nexus/content/repositories/snapshots/
+      - name: VaultAPI 1.7 (jitpack)
+        run: mvn -B -q dependency:get -Dartifact=com.github.MilkBowl:VaultAPI:1.7 -DremoteRepositories=jitpack::default::https://jitpack.io
+      - name: json-simple (central)
+        run: mvn -B -q dependency:get -Dartifact=com.googlecode.json-simple:json-simple:1.1.1
+      - name: commons-lang (central)
+        run: mvn -B -q dependency:get -Dartifact=commons-lang:commons-lang:2.6
+      - name: metrics R8 (mcstats, expected dead)
+        run: mvn -B -q dependency:get -Dartifact=org.mcstats.bukkit:metrics:R8-SNAPSHOT -DremoteRepositories=mcstats::default::http://repo.mcstats.org/content/repositories/public/
+        continue-on-error: true
+      - name: bPermissions (kitteh, expected dead)
+        run: mvn -B -q dependency:get -Dartifact=de.bananaco:bPermissions:v2.12-DEV -DremoteRepositories=kitteh::default::http://repo.kitteh.org/content/groups/public/
+        continue-on-error: true
