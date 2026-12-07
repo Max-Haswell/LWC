@@ -270,7 +270,7 @@ public class BackupManager {
                         }
 
                         String prefix = lwc.getPhysicalDatabase().getPrefix();
-                        ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections");
+                        ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
                         int count = 0;
 
                         while (result.next()) {

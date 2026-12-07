@@ -31,6 +31,7 @@ package com.griefcraft.modules.destroy;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.History;
 import com.griefcraft.model.Protection;
+import org.bukkit.block.Block;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCProtectionDestroyEvent;
 import org.bukkit.entity.Player;
@@ -54,7 +55,11 @@ public class DestroyModule extends JavaModule {
         boolean isOwner = protection.isOwner(player);
 
         if (isOwner) {
-            if (!lwc.isAdmin(player) && Boolean.parseBoolean(lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-remove"))) {
+            String readonly = protection != null && protection.isEntityProtection()
+                    ? lwc.resolveProtectionConfiguration((Block) null, "readonly-remove")
+                    : lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-remove");
+
+            if (!lwc.isAdmin(player) && Boolean.parseBoolean(readonly)) {
                 lwc.sendLocale(player, "protection.accessdenied");
                 event.setCancelled(true);
                 return;
@@ -73,7 +78,11 @@ public class DestroyModule extends JavaModule {
 
             protection.remove();
 
-            if (!Boolean.parseBoolean(lwc.resolveProtectionConfiguration(protection.getBlock(), "quiet"))) {
+            String quiet = protection != null && protection.isEntityProtection()
+                    ? lwc.resolveProtectionConfiguration((Block) null, "quiet")
+                    : lwc.resolveProtectionConfiguration(protection.getBlock(), "quiet");
+
+            if (!Boolean.parseBoolean(quiet)) {
                 lwc.sendLocale(player, "protection.unregistered", "block", LWC.materialToString(protection.getBlockId()));
             }
             return;

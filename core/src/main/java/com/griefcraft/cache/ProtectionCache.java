@@ -78,6 +78,13 @@ public class ProtectionCache {
     private final LRUCache<String, Object> byKnownNulls;
 
     /**
+     * Protections keyed by the UUID of the entity they cover. Entity
+     * protections are looked up on every interaction with a frame, painting or
+     * minecart, so they must not hit the database each time.
+     */
+    private final WeakLRUCache<String, Protection> byEntity;
+
+    /**
      * The capacity of the cache
      */
     private int capacity;
@@ -106,6 +113,10 @@ public class ProtectionCache {
         this.byId = new WeakLRUCache<Integer, Protection>(capacity);
         this.byKnownBlock = new WeakLRUCache<String, Protection>(capacity);
         this.byKnownNulls = new LRUCache<String, Object>(Math.min(10000, capacity)); // enforce a min size so we have a known buffer
+
+        // entity protections never outnumber the frames and vehicles a server
+        // actually has, so a small dedicated area is enough
+        this.byEntity = new WeakLRUCache<String, Protection>(Math.min(2000, capacity));
     }
 
     /**
@@ -215,6 +226,10 @@ public class ProtectionCache {
         byCacheKey.put(protection.getCacheKey(), protection);
         byId.put(protection.getId(), protection);
 
+        if (protection.isEntityProtection()) {
+            byEntity.put(protection.getEntity(), protection);
+        }
+
         // get the protection's finder if it was found via that
         if (protection.getProtectionFinder() != null) {
             Block protectedBlock = protection.getBlock();
@@ -241,6 +256,10 @@ public class ProtectionCache {
 
         references.remove(protection);
         byId.remove(protection.getId());
+
+        if (protection.isEntityProtection()) {
+            byEntity.remove(protection.getEntity());
+        }
 
         if (protection.getProtectionFinder() != null) {
             for (BlockState state : protection.getProtectionFinder().getBlocks()) {
@@ -345,6 +364,22 @@ public class ProtectionCache {
     public Protection getProtectionById(int id) {
         counter.increment("getProtectionById");
         return byId.get(id);
+    }
+
+    /**
+     * Get the protection covering an entity, if it is cached
+     *
+     * @param entityUuid the entity's UUID as a string
+     * @return the protection, or null
+     */
+    public Protection getProtectionByEntity(String entityUuid) {
+        counter.increment("getProtectionByEntity");
+
+        if (entityUuid == null) {
+            return null;
+        }
+
+        return byEntity.get(entityUuid);
     }
 
     /**

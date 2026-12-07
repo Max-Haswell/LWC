@@ -319,6 +319,11 @@ public class PhysDB extends Database {
 
         Column column;
 
+        // An existing installation predates entity protections and has no
+        // "entity" column; CREATE TABLE only helps a fresh database. A database
+        // that already has the column just fails the ALTER, which is ignored.
+        addColumn(prefix + "protections", "entity", "VARCHAR(64)");
+
         Table protections = new Table(this, "protections");
         {
             column = new Column("id");
@@ -372,6 +377,14 @@ public class PhysDB extends Database {
 
             column = new Column("last_accessed");
             column.setType("INTEGER");
+            protections.add(column);
+
+            // For protections that cover an entity (item frame, painting, minecart
+            // with a chest) this holds the entity's UUID; the x/y/z columns then
+            // hold where it was when the protection was made. Blocks leave it
+            // empty. See docs/entity-protections.md.
+            column = new Column("entity");
+            column.setType("VARCHAR(64)");
             protections.add(column);
         }
 
@@ -762,6 +775,93 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Load the protection that covers an entity.
+     *
+     * @param entityUuid the entity's UUID as a string
+     * @return the protection, or null if the entity is not protected
+     */
+    public Protection loadEntityProtection(String entityUuid) {
+        if (entityUuid == null || entityUuid.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE entity = ?");
+            statement.setString(1, entityUuid);
+
+            Protection protection = resolveProtection(statement);
+
+            if (protection != null) {
+                LWC.getInstance().getProtectionCache().addProtection(protection);
+            }
+
+            return protection;
+        } catch (SQLException e) {
+            printException(e);
+        }
+
+        return null;
+    }
+
+    /**
+     * Register a protection that covers an entity instead of a block.
+     * <p/>
+     * The block columns stay empty (blockId 0); x/y/z keep where the entity was
+     * at the time, which is only informational.
+     *
+     * @param entityUuid entity UUID as a string
+     * @param type       protection type
+     * @param world      world name
+     * @param player     owner (UUID or name; normalised on the way in)
+     * @param x          entity x
+     * @param y          entity y
+     * @param z          entity z
+     * @return the created protection, or null on failure
+     */
+    public Protection registerEntityProtection(String entityUuid, Protection.Type type, String world, String player, int x, int y, int z) {
+        try {
+            PreparedStatement statement = prepare("INSERT INTO " + prefix + "protections (blockId, type, world, owner, password, x, y, z, date, last_accessed, entity) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+            String ownerKey = UUIDRegistry.toStorageKey(player);
+
+            statement.setInt(1, 0);
+            statement.setInt(2, type.ordinal());
+            statement.setString(3, world);
+            statement.setString(4, ownerKey);
+            statement.setString(5, "");
+            statement.setInt(6, x);
+            statement.setInt(7, y);
+            statement.setInt(8, z);
+            statement.setString(9, new Timestamp(new Date().getTime()).toString());
+            statement.setLong(10, System.currentTimeMillis() / 1000L);
+            statement.setString(11, entityUuid);
+
+            statement.executeUpdate();
+
+            Protection protection = loadEntityProtection(entityUuid);
+
+            if (protection != null) {
+                if (LWC.getInstance().isHistoryEnabled()) {
+                    History transaction = protection.createHistoryObject();
+                    transaction.setPlayer(ownerKey);
+                    transaction.setType(History.Type.TRANSACTION);
+                    transaction.setStatus(History.Status.ACTIVE);
+                    transaction.addMetaData("creator=" + player);
+                    transaction.saveNow();
+                }
+
+                protectionCount++;
+            }
+
+            return protection;
+        } catch (SQLException e) {
+            printException(e);
+        }
+
+        return null;
+    }
+
+    /**
      * Load a protection with the given id
      *
      * @param id
@@ -778,7 +878,7 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE id = ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE id = ?");
             statement.setInt(1, id);
 
             Protection protection = resolveProtection(statement);
@@ -802,7 +902,7 @@ public class PhysDB extends Database {
      */
     public List<Protection> loadProtectionsUsingType(Protection.Type type) {
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE type = ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE type = ?");
             statement.setInt(1, type.ordinal());
 
             return resolveProtections(statement);
@@ -1009,7 +1109,7 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections ORDER BY id DESC LIMIT ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections ORDER BY id DESC LIMIT ?");
             statement.setInt(1, precacheSize);
             statement.setFetchSize(10);
 
@@ -1068,7 +1168,7 @@ public class PhysDB extends Database {
         // System.out.println("loadProtection() => QUERYING");
 
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE x = ? AND y = ? AND z = ? AND world = ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE x = ? AND y = ? AND z = ? AND world = ?");
             statement.setInt(1, x);
             statement.setInt(2, y);
             statement.setInt(3, z);
@@ -1096,7 +1196,7 @@ public class PhysDB extends Database {
      */
     public List<Protection> loadProtections() {
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
 
             return resolveProtections(statement);
         } catch (Exception e) {
@@ -1153,7 +1253,7 @@ public class PhysDB extends Database {
         }
 
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE world = ? AND x >= ? AND x <= ? AND y >= ? AND y <= ? AND z >= ? AND z <= ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE world = ? AND x >= ? AND x <= ? AND y >= ? AND y <= ? AND z >= ? AND z <= ?");
 
             statement.setString(1, world);
             statement.setInt(2, baseX - radius);
@@ -1202,7 +1302,7 @@ public class PhysDB extends Database {
      */
     public List<Protection> loadProtections(String world, int x1, int x2, int y1, int y2, int z1, int z2) {
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE world = ? AND x >= ? AND x <= ? AND y >= ? AND y <= ? AND z >= ? AND z <= ?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE world = ? AND x >= ? AND x <= ? AND y >= ? AND y <= ? AND z >= ? AND z <= ?");
 
             statement.setString(1, world);
             statement.setInt(2, x1);
@@ -1231,7 +1331,7 @@ public class PhysDB extends Database {
 
         try {
             List<String> values = new ArrayList<String>();
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE " + playerClause("owner", player, values));
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE " + playerClause("owner", player, values));
             bindPlayers(statement, 1, values);
 
             return resolveProtections(statement);
@@ -1255,7 +1355,7 @@ public class PhysDB extends Database {
 
         try {
             List<String> values = new ArrayList<String>();
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections WHERE " + playerClause("owner", player, values) + " ORDER BY id DESC limit ?,?");
+            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections WHERE " + playerClause("owner", player, values) + " ORDER BY id DESC limit ?,?");
             int next = bindPlayers(statement, 1, values);
             statement.setInt(next, start);
             statement.setInt(next + 1, count);
@@ -1828,7 +1928,7 @@ public class PhysDB extends Database {
      */
     public void saveProtection(Protection protection) {
         try {
-            PreparedStatement statement = prepare("REPLACE INTO " + prefix + "protections (id, type, blockId, world, data, owner, password, x, y, z, date, last_accessed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            PreparedStatement statement = prepare("REPLACE INTO " + prefix + "protections (id, type, blockId, world, data, owner, password, x, y, z, date, last_accessed, entity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
             statement.setInt(1, protection.getId());
             statement.setInt(2, protection.getType().ordinal());
@@ -1842,6 +1942,7 @@ public class PhysDB extends Database {
             statement.setInt(10, protection.getZ());
             statement.setString(11, protection.getCreation());
             statement.setLong(12, protection.getLastAccessed());
+            statement.setString(13, protection.getEntity());
 
             statement.executeUpdate();
         } catch (SQLException e) {

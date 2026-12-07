@@ -42,7 +42,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityBreakDoorEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.entity.Player;
+import org.bukkit.event.vehicle.VehicleDamageEvent;
+import org.bukkit.event.vehicle.VehicleDestroyEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
+import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.projectiles.ProjectileSource;
 
 public class LWCEntityListener implements Listener {
 
@@ -53,6 +62,165 @@ public class LWCEntityListener implements Listener {
 
     public LWCEntityListener(LWCPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    /**
+     * Item frames and paintings: someone is trying to break one.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Protection protection = lwc.findEntityProtection(event.getEntity());
+
+        if (protection == null) {
+            return;
+        }
+
+        // Explosions and water may destroy an unprotected frame, but a protected
+        // one survives them unless the owner said otherwise with a flag - the
+        // same rule blocks already follow for explosions.
+        if (event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION) {
+            event.setCancelled(true);
+            return;
+        }
+
+        if (event instanceof HangingBreakByEntityEvent) {
+            Entity remover = ((HangingBreakByEntityEvent) event).getRemover();
+            Player player = remover instanceof Player ? (Player) remover : null;
+
+            if (player == null || lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
+                event.setCancelled(true);
+            }
+
+            return;
+        }
+
+        // Something that is not a player (entity, physics) can never have access
+        event.setCancelled(true);
+    }
+
+    /**
+     * Item frames and paintings: right-clicking one takes the item out or
+     * rotates it (#392).
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Player player = event.getPlayer();
+        Protection protection = lwc.findEntityProtection(event.getRightClicked());
+
+        if (protection == null) {
+            return;
+        }
+
+        if (lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
+            event.setCancelled(true);
+            lwc.enforceAccess(player, protection, null, false);
+            lwc.sendLocale(player, "protection.general.locked.private", "block",
+                    com.griefcraft.util.ProtectableEntities.describe(event.getRightClicked()), "owner", protection.getOwner());
+        }
+    }
+
+    /**
+     * Storage carts: damaging or destroying one destroys its contents (#691,
+     * #882).
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onVehicleDamage(VehicleDamageEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
+        Entity vehicle = event.getVehicle();
+
+        if (!com.griefcraft.util.ProtectableEntities.isProtectable(vehicle)) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Protection protection = lwc.findEntityProtection(vehicle);
+
+        if (protection == null) {
+            return;
+        }
+
+        Entity attacker = event.getAttacker();
+        Player player = attacker instanceof Player ? (Player) attacker : null;
+
+        if (player == null || lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Storage carts: a protected cart cannot be destroyed by anything else
+     * either (fire, creeper, a piston, /kill).
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onVehicleDestroy(VehicleDestroyEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
+        Entity vehicle = event.getVehicle();
+
+        if (!com.griefcraft.util.ProtectableEntities.isProtectable(vehicle)) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Protection protection = lwc.findEntityProtection(vehicle);
+
+        if (protection == null) {
+            return;
+        }
+
+        Entity attacker = event.getAttacker();
+        Player player = attacker instanceof Player ? (Player) attacker : null;
+
+        if (player == null || lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * A protected storage cart stays where its owner left it: entering and
+     * leaving is fine, but it must not be taken away by someone else.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onVehicleEnter(VehicleEnterEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
+        Entity vehicle = event.getVehicle();
+
+        if (!com.griefcraft.util.ProtectableEntities.isProtectable(vehicle)) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Protection protection = lwc.findEntityProtection(vehicle);
+
+        if (protection == null || !(event.getEntered() instanceof Player)) {
+            return;
+        }
+
+        Player player = (Player) event.getEntered();
+
+        if (lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
+            event.setCancelled(true);
+            lwc.sendLocale(player, "protection.general.locked.private", "block",
+                    com.griefcraft.util.ProtectableEntities.describe(vehicle), "owner", protection.getOwner());
+        }
     }
 
     @EventHandler

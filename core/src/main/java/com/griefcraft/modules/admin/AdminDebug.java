@@ -106,6 +106,9 @@ public class AdminDebug extends JavaModule {
         rows.add(new String[]{"locale", lwc.getConfiguration().getString("core.locale", "en")});
         rows.add(new String[]{"updateNotifier", lwc.getConfiguration().getString("core.updateNotifier", "true")});
         rows.add(new String[]{"requireLogin", lwc.getConfiguration().getString("optional.requireLogin", "true")});
+        rows.add(new String[]{"entityBlocks", "itemframe=" + lwc.getConfiguration().getString("protections.entityBlocks.itemframe", "true")
+                + " painting=" + lwc.getConfiguration().getString("protections.entityBlocks.painting", "true")
+                + " minecart=" + lwc.getConfiguration().getString("protections.entityBlocks.minecart", "true")});
 
         // --- engine and data
         PhysDB database = lwc.getPhysicalDatabase();

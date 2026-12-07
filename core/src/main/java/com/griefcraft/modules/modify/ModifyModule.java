@@ -68,7 +68,12 @@ public class ModifyModule extends JavaModule {
         Player bPlayer = event.getPlayer();
         event.setResult(Result.CANCEL);
 
-        if (!lwc.isAdmin(bPlayer) && Boolean.parseBoolean(lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-modify"))) {
+        // An entity protection has no block to read the material from
+        String readonly = protection != null && protection.isEntityProtection()
+                ? lwc.resolveProtectionConfiguration((Block) null, "readonly-modify")
+                : lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-modify");
+
+        if (!lwc.isAdmin(bPlayer) && Boolean.parseBoolean(readonly)) {
             lwc.sendLocale(player, "protection.accessdenied");
             return;
         }

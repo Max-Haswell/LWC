@@ -167,6 +167,12 @@ public class Protection {
     private String world;
 
     /**
+     * UUID of the entity this protection covers, or null for a block
+     * protection. See docs/entity-protections.md.
+     */
+    private String entity;
+
+    /**
      * The x coordinate
      */
     private int x;
@@ -595,6 +601,15 @@ public class Protection {
      * @return
      */
     public boolean isBlockInWorld() {
+        // An entity protection has a position but no block behind it: the
+        // entity may have been moved a little, and comparing block ids would
+        // make every such protection look corrupted (the caller then deletes
+        // it). Entity protections are validated by their UUID instead; see
+        // Protection.isEntityPresent().
+        if (isEntityProtection()) {
+            return true;
+        }
+
         int storedBlockId = getBlockId();
         Block block = getBlock();
 
@@ -652,6 +667,33 @@ public class Protection {
 
     public String getWorld() {
         return world;
+    }
+
+    /**
+     * The entity this protection covers, or null if it protects a block
+     *
+     * @return entity UUID as a string
+     */
+    public String getEntity() {
+        return entity;
+    }
+
+    /**
+     * @param entity entity UUID, or null for a block protection
+     */
+    public void setEntity(String entity) {
+        this.entity = entity;
+        modified = true;
+    }
+
+    /**
+     * Is this protection attached to an entity (item frame, painting, chest in
+     * a minecart) rather than to a block?
+     *
+     * @return TRUE if an entity is covered
+     */
+    public boolean isEntityProtection() {
+        return entity != null && !entity.trim().isEmpty();
     }
 
     public int getX() {

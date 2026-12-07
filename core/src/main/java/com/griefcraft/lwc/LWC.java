@@ -109,6 +109,7 @@ import com.griefcraft.sql.PhysDB;
 import com.griefcraft.util.AuthGate;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.DatabaseThread;
+import com.griefcraft.util.ProtectableEntities;
 import com.griefcraft.util.ProtectionFinder;
 import com.griefcraft.util.Statistics;
 import com.griefcraft.util.StringUtil;
@@ -125,6 +126,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -1166,11 +1168,17 @@ public class LWC {
             }
 
             String prefix = physicalDatabase.getPrefix();
-            ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections" + where);
+            ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections" + where);
 
             while (result.next()) {
                 Protection protection = physicalDatabase.resolveProtection(result);
                 World world = protection.getBukkitWorld();
+
+                // An entity protection has no block to remove and no block to
+                // check; purge is about stale blocks, so these are left alone.
+                if (protection.isEntityProtection()) {
+                    continue;
+                }
 
                 // check if the protection is exempt from being removed
                 if (protection.hasFlag(Flag.Type.EXEMPTION) || exemptedBlocks.contains(protection.getBlockId())) {
@@ -1372,6 +1380,30 @@ public class LWC {
         Protection protection = protectionCache.getProtection(cacheKey);
 
         return protection != null ? protection : findProtection(location.getBlock());
+    }
+
+    /**
+     * Find the protection covering an entity, if there is one.
+     * <p/>
+     * Checked against the cache first: frames and paintings are interacted with
+     * far more often than the database should be queried for.
+     *
+     * @param entity the entity
+     * @return the protection, or null if the entity is not protected
+     */
+    public Protection findEntityProtection(Entity entity) {
+        if (entity == null || !ProtectableEntities.isProtectable(entity)) {
+            return null;
+        }
+
+        String uuid = entity.getUniqueId().toString();
+        Protection cached = protectionCache.getProtectionByEntity(uuid);
+
+        if (cached != null) {
+            return cached;
+        }
+
+        return physicalDatabase.loadEntityProtection(uuid);
     }
 
     /**
@@ -1858,6 +1890,7 @@ public class LWC {
         registerModule(new AdminReload());
         registerModule(new AdminRemove());
         registerModule(new AdminDebug());
+        registerModule(new com.griefcraft.modules.entities.EntityModule());
         registerModule(new AdminReport());
         registerModule(new AdminVersion());
         registerModule(new AdminQuery());

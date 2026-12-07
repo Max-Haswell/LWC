@@ -180,7 +180,11 @@ public class AdminCleanup extends JavaModule {
                 }
 
                 String prefix = lwc.getPhysicalDatabase().getPrefix();
-                ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed FROM " + prefix + "protections");
+                // entity has to be selected too: otherwise an entity protection
+                // (blockId 0, no block behind it) looks like a stale block
+                // protection and admin cleanup deletes it. resolveProtection
+                // reads the column by name and treats "not there" as null.
+                ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
                 int checked = 0;
 
                 while (result.next()) {
@@ -210,6 +214,13 @@ public class AdminCleanup extends JavaModule {
                     getBlocks.get();
 
                     for (Protection protection : protections) {
+                        // an entity protection has no block; it must not be
+                        // cleaned up because of that
+                        if (protection.isEntityProtection()) {
+                            checked++;
+                            continue;
+                        }
+
                         Block block = protection.getBlock();
 
                         // remove protections not found in the world

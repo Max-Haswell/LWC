@@ -46,6 +46,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.DoubleChest;
 import org.bukkit.block.Hopper;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -251,6 +252,25 @@ public class LWCPlayerListener implements Listener {
         try {
             holder = event.getInventory().getHolder();
         } catch (AbstractMethodError e) {
+            return;
+        }
+
+        // A storage cart is an InventoryHolder too, but not a BlockState: before
+        // this it was ignored entirely, so a protected chest in a cart could be
+        // emptied by anyone (#691, #882).
+        if (holder instanceof Entity) {
+            Protection entityProtection = lwc.findEntityProtection((Entity) holder);
+
+            if (entityProtection == null) {
+                return;
+            }
+
+            if (lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, entityProtection)) {
+                event.setCancelled(true);
+                lwc.sendLocale(player, "protection.general.locked.private", "block",
+                        com.griefcraft.util.ProtectableEntities.describe((Entity) holder), "owner", entityProtection.getOwner());
+            }
+
             return;
         }
 

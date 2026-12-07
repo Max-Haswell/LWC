@@ -244,6 +244,17 @@ protections:
         #
         # Nothing here is needed for vanilla blocks; this is only a template.
 
+    # LWC can also protect entities that carry something a player would want to
+    # take: item frames, paintings and storage/hopper minecarts. They are
+    # protected with /centity while looking at them and released with
+    # /cunlockentity; rights, flags (/chopper, /credstone), /cinfo, /cmodify and
+    # /lwc history work the same as for blocks (see docs/entity-protections.md).
+    # Entities that are not listed here cannot be protected.
+    entityBlocks:
+        itemframe: true
+        painting: true
+        minecart: true
+
 modes:
     droptransfer:
         enabled: true
