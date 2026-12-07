@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    branches: [ master, main, 'arena/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & release ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+
+      - name: Verify release version
+        run: tools/check-release.sh
+
+      - name: Build release
+        run: mvn -B -Dmaven.javadoc.skip=true clean package
+
+      - name: Read version
+        id: version
+        run: echo "version=$(tr -d ' \t\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare artifacts
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p release
+          # core jar (LWC-release-<version>.jar) and the optional economy module
+          cp core/target/LWC-release-"${version}".jar release/
+          if [ -f modules/economy/target/LWC-Economy-release-"${version}".jar ]; then
+            cp modules/economy/target/LWC-Economy-release-"${version}".jar release/
+          fi
+          ls -la release/
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          tag="v${version}"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, uploading/refreshing assets"
+            gh release upload "$tag" release/*.jar --clobber
+          else
+            gh release create "$tag" release/*.jar \
+              --title "LWC ${version}" \
+              --target "$GITHUB_SHA" \
+              --notes "LWC release ${version}. Built automatically from ${GITHUB_SHA}." \
+              --latest
+          fi

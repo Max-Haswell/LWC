@@ -28,41 +28,36 @@
 
 package com.griefcraft.integration.permissions;
 
-import de.bananaco.bpermissions.api.User;
-import de.bananaco.bpermissions.api.World;
-import de.bananaco.bpermissions.api.WorldManager;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * bPermissions integration.
+ * <p/>
+ * bPermissions is abandoned and its Maven repository no longer exists, so LWC no
+ * longer compiles against its classes (they would be loaded from a dead
+ * {@code kitteh.org} repository). bPermissions still exposes its data through
+ * Bukkit's SuperPerms API, which is what this class now uses.
+ */
 public class bPermissions extends SuperPermsPermissions {
 
-    /**
-     * bPermissions permission handler
-     */
-    private WorldManager handler;
+    private final boolean available;
 
     public bPermissions() {
         Plugin plugin = Bukkit.getServer().getPluginManager().getPlugin("bPermissions");
-
-        if (plugin == null) {
-            return;
-        }
-
-        handler = WorldManager.getInstance();
+        available = plugin != null;
     }
 
+    @Override
     public List<String> getGroups(Player player) {
-        // load the permission world
-        World world = handler.getWorld(player.getWorld().getName());
+        return super.getGroups(player);
+    }
 
-        // Get the user
-        User user = world.getUser(player.getName());
-
-        return new ArrayList<String>(user.getGroupsAsString());
+    public boolean isAvailable() {
+        return available;
     }
 
 }
