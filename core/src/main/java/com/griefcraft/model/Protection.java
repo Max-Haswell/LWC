@@ -388,12 +388,26 @@ public class Protection {
      * @return
      */
     public boolean isRealOwner(Player player) {
-        if (player == null) {
+        if (player == null || owner == null) {
             return false;
         }
 
         if (UUIDRegistry.isValidUUID(owner)) {
-            return UUID.fromString(owner).equals(player.getUniqueId());
+            // UUID.fromString() only accepts the dashed form, while
+            // isValidUUID() accepts both - so an owner stored undashed (rows
+            // written by tools and older builds) used to throw
+            // IllegalArgumentException right here, inside the per-interaction
+            // ownership check. Every other place that parses an owner goes
+            // through normalizeUUID() first.
+            String normalised = UUIDRegistry.normalizeUUID(owner);
+
+            try {
+                return UUID.fromString(normalised).equals(player.getUniqueId());
+            } catch (IllegalArgumentException e) {
+                // cannot happen with a valid UUID, but an ownership check must
+                // never throw: fall back to the name comparison below
+                return normalised.equalsIgnoreCase(player.getName());
+            }
         } else {
             return owner.equalsIgnoreCase(player.getName());
         }
@@ -515,8 +529,16 @@ public class Protection {
      * @return the permissions the player has
      */
     public Permission.Access getAccess(String name, Permission.Type type) {
+        // a player can briefly have no name right after joining on 1.7.10, and
+        // the permission entries themselves can come from a hand-edited row.
+        // equalsIgnoreCase(null) throws, and this runs inside every access
+        // check, so answer the safe way instead.
+        if (name == null || type == null) {
+            return Permission.Access.NONE;
+        }
+
         for (Permission permission : permissions) {
-            if (permission.getType() == type && permission.getName().equalsIgnoreCase(name)) {
+            if (permission.getType() == type && name.equalsIgnoreCase(permission.getName())) {
                 return permission.getAccess();
             }
         }
@@ -571,16 +593,21 @@ public class Protection {
      * @param type
      */
     public void removePermissions(String name, Permission.Type type) {
-        if (removed) {
+        if (removed || name == null) {
             return;
         }
 
+        // Case insensitive, the same way getAccess() matches: with a plain
+        // equals(), "/cmodify - notches" left the entry added as "Notches"
+        // in place - the admin saw nothing happen while the removed player
+        // kept their access.
+        boolean all = name.equals("*");
         Iterator<Permission> iter = permissions.iterator();
 
         while (iter.hasNext()) {
             Permission permission = iter.next();
 
-            if ((permission.getName().equals(name) || name.equals("*")) && permission.getType() == type) {
+            if ((all || name.equalsIgnoreCase(permission.getName())) && permission.getType() == type) {
                 iter.remove();
                 modified = true;
             }
