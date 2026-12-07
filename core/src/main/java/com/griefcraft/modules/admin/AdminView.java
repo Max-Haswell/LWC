@@ -57,7 +57,6 @@ public class AdminView extends JavaModule {
         }
 
         Player player = (Player) sender;
-        World world = player.getWorld();
 
         if (args.length < 2) {
             lwc.sendSimpleUsage(sender, "/lwc admin view <id>");
@@ -82,7 +81,18 @@ public class AdminView extends JavaModule {
             return;
         }
 
-        Block block = world.getBlockAt(protection.getX(), protection.getY(), protection.getZ());
+        // The block has to be looked up in the protection's own world. Using the
+        // admin's world opened a completely unrelated block whenever the two
+        // were different - and if that block happened to be a container, its
+        // contents were shown as if they were the protected ones.
+        World protectionWorld = protection.getBukkitWorld();
+
+        if (protectionWorld == null) {
+            lwc.sendLocale(sender, "protection.admin.view.noexist");
+            return;
+        }
+
+        Block block = protectionWorld.getBlockAt(protection.getX(), protection.getY(), protection.getZ());
 
         if (!(block.getState() instanceof InventoryHolder)) {
             lwc.sendLocale(sender, "protection.admin.view.noinventory");

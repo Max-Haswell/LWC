@@ -73,9 +73,16 @@ public class AdminRemove extends JavaModule {
 
         Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
 
-        if (protection != null) {
-            protection.remove();
+        // "Removed the protection successfully." used to be sent even when
+        // loadProtection() found nothing, so a typo in the id looked like a
+        // successful deletion. /lwc admin find already answers with
+        // lwc.protectionnotfound in this case.
+        if (protection == null) {
+            lwc.sendLocale(sender, "lwc.protectionnotfound");
+            return;
         }
+
+        protection.remove();
 
         lwc.sendLocale(sender, "protection.admin.remove.finalize");
     }
