@@ -127,14 +127,31 @@ public class LimitsModule extends JavaModule {
         }
 
         LWC lwc = LWC.getInstance();
-        int limit = mapProtectionLimit(player, block.getTypeId());
+        String typeName = resolveString(player, "type");
+
+        // A player entry that only sets a number (e.g. "limit: 5") leaves "type"
+        // empty. In that case the limits type has to fall back to master's, not
+        // to NULL -- that is what made limits look like they were ignored.
+        if (typeName == null || typeName.trim().isEmpty()) {
+            typeName = "default";
+        }
+
+        int limit = mapProtectionLimit(player, block.getTypeId(), typeName);
 
         // if they're limit is unlimited, how could they get above it? :)
         if (limit == UNLIMITED) {
             return false;
         }
 
-        Type type = Type.resolve(resolveString(player, "type"));
+        Type type = Type.resolve(typeName);
+
+        // An unknown or missing "type:" value used to fall through to the
+        // UnsupportedOperationException below, which aborted the whole event
+        // dispatch and let the protection through unchecked.
+        if (type == Type.NULL) {
+            type = Type.DEFAULT;
+        }
+
         int protections; // 0 = *
 
         switch (type) {
@@ -183,15 +200,43 @@ public class LimitsModule extends JavaModule {
      * @return
      */
     public int searchPermissionsForInteger(Player player, String prefix) {
-        PermissionAttachmentInfo attachment = searchPermissions(player, prefix);
+        // Several nodes can start with the same prefix (lwc.limit.block.54.5 next
+        // to lwc.limit.*), and getEffectivePermissions() has no defined order.
+        // Taking the first match meant that any non-numeric node made
+        // Integer.parseInt throw, the whole limits module aborted, and players
+        // could lock as many blocks as they wanted. Scan all of them and use the
+        // highest readable value instead.
+        int best = -1;
 
-        // Not found
-        if (attachment == null) {
-            return -1;
+        for (PermissionAttachmentInfo attachment : player.getEffectivePermissions()) {
+            String permission = attachment.getPermission();
+
+            if (!attachment.getValue() || permission == null || !permission.startsWith(prefix)) {
+                continue;
+            }
+
+            String suffix = permission.substring(prefix.length());
+
+            // lwc.limit.* and lwc.limit.block.* are wildcards, not a value
+            if (suffix.indexOf('.') >= 0 || suffix.indexOf('*') >= 0) {
+                continue;
+            }
+
+            int value;
+
+            try {
+                value = Integer.parseInt(suffix.trim());
+            } catch (NumberFormatException e) {
+                // not a limit node, e.g. lwc.limit.unlimited (a separate perm)
+                continue;
+            }
+
+            if (value > best) {
+                best = value;
+            }
         }
 
-        // Found
-        return Integer.parseInt(attachment.getPermission().substring(prefix.length()));
+        return best;
     }
 
     /**
@@ -202,12 +247,26 @@ public class LimitsModule extends JavaModule {
      * @return
      */
     public int mapProtectionLimit(Player player, int blockId) {
+        return mapProtectionLimit(player, blockId, resolveString(player, "type"));
+    }
+
+    /**
+     * Same as {@link #mapProtectionLimit(Player, int)} but with the limits type
+     * already resolved, so that callers which normalise an empty type and the
+     * permission scan below cannot disagree about it.
+     *
+     * @param player
+     * @param blockId
+     * @param typeName
+     * @return
+     */
+    public int mapProtectionLimit(Player player, int blockId, String typeName) {
         if (configuration == null) {
             return 0;
         }
 
         int limit = -1;
-        Type type = Type.resolve(resolveString(player, "type"));
+        Type type = Type.resolve(typeName == null || typeName.trim().isEmpty() ? "default" : typeName);
 
         // Try permissions
         int globalLimit = searchPermissionsForInteger(player, PERMISSION_NODE_GLOBAL);
@@ -235,8 +294,10 @@ public class LimitsModule extends JavaModule {
                 limit = resolveInteger(player, blockId + "");
 
                 // and now try the name
-                if (limit == -1 && blockId > 0) {
-                    String name = StringUtils.replace(Material.getMaterial(blockId).toString().toLowerCase(), "block", "");
+                Material material = blockId > 0 ? Material.getMaterial(blockId) : null;
+
+                if (limit == -1 && material != null) {
+                    String name = StringUtils.replace(material.toString().toLowerCase(), "block", "");
 
                     if (name.endsWith("_")) {
                         name = name.substring(0, name.length() - 1);
