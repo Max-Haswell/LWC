@@ -93,7 +93,12 @@ public class RestorableBlock implements Restorable {
                 World bworld = server.getWorld(world);
 
                 // Not found :-(
-                if (world == null) {
+                // the check used to be on the field "world", which is the name
+                // that was just used to look the world up - so a world that is
+                // gone (deleted, renamed) fell through and threw a
+                // NullPointerException on the next line
+                if (bworld == null) {
+                    System.out.println(String.format("The world %s no longer exists, skipping the block at [%d, %d, %d]", world, x, y, z));
                     return;
                 }
 
@@ -106,7 +111,10 @@ public class RestorableBlock implements Restorable {
 
                 if (items.size() > 0) {
                     if (!(block.getState() instanceof InventoryHolder)) {
+                        // it used to log the warning and then cast anyway, so a
+                        // chest turned into, say, wool threw a ClassCastException
                         System.out.println(String.format("The block at [%d, %d, %d] has backed up items but no longer supports them. Why? %s", x, y, z, block.toString()));
+                        return;
                     }
 
                     // Get the block's inventory

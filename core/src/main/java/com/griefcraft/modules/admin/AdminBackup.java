@@ -70,6 +70,13 @@ public class AdminBackup extends JavaModule {
         if (action.equals("create")) {
             // Dumb code for now
             Backup created = lwc.getBackupManager().createBackup();
+
+            if (created == null) {
+                // the file could not be created (no write rights, no folder)
+                sender.sendMessage("Could not create the backup file.");
+                return;
+            }
+
             sender.sendMessage("Backup is being created now.");
         } else if (action.equals("restore")) {
             if (args.length < 3) {

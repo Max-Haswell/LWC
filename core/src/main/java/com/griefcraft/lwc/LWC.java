@@ -115,7 +115,6 @@ import com.griefcraft.util.Statistics;
 import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
-import com.griefcraft.util.locale.LocaleUtil;
 import com.griefcraft.util.matchers.DoubleChestMatcher;
 import org.apache.commons.lang.StringUtils;
 import org.bukkit.Bukkit;
@@ -670,7 +669,11 @@ public class LWC {
             Protection protection;
             Block adjacentBlock = block.getRelative(face);
 
-            if (!ignoreList.contains(adjacentBlock.getLocation()) && (protection = findProtection(adjacentBlock.getLocation())) != null) {
+            // ignoreList holds Blocks; comparing it with a Location made every
+            // entry useless, so the ignore argument was never honoured (found by
+            // the -Xlint:all pass: "Unlikely argument type Location for
+            // contains(Object) on a Collection<Block>").
+            if (!ignoreList.contains(adjacentBlock) && (protection = findProtection(adjacentBlock.getLocation())) != null) {
                 found.add(protection);
             }
         }
@@ -920,7 +923,9 @@ public class LWC {
                     return true;
                 }
 
-                if (protection.getAccess(player.getName(), Permission.Type.PLAYER).ordinal() >= Permission.Access.PLAYER.ordinal()) {
+                // getAccess() dereferences the name; on 1.7.10 a player can
+                // briefly have none right after joining
+                if (player.getName() != null && protection.getAccess(player.getName(), Permission.Type.PLAYER).ordinal() >= Permission.Access.PLAYER.ordinal()) {
                     return true;
                 }
 
@@ -930,11 +935,21 @@ public class LWC {
                         continue;
                     }
 
-                    // Get the item they need to have
-                    int item = Integer.parseInt(permission.getName());
+                    // Get the item they need to have. /cmodify accepts anything
+                    // after "item:", so a typo like "item:diamond" used to throw
+                    // NumberFormatException from inside the access check - the
+                    // player saw an internal error and the protection refused to
+                    // open even for its owner.
+                    int item;
 
-                    // Are they wielding it?
-                    if (player.getItemInHand().getTypeId() == item) {
+                    try {
+                        item = Integer.parseInt(permission.getName().trim());
+                    } catch (NumberFormatException notAnItem) {
+                        continue;
+                    }
+
+                    // Are they wielding it? An empty hand has no item
+                    if (player.getItemInHand() != null && player.getItemInHand().getTypeId() == item) {
                         return true;
                     }
                 }

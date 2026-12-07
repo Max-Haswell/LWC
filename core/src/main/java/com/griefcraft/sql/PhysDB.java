@@ -934,6 +934,7 @@ public class PhysDB extends Database {
             String password = set.getString("password");
             String date = set.getString("date");
             long lastAccessed = set.getLong("last_accessed");
+            String entity = set.getString("entity");
 
             protection.setId(protectionId);
             protection.setX(x);
@@ -946,6 +947,11 @@ public class PhysDB extends Database {
             protection.setPassword(password);
             protection.setCreation(date);
             protection.setLastAccessed(lastAccessed);
+            // every SELECT above already reads the column; without this line the
+            // entity protection came back as a protection of the block at 0,0,0
+            // and isEntityProtection() was false, so /centity protections were
+            // invisible to /cinfo, /cunlockentity and cleanup
+            protection.setEntity(entity);
 
             // check for oh so beautiful data!
             String data = set.getString("data");

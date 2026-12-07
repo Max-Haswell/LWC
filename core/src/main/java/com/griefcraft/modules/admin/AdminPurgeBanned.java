@@ -36,7 +36,6 @@ import org.bukkit.command.CommandSender;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
@@ -88,17 +87,36 @@ public class AdminPurgeBanned extends JavaModule {
             return banned;
         }
 
+        BufferedReader reader = null;
+
         try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file)));
+            reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
             String line;
 
             while ((line = reader.readLine()) != null) {
-                banned.add(line);
+                // banned-players.txt lists one name per line, but servers that were
+                // migrated from an older format have a "name|uuid|reason" style line
+                if (line.contains("|")) {
+                    line = line.split("\\|", 2)[0];
+                }
+
+                line = line.trim();
+
+                if (!line.isEmpty()) {
+                    banned.add(line);
+                }
             }
-        } catch (FileNotFoundException e) {
-            e.printStackTrace();
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            // A missing or unreadable ban list is not worth a stack trace: the
+            // command simply finds nothing to purge.
+            LWC.getInstance().log("Could not read banned-players.txt: " + e.getMessage());
+        } finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                } catch (IOException ignored) {
+                }
+            }
         }
 
         return banned;

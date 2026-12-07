@@ -64,7 +64,17 @@ public class AdminView extends JavaModule {
             return;
         }
 
-        int protectionId = Integer.parseInt(args[1]);
+        int protectionId;
+
+        try {
+            protectionId = Integer.parseInt(args[1]);
+        } catch (NumberFormatException e) {
+            // "/lwc admin view foo" used to throw out of the command handler and
+            // the player saw an internal error instead of a hint
+            lwc.sendLocale(sender, "protection.admin.remove.invalidid");
+            return;
+        }
+
         Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
 
         if (protection == null) {

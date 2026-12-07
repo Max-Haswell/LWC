@@ -29,8 +29,14 @@
 package com.griefcraft.io;
 
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.model.Flag;
+import com.griefcraft.model.Permission;
 import com.griefcraft.model.Protection;
+import org.json.simple.JSONArray;
+import org.json.simple.JSONObject;
+import org.json.simple.parser.JSONParser;
 
+import java.sql.Timestamp;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 
@@ -97,9 +103,138 @@ public class RestorableProtection implements Restorable {
 
     public void restore() {
         LWC lwc = LWC.getInstance();
-        Protection protection = lwc.getPhysicalDatabase().registerProtection(blockId, Protection.Type.values()[protectionType],
-                world, owner, data, x, y, z);
-        // TODO fix the ID?
+
+        // A backup is a file on disk: it can be truncated, edited by hand or come
+        // from a build with more protection types. An ordinal outside the enum
+        // used to throw ArrayIndexOutOfBoundsException in the middle of a restore,
+        // which aborted every remaining protection in the file.
+        Protection.Type[] types = Protection.Type.values();
+
+        if (protectionType < 0 || protectionType >= types.length) {
+            System.out.println("[Backup] Skipping protection at " + world + " " + x + "," + y + "," + z
+                    + ": unknown protection type " + protectionType);
+            return;
+        }
+
+        // "data" is the JSON with rights and flags - it must NOT go into the
+        // password column, which is what the old code did: every restored
+        // protection ended up with the JSON as its password and lost all ACLs,
+        // flags and its real password.
+        String password = "";
+        JSONObject root = parseData();
+
+        if (root != null) {
+            Object stored = root.remove("password");
+
+            if (stored != null) {
+                password = stored.toString();
+            }
+        }
+
+        Protection protection;
+
+        // an entity protection has no block: restoring it as a block protection
+        // would protect the coordinates the entity happened to stand on
+        Object entity = root != null ? root.get("entity") : null;
+
+        if (entity != null && !entity.toString().trim().isEmpty()) {
+            protection = lwc.getPhysicalDatabase().registerEntityProtection(entity.toString(),
+                    types[protectionType], world, owner, x, y, z);
+        } else {
+            protection = lwc.getPhysicalDatabase().registerProtection(blockId, types[protectionType],
+                    world, owner, password, x, y, z);
+        }
+
+        if (protection == null) {
+            System.out.println("[Backup] Could not restore protection at " + world + " " + x + "," + y + "," + z);
+            return;
+        }
+
+        applyData(protection, root);
+
+        // keep the dates the protection had when it was backed up, otherwise the
+        // whole database looks like it was created today
+        if (created > 0) {
+            protection.setCreation(new Timestamp(created * 1000L).toString());
+        }
+
+        if (updated > 0) {
+            protection.setLastAccessed(updated);
+        }
+
+        protection.save();
+    }
+
+    /**
+     * Parse the JSON data of this restorable
+     *
+     * @return the parsed object, or null if there is nothing usable
+     */
+    private JSONObject parseData() {
+        if (data == null || data.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            Object parsed = new JSONParser().parse(data);
+
+            return parsed instanceof JSONObject ? (JSONObject) parsed : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Apply the rights and flags of a parsed backup entry to a protection
+     *
+     * @param protection the freshly registered protection
+     * @param root       the parsed JSON, may be null
+     */
+    private void applyData(Protection protection, JSONObject root) {
+        if (root == null || protection == null) {
+            return;
+        }
+
+        Object rights = root.get("rights");
+
+        if (rights instanceof JSONArray) {
+            for (Object node : (JSONArray) rights) {
+                if (!(node instanceof JSONObject)) {
+                    continue;
+                }
+
+                try {
+                    Permission permission = Permission.decodeJSON((JSONObject) node);
+
+                    if (permission != null) {
+                        protection.addPermission(permission);
+                    }
+                } catch (Exception e) {
+                    // a single unreadable entry must not cost the whole protection
+                    System.out.println("[Backup] Skipping unreadable right in " + world + " " + x + "," + y + "," + z);
+                }
+            }
+        }
+
+        Object flags = root.get("flags");
+
+        if (flags instanceof JSONArray) {
+            for (Object node : (JSONArray) flags) {
+                if (!(node instanceof JSONObject)) {
+                    continue;
+                }
+
+                try {
+                    Flag flag = Flag.decodeJSON((JSONObject) node);
+
+                    if (flag != null) {
+                        protection.addFlag(flag);
+                    }
+                } catch (Exception e) {
+                    System.out.println("[Backup] Skipping unreadable flag in " + world + " " + x + "," + y + "," + z);
+                }
+            }
+        }
     }
 
     /**
@@ -123,7 +258,22 @@ public class RestorableProtection implements Restorable {
             rprotection.x = protection.getX();
             rprotection.y = protection.getY();
             rprotection.z = protection.getZ();
-            rprotection.data = protection.getData().toJSONString();
+            // the backup has no separate password field, so it travels inside the
+            // JSON; older backups simply do not have the key and restore as ""
+            JSONObject data = new JSONObject();
+            data.putAll(protection.getData());
+
+            if (protection.getPassword() != null) {
+                data.put("password", protection.getPassword());
+            }
+
+            // same for the entity: a protection of an item frame or a chest in a
+            // minecart has no block to restore, only the UUID
+            if (protection.getEntity() != null) {
+                data.put("entity", protection.getEntity());
+            }
+
+            rprotection.data = data.toJSONString();
             rprotection.created = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(protection.getCreation()).getTime() / 1000;
             rprotection.updated = protection.getLastAccessed();
 

@@ -29,7 +29,6 @@
 package com.griefcraft.util;
 
 import java.security.MessageDigest;
-import java.util.Formatter;
 
 public class StringUtil {
 
@@ -211,11 +210,16 @@ public class StringUtil {
      * @return the converted hash
      */
     private static String byteArray2Hex(byte[] hash) {
-        Formatter formatter = new Formatter();
+        // The Formatter owns a StringBuilder-ish buffer and was never closed; it
+        // is created on every encrypt() call. StringBuilder does the same job and
+        // leaks nothing.
+        StringBuilder builder = new StringBuilder(hash.length * 2);
+
         for (final byte b : hash) {
-            formatter.format("%02x", b);
+            builder.append(String.format("%02x", b & 0xFF));
         }
-        return formatter.toString();
+
+        return builder.toString();
     }
 
 }

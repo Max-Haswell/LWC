@@ -188,8 +188,16 @@ public class BackupManager {
             System.out.println(String.format("[BackupManager] Restored %d restorables. %d were protections, %d blocks.", count, protectionCount, blockCount));
             return Result.OK;
         } catch (IOException e) {
-            e.printStackTrace();
+            System.out.println("[BackupManager] Caught: " + e.getMessage());
             return Result.FAILURE;
+        } finally {
+            // the file handle used to stay open for the rest of the server's life
+            // every time a backup was restored
+            try {
+                backup.close();
+            } catch (IOException e) {
+                System.out.println("[BackupManager] Could not close the backup: " + e.getMessage());
+            }
         }
     }
 
@@ -219,6 +227,65 @@ public class BackupManager {
 
         // Nothing :-(
         return null;
+    }
+
+    /**
+     * Write one batch of protections (and their blocks, if requested) to a backup.
+     * <p/>
+     * The world is only read on the main thread, so the blocks are loaded first
+     * with a single synchronous call and then written from this thread.
+     *
+     * @param backup       the backup to write to
+     * @param flags        what to write
+     * @param scheduler    the server scheduler
+     * @param plugin       the plugin, for the scheduler
+     * @param protections  the batch to write
+     * @throws Exception if the main thread could not be reached
+     */
+    private static void writeBatch(final Backup backup, final EnumSet<Flag> flags,
+                                   final BukkitScheduler scheduler, final Plugin plugin,
+                                   final List<Protection> protections) throws Exception {
+        // Get all of the blocks in the world
+        Future<Void> getBlocks = scheduler.callSyncMethod(plugin, new Callable<Void>() {
+            public Void call() throws Exception {
+                for (Protection protection : protections) {
+                    protection.getBlock(); // this will cache it also :D
+                }
+
+                return null;
+            }
+        });
+
+        // Get all of the blocks
+        getBlocks.get();
+
+        for (Protection protection : protections) {
+            try {
+                // if we are writing the block to the backup, do that before we write the protection
+                // (an entity protection has no block - its x/y/z only say where the
+                // frame stood, so writing the block there backs up an unrelated chest)
+                if (flags.contains(Flag.BACKUP_BLOCKS) && !protection.isEntityProtection()) {
+                    // now we can get the block from the world
+                    Block block = protection.getBlock();
+
+                    // Wrap the block object in a RestorableBlock object
+                    RestorableBlock rblock = RestorableBlock.wrapBlock(block);
+
+                    // Write it
+                    backup.writeRestorable(rblock);
+                }
+
+                // Now write the protection after the block if we are writing protections
+                if (flags.contains(Flag.BACKUP_PROTECTIONS)) {
+                    RestorableProtection rprotection = RestorableProtection.wrapProtection(protection);
+
+                    // Write it
+                    backup.writeRestorable(rprotection);
+                }
+            } catch (Exception e) {
+                System.out.println("Caught: " + e.getMessage() + ". Carrying on...");
+            }
+        }
     }
 
     /**
@@ -281,56 +348,31 @@ public class BackupManager {
                             }
                             count ++;
 
-                            if (protections.size() != BATCH_SIZE) {
-                                // Wait until we have BATCH_SIZE protections
-                                protections.add(tprotection);
-
-                                if (protections.size() != totalProtections) {
-                                    continue;
-                                }
+                            // an unreadable row must not cost the whole backup
+                            if (tprotection == null) {
+                                continue;
                             }
 
-                            // Get all of the blocks in the world
-                            Future<Void> getBlocks = scheduler.callSyncMethod(plugin, new Callable<Void>() {
-                                public Void call() throws Exception {
-                                    for (Protection protection : protections) {
-                                        protection.getBlock(); // this will cache it also :D
-                                    }
+                            protections.add(tprotection);
 
-                                    return null;
-                                }
-                            });
-
-                            // Get all of the blocks
-                            getBlocks.get();
-
-                            for (Protection protection : protections) {
-                                try {
-                                    // if we are writing the block to the backup, do that before we write the protection
-                                    if (flags.contains(Flag.BACKUP_BLOCKS)) {
-                                        // now we can get the block from the world
-                                        Block block = protection.getBlock();
-
-                                        // Wrap the block object in a RestorableBlock object
-                                        RestorableBlock rblock = RestorableBlock.wrapBlock(block);
-
-                                        // Write it
-                                        backup.writeRestorable(rblock);
-                                    }
-
-                                    // Now write the protection after the block if we are writing protections
-                                    if (flags.contains(Flag.BACKUP_PROTECTIONS)) {
-                                        RestorableProtection rprotection = RestorableProtection.wrapProtection(protection);
-
-                                        // Write it
-                                        backup.writeRestorable(rprotection);
-                                    }
-                                } catch (Exception e) {
-                                    System.out.println("Caught: " + e.getMessage() + ". Carrying on...");
-                                }
+                            // wait until we have BATCH_SIZE protections
+                            if (protections.size() < BATCH_SIZE) {
+                                continue;
                             }
+
+                            writeBatch(backup, flags, scheduler, plugin, protections);
 
                             // Clear the protection set, we are done with them
+                            protections.clear();
+                        }
+
+                        // The leftovers of the last, incomplete batch were never
+                        // written: with fewer than BATCH_SIZE protections in the
+                        // database (i.e. almost always) the old condition compared
+                        // the batch to the *total* count and simply dropped them,
+                        // producing an empty backup file.
+                        if (!protections.isEmpty()) {
+                            writeBatch(backup, flags, scheduler, plugin, protections);
                             protections.clear();
                         }
 
@@ -344,6 +386,14 @@ public class BackupManager {
                         System.out.println("Backup completed!");
                     } catch (Exception e) { // database.connect() throws Exception
                         System.out.println("Backup exception caught: " + e.getMessage());
+                    } finally {
+                        // a failure halfway through used to leave the file open,
+                        // and on Windows that also blocks deleting or replacing it
+                        try {
+                            backup.close();
+                        } catch (IOException e) {
+                            System.out.println("[Backup] Could not close the backup: " + e.getMessage());
+                        }
                     }
                 }
             });

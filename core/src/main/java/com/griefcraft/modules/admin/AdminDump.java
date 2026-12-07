@@ -83,19 +83,23 @@ public class AdminDump extends JavaModule {
             // let's create the locale folder if needed
             new File(ModuleLoader.ROOT_PATH + "locale/").mkdir();
 
+            OutputStream outputStream = null;
+            InputStream inputStream = null;
+
             try {
                 localeFile.createNewFile();
 
-                // output stream
-                OutputStream outputStream = new FileOutputStream(localeFile);
-
-                // input stream
-                InputStream inputStream = getClass().getResourceAsStream("/lang/lwc_" + lwc.getPlugin().getCurrentLocale() + ".properties");
+                // input stream first: if the locale is missing there is nothing to
+                // write, and returning left the already opened file truncated and
+                // the stream open
+                inputStream = getClass().getResourceAsStream("/lang/lwc_" + lwc.getPlugin().getCurrentLocale() + ".properties");
 
                 if (inputStream == null) {
                     lwc.sendLocale(sender, "lwc.admin.dump.filenotfound");
                     return;
                 }
+
+                outputStream = new FileOutputStream(localeFile);
 
                 // begin copying
                 byte[] buffer = new byte[4096];
@@ -107,11 +111,28 @@ public class AdminDump extends JavaModule {
 
                 // cool beans!
                 outputStream.close();
+                outputStream = null;
                 inputStream.close();
+                inputStream = null;
 
                 lwc.sendLocale(sender, "lwc.admin.dump.success", "file", localeFile.getAbsolutePath());
             } catch (IOException e) {
                 sender.sendMessage("Error: " + e.getMessage());
+            } finally {
+                // an exception in the middle of the copy used to leak both streams
+                if (outputStream != null) {
+                    try {
+                        outputStream.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+
+                if (inputStream != null) {
+                    try {
+                        inputStream.close();
+                    } catch (IOException ignored) {
+                    }
+                }
             }
         }
     }

@@ -44,14 +44,14 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.hanging.HangingBreakEvent;
+import org.bukkit.event.painting.PaintingBreakByEntityEvent;
+import org.bukkit.event.painting.PaintingBreakEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
-import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.projectiles.ProjectileSource;
 
 public class LWCEntityListener implements Listener {
 
@@ -80,27 +80,71 @@ public class LWCEntityListener implements Listener {
             return;
         }
 
-        // Explosions and water may destroy an unprotected frame, but a protected
-        // one survives them unless the owner said otherwise with a flag - the
-        // same rule blocks already follow for explosions.
-        if (event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION) {
+        Entity remover = event instanceof HangingBreakByEntityEvent
+                ? ((HangingBreakByEntityEvent) event).getRemover()
+                : null;
+
+        if (!mayBreak(lwc, protection, event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION, remover)) {
             event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Older 1.7.10 servers (and CraftBukkit builds before the cause/remover pair
+     * was split into HangingBreakEvent/HangingBreakByEntityEvent) announce a
+     * frame or painting break **only** as this event. Without a handler here, a
+     * protected frame was completely unprotected on such a server.
+     * <p/>
+     * This event is also fired for a protected painting together with the newer
+     * one: cancelling is idempotent, so handling both changes nothing there.
+     *
+     * @deprecated the API deprecates it in favour of HangingBreakEvent, but the
+     *             servers LWC targets still fire it, so it is handled on purpose
+     */
+    @Deprecated
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPaintingBreak(PaintingBreakEvent event) {
+        if (!LWC.ENABLED) {
             return;
         }
 
-        if (event instanceof HangingBreakByEntityEvent) {
-            Entity remover = ((HangingBreakByEntityEvent) event).getRemover();
-            Player player = remover instanceof Player ? (Player) remover : null;
+        LWC lwc = plugin.getLWC();
+        Protection protection = lwc.findEntityProtection(event.getPainting());
 
-            if (player == null || lwc.isLoginMissing(player) || !lwc.canAccessProtection(player, protection)) {
-                event.setCancelled(true);
-            }
-
+        if (protection == null) {
             return;
         }
 
-        // Something that is not a player (entity, physics) can never have access
-        event.setCancelled(true);
+        Entity remover = event instanceof PaintingBreakByEntityEvent
+                ? ((PaintingBreakByEntityEvent) event).getRemover()
+                : null;
+
+        // this API only knows an entity cause: no remover means nobody who can
+        // have access, so the painting stays protected
+        if (!mayBreak(lwc, protection, false, remover)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Shared rule for "may this protection be destroyed": the remover has to be
+     * a logged in player with access, and explosions never destroy a protection.
+     *
+     * @param lwc        the plugin
+     * @param protection the entity protection
+     * @param explosion  was this an explosion
+     * @param remover    the entity that caused it, may be null (physics, water)
+     * @return TRUE if the protection may be destroyed
+     */
+    private boolean mayBreak(LWC lwc, Protection protection, boolean explosion, Entity remover) {
+        if (explosion) {
+            // the same rule blocks follow: an explosion never removes a protection
+            return false;
+        }
+
+        Player player = remover instanceof Player ? (Player) remover : null;
+
+        return player != null && !lwc.isLoginMissing(player) && lwc.canAccessProtection(player, protection);
     }
 
     /**

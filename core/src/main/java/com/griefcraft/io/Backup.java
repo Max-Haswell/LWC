@@ -144,7 +144,7 @@ public class Backup {
         if (type == 0) { // Protection
             RestorableProtection rprotection = new RestorableProtection();
             rprotection.setId(inputStream.readInt());
-            rprotection.setProtectionType(inputStream.readByte());
+            rprotection.setProtectionType(inputStream.readByte() & 0xFF);
             rprotection.setBlockId(inputStream.readShort());
             rprotection.setOwner(inputStream.readUTF());
             rprotection.setWorld(inputStream.readUTF());
@@ -205,7 +205,10 @@ public class Backup {
             RestorableProtection rprotection = (RestorableProtection) restorable;
 
             outputStream.writeInt(rprotection.getId());
-            outputStream.writeByte(rprotection.getType());
+            // the protection's own type, not the restorable's: writing getType()
+            // here (always 0, the "protection" marker) made every restored
+            // protection PUBLIC and silently dropped PASSWORD/PRIVATE/DONATION
+            outputStream.writeByte(rprotection.getProtectionType());
             outputStream.writeShort(rprotection.getBlockId());
             outputStream.writeUTF(rprotection.getOwner());
             outputStream.writeUTF(rprotection.getWorld());
