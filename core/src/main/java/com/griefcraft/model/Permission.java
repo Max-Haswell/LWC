@@ -164,22 +164,51 @@ public class Permission {
     public static Permission decodeJSON(JSONObject node) {
         Permission permission = new Permission();
 
-        // The "data" column is JSON that an admin can edit, and a row written by
-        // a build with more enum constants holds numbers this build has no name
-        // for. values()[bad] used to throw ArrayIndexOutOfBoundsException while
-        // the protection was being read, i.e. the chest stopped opening.
-        Access access = accessAt(((Long) node.get("rights")).intValue());
+        // "rights" and "type" are read out of the JSON column, which an admin
+        // can edit and which a backup can carry over from another build. A
+        // missing entry gave null, and the unboxing to Long threw an NPE, while
+        // a value written as a string ("rights":"Admin") threw
+        // ClassCastException - both from inside resolveProtection(), i.e. the
+        // whole protection failed to load.
+        Access access = accessAt(numberAt(node.get("rights")));
 
         if (access.ordinal() == 0) {
             access = Access.PLAYER;
         }
 
         // The values are stored as longs internally, despite us passing an int
-        permission.setName((String) node.get("name"));
-        permission.setType(typeAt(((Long) node.get("type")).intValue()));
+        Object name = node.get("name");
+        permission.setName(name == null ? null : name.toString());
+        permission.setType(typeAt(numberAt(node.get("type"))));
         permission.setAccess(access);
 
         return permission;
+    }
+
+    /**
+     * Read a number out of the untyped JSON column.
+     * <p/>
+     * json-simple hands back a Long for a plain number in the file, but a
+     * hand-edited or converted file can hold it as a string, and the entry can
+     * be missing altogether.
+     *
+     * @param value the raw JSON value, may be null
+     * @return the number, or 0 when it cannot be read
+     */
+    private static int numberAt(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+
+        if (value != null) {
+            try {
+                return Integer.parseInt(value.toString().trim());
+            } catch (NumberFormatException e) {
+                // fall through to the default below
+            }
+        }
+
+        return 0;
     }
 
     /**

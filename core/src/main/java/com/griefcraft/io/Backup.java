@@ -165,7 +165,11 @@ public class Backup {
             RestorableProtection rprotection = new RestorableProtection();
             rprotection.setId(inputStream.readInt());
             rprotection.setProtectionType(inputStream.readByte() & 0xFF);
-            rprotection.setBlockId(inputStream.readShort());
+            // block ids of blocks added by mods go above 32767, and
+            // writeShort() keeps the low 16 bits, so reading them back as a
+            // signed short turned 40000 into -25536: the protection was
+            // restored with a block id no material exists for
+            rprotection.setBlockId(inputStream.readUnsignedShort());
             rprotection.setOwner(inputStream.readUTF());
             rprotection.setWorld(inputStream.readUTF());
             rprotection.setX(inputStream.readInt());
@@ -196,7 +200,7 @@ public class Backup {
             return rprotection;
         } else if (type == 1) { // Block
             RestorableBlock rblock = new RestorableBlock();
-            rblock.setId(inputStream.readShort());
+            rblock.setId(inputStream.readUnsignedShort());
             rblock.setWorld(inputStream.readUTF());
             rblock.setX(inputStream.readInt());
             rblock.setY(inputStream.readShort());
@@ -206,16 +210,28 @@ public class Backup {
 
             for (int i = 0; i < itemCount; i++) {
                 // Read in us some RestorableItems
-                int slot = inputStream.readShort();
-                int itemId = inputStream.readShort();
+                int slot = inputStream.readUnsignedShort();
+                int itemId = inputStream.readUnsignedShort();
                 int amount = inputStream.readShort();
                 short damage = inputStream.readShort();
 
-                // Create the stack
-                ItemStack itemStack = new ItemStack(itemId, amount, damage);
+                // A truncated or hand-edited file can hold anything here, and
+                // the ItemStack constructor rejects an amount of 0 (or less) and
+                // a non-positive id with IllegalArgumentException. That is not an
+                // IOException, so it escaped loadBackup()'s catch and aborted the
+                // whole restore with a stack trace. Skipping the entry costs one
+                // stack instead.
+                if (itemId <= 0 || amount <= 0 || slot < 0) {
+                    System.out.println("[Backup] Skipping an unreadable item (id " + itemId + ", amount " + amount + ") in the block at "
+                            + rblock.getWorld() + " " + rblock.getX() + "," + rblock.getY() + "," + rblock.getZ());
+                    continue;
+                }
 
-                // add it to the block
-                rblock.setSlot(slot, itemStack);
+                try {
+                    rblock.setSlot(slot, new ItemStack(itemId, amount, damage));
+                } catch (RuntimeException e) {
+                    System.out.println("[Backup] Skipping an unreadable item (id " + itemId + ", amount " + amount + "): " + e.getMessage());
+                }
             }
 
             // Woo!

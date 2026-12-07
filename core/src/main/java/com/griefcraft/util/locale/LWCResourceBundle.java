@@ -85,15 +85,19 @@ public class LWCResourceBundle extends ResourceBundle {
             return null;
         }
 
-        try {
-            for (ResourceBundle bundle : extensionBundles) {
+        for (ResourceBundle bundle : extensionBundles) {
+            try {
                 Object object = bundle.getObject(key);
 
                 if (object != null) {
                     return object;
                 }
+            } catch (MissingResourceException e) {
+                // this bundle does not define the key; the next one may. The
+                // catch used to sit *outside* the loop, so a key that the first
+                // extension bundle did not know ended the search and the
+                // languages of all following plugins were ignored for it.
             }
-        } catch (MissingResourceException e) {
         }
 
         return null;

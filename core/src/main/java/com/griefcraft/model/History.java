@@ -211,7 +211,17 @@ public class History {
     public Protection getProtection() {
         // attempt to load the protection if it hasn't been loaded yet
         if (protection == null) {
-            this.protection = LWC.getInstance().getPhysicalDatabase().loadProtection(protectionId);
+            LWC lwc = LWC.getInstance();
+
+            // a history row can be inspected while LWC is not running (the
+            // instance is null after /reload or a disable, and the database may
+            // not be connected yet); the dereference used to throw instead of
+            // simply answering "no protection"
+            if (lwc == null || lwc.getPhysicalDatabase() == null) {
+                return null;
+            }
+
+            this.protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
         }
 
         return protection;

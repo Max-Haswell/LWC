@@ -122,7 +122,15 @@ public class Flag {
         int ordinal = -1;
 
         try {
-            ordinal = Integer.parseInt(node.get("id").toString());
+            // a flag entry without an "id" gave null, and null.toString() threw
+            // an NPE out of the load of the whole protection
+            Object id = node.get("id");
+
+            if (id == null) {
+                return null;
+            }
+
+            ordinal = Integer.parseInt(id.toString());
         } catch (NumberFormatException e) {
             return null;
         }

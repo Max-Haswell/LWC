@@ -133,10 +133,18 @@ public class MagnetModule extends JavaModule {
 
                         for (Protection protection : protections) {
                             if (protection.hasFlag(Flag.Type.MAGNET)) {
-                                protection.getBlock();
+                                // the protection may sit in a world that is no
+                                // longer loaded: getBlock() answers null and the
+                                // sweep died with an NPE, once per sweep, for as
+                                // long as the world stayed unloaded
+                                Block magnetBlock = protection.getBlock();
+
+                                if (magnetBlock == null) {
+                                    continue;
+                                }
 
                                 // we only want inventory blocks
-                                if (!(protection.getBlock().getState() instanceof InventoryHolder)) {
+                                if (!(magnetBlock.getState() instanceof InventoryHolder)) {
                                     continue;
                                 }
 

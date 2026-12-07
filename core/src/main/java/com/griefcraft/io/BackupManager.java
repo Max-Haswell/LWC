@@ -164,6 +164,12 @@ public class BackupManager {
         } catch (IOException e) {
             System.out.println("[BackupManager] Caught: " + e.getMessage());
             return Result.FAILURE;
+        } catch (RuntimeException e) {
+            // loadBackup() reads no bytes, but new Backup(..) can still reject a
+            // file (an archive that is not a gzip stream); that surfaced as a
+            // RuntimeException out of "/lwc admin backup load"
+            System.out.println("[BackupManager] Could not open the backup " + name + ": " + e);
+            return Result.FAILURE;
         }
     }
 
@@ -220,6 +226,16 @@ public class BackupManager {
             return Result.OK;
         } catch (IOException e) {
             System.out.println("[BackupManager] Caught: " + e.getMessage());
+            return Result.FAILURE;
+        } catch (RuntimeException e) {
+            // readRestorable() reports an unknown record type with an
+            // UnsupportedOperationException, and a truncated frame can surface as
+            // any number of runtime exceptions (a huge data length, an ItemStack
+            // the constructor rejects, a UTF field that no longer matches). Only
+            // IOException was caught, so a damaged backup file threw out of the
+            // command and left the "in progress" bookkeeping to the finally
+            // below only by luck. A restore that cannot finish is a failure.
+            System.out.println("[BackupManager] Could not restore the backup: " + e);
             return Result.FAILURE;
         } finally {
             // the file handle used to stay open for the rest of the server's life
@@ -344,8 +360,21 @@ public class BackupManager {
                 // (an entity protection has no block - its x/y/z only say where the
                 // frame stood, so writing the block there backs up an unrelated chest)
                 if (flags.contains(Flag.BACKUP_BLOCKS) && !protection.isEntityProtection()) {
-                    // now we can get the block from the world
+                    // now we can get the block from the world. It answers null for a
+                    // protection in an unloaded (or removed) world: RestorableBlock
+                    // then threw an NPE, which the catch below turned into "skip
+                    // this protection" - the protection row itself was dropped from
+                    // the backup as well, so a restore could not put it back.
                     Block block = protection.getBlock();
+
+                    if (block == null) {
+                        // write the protection row alone, the block cannot be read
+                        if (flags.contains(Flag.BACKUP_PROTECTIONS)) {
+                            backup.writeRestorable(RestorableProtection.wrapProtection(protection));
+                        }
+
+                        continue;
+                    }
 
                     // Wrap the block object in a RestorableBlock object
                     RestorableBlock rblock = RestorableBlock.wrapBlock(block);

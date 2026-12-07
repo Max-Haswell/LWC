@@ -60,6 +60,11 @@ public class FixModule extends JavaModule {
             return;
         }
 
+        // an unloaded world gives no block, and the blocks below are dereferenced
+        if (block == null) {
+            return;
+        }
+
         // Should we fix orientation?
         if (DoubleChestMatcher.PROTECTABLES_CHESTS.contains(block.getType()) || block.getType() == Material.FURNACE || block.getType() == Material.DISPENSER) {
             lwc.adjustChestDirection(block, event.getEvent().getBlockFace());

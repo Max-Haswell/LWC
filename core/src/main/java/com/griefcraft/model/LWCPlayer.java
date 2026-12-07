@@ -104,11 +104,20 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public static LWCPlayer getPlayer(Player player) {
-        if (!playerCache.containsKey(player)) {
-            playerCache.put(player, new LWCPlayer(LWC.getInstance(), player));
+        // containsKey() + put() is two steps: between them another thread (the
+        // event that fires when the player joins, a hopper, a plugin calling
+        // LWC's API) could install its own wrapper as well, and whichever put
+        // ran last silently threw away the actions the other one held.
+        LWCPlayer cached = playerCache.get(player);
+
+        if (cached != null) {
+            return cached;
         }
 
-        return playerCache.get(player);
+        LWCPlayer created = new LWCPlayer(LWC.getInstance(), player);
+        LWCPlayer previous = playerCache.putIfAbsent(player, created);
+
+        return previous != null ? previous : created;
     }
 
     /**
@@ -117,9 +126,10 @@ public class LWCPlayer implements CommandSender {
      * @param player
      */
     public static void removePlayer(Player player) {
-        LWCPlayer lwcPlayer = getPlayer(player);
-
-        // uncache them
+        // this used to call getPlayer() first, which *creates* the wrapper when
+        // it is missing - so leaving the server could add an entry, not remove
+        // one (and the removal only happened for the copy it had just built if
+        // the player was not cached at all)
         playerCache.remove(player);
     }
 

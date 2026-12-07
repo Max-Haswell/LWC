@@ -94,6 +94,9 @@ public class SimpleMessageParser implements MessageParser {
         }
 
         if (!locale.containsKey(key)) {
+            // an unknown color marker, or a typo, reaches this in a translation:
+            // the "locales" admin command prints the raw key in that case, but
+            // the parser itself has always answered with nothing to send
             return null;
         }
 
@@ -124,7 +127,15 @@ public class SimpleMessageParser implements MessageParser {
                 }
 
                 String localeName = alias + ".basic";
-                value = value.replace(replace, parseMessage(localeName));
+                String aliasValue = parseMessage(localeName);
+
+                // a translation does not have to define every alias: the lookup
+                // answers null then, and String.replace(x, null) throws an NPE
+                // out of the message parser - i.e. out of every command that
+                // sends a message containing the alias
+                if (aliasValue != null) {
+                    value = value.replace(replace, aliasValue);
+                }
             }
 
             // Cache it

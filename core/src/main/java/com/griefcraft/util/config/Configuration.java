@@ -197,6 +197,15 @@ public class Configuration extends ConfigurationNode {
             read(yaml.load(new UnicodeReader(inputStream)));
         } catch (ConfigurationException e) {
             root = new HashMap<String, Object>();
+        } catch (RuntimeException e) {
+            // yaml.load() reports broken YAML by throwing YAMLException, which
+            // extends RuntimeException and is not a ConfigurationException. It
+            // therefore escaped this method - whose own contract says "all
+            // errors are thrown away" - and with it the plugin startup or
+            // /lwc reload: a single bad character in core.yml stopped LWC from
+            // loading instead of falling back to the defaults.
+            root = new HashMap<String, Object>();
+            cache.clear();
         } finally {
             try {
                 if (inputStream != null) {

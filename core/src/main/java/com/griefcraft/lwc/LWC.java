@@ -1414,33 +1414,42 @@ public class LWC {
         // create the statement to use
         Statement statement = getPhysicalDatabase().getConnection().createStatement();
 
-        while (iter.hasNext()) {
-            int protectionId = iter.next();
+        try {
+            while (iter.hasNext()) {
+                int protectionId = iter.next();
 
-            if (count % 10000 == 0) {
-                deleteProtectionsQuery.append("DELETE FROM ").append(prefix).append("protections WHERE id IN (").append(protectionId);
-                deleteHistoryQuery.append("UPDATE ").append(prefix).append("history SET status = " + History.Status.INACTIVE.ordinal() + " WHERE protectionId IN(").append(protectionId);
-            } else {
-                deleteProtectionsQuery.append(",").append(protectionId);
-                deleteHistoryQuery.append(",").append(protectionId);
+                if (count % 10000 == 0) {
+                    deleteProtectionsQuery.append("DELETE FROM ").append(prefix).append("protections WHERE id IN (").append(protectionId);
+                    deleteHistoryQuery.append("UPDATE ").append(prefix).append("history SET status = " + History.Status.INACTIVE.ordinal() + " WHERE protectionId IN(").append(protectionId);
+                } else {
+                    deleteProtectionsQuery.append(",").append(protectionId);
+                    deleteHistoryQuery.append(",").append(protectionId);
+                }
+
+                if (count % 10000 == 9999 || count == (total - 1)) {
+                    deleteProtectionsQuery.append(")");
+                    deleteHistoryQuery.append(")");
+                    statement.executeUpdate(deleteProtectionsQuery.toString());
+                    statement.executeUpdate(deleteHistoryQuery.toString());
+                    deleteProtectionsQuery.setLength(0);
+                    deleteHistoryQuery.setLength(0);
+
+                    sender.sendMessage(Colors.Green + "REMOVED " + (count + 1) + " / " + total);
+                }
+
+                count++;
+                physicalDatabase.decrementProtectionCount();
             }
-
-            if (count % 10000 == 9999 || count == (total - 1)) {
-                deleteProtectionsQuery.append(")");
-                deleteHistoryQuery.append(")");
-                statement.executeUpdate(deleteProtectionsQuery.toString());
-                statement.executeUpdate(deleteHistoryQuery.toString());
-                deleteProtectionsQuery.setLength(0);
-                deleteHistoryQuery.setLength(0);
-
-                sender.sendMessage(Colors.Green + "REMOVED " + (count + 1) + " / " + total);
+        } finally {
+            // the statement was closed only on the happy path: a failing DELETE
+            // (a lost connection half-way through a purge of thousands of rows)
+            // threw out of here with it still open
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
             }
-
-            count++;
-            physicalDatabase.decrementProtectionCount();
         }
-
-        statement.close();
     }
 
     /**
@@ -1840,6 +1849,15 @@ public class LWC {
      * @return
      */
     public String resolveProtectionConfiguration(Block block, String node) {
+        // A caller can hand in a protection's block while the protection's
+        // world is not loaded, and Protection.getBlock() answers null then. The
+        // dereference below threw an NPE out of every such call (the destroy,
+        // free and modify modules all pass it straight through), so answer with
+        // the global default instead.
+        if (block == null) {
+            return configuration.getString("protections." + node);
+        }
+
         // A block added by a mod has no Material: CraftBlock#getType() is
         // Material.getMaterial(id), which is null above the vanilla range. The
         // dereference below is what produced "An internal error occurred" on

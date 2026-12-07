@@ -1,3 +1,35 @@
+### 4.5.57
+# 4.5.57
+28-й проход: полный повторный обход плагина — модели, кэши, слушатели, модули, бэкапы, локали. Найдено 18 дефектов, все исправлены. Изменений в ядре не требуется.
+
+**Модели и JSON-колонка**
+* **FIX** (NPE в невыгруженном мире): `Protection.isBlockInWorld()` вызывал `getBlock().getWorld()`, а `getBlock()` для невыгруженного (или удалённого) мира возвращает `null` — в `LWCBlockListener:441` и `ProtectionFinder:325` проверка валила NPE вместо ответа. Возвращается `true`, а не `false`: `false` означает «защита битая» и **удаляет** её
+* **FIX** (объект не равен сам себе): `Protection.equals()` начинался с `owner != null && owner.equals(...)`, поэтому защита без владельца (только что созданная запись, строка из бэкапа) не была равна даже самой себе; `hashCode()` при этом учитывал `creation`, которого нет в `equals` — равные объекты попадали в разные бакеты, и `references` (`LinkedHashMap`) держал дубли одной защиты. Теперь `this == object` первым, `owner`/`world` сравниваются null-safe, `creation` из `hashCode` убран
+* **FIX** (класс не загружался): `Permission.decodeJSON()` кастовал `node.get("rights")` прямо в `Long` и `"name"` в `String`. Запись без значения давала NPE, запись со строкой (`"rights":"Admin"` — ручная правка строки в БД или конвертированный бэкап) — `ClassCastException`; и то и другое не ловится, то есть **вся защита** не загружалась. Числа читаются через новый `numberAt()` (Long/строку/отсутствие), имя — через `toString()`
+* **FIX** (NPE): `Flag.decodeJSON()` вызывал `node.get("id").toString()` — флаг без `id` ронял ту же загрузку защиты. Добавлена проверка на `null`
+
+**Бэкапы**
+* **FIX** (защита терялась в бэкапе): `BackupManager.writeBatch()` вызывал `RestorableBlock.wrapBlock(protection.getBlock())`, а для защиты в невыгруженном мире блок `null`; NPE ловился широким `catch`, который **пропускал запись целиком** — вместе со строкой самой защиты, так что восстановление не могло её вернуть. Теперь при `null` пишется только строка защиты
+* **FIX** (NPE на каждую проверку конфига): `LWC.resolveProtectionConfiguration(Block, node)` разыменовывал блок без проверки; `null` блок доходит сюда из `DestroyModule`, `FreeModule`, `ModifyModule` и др. Для `null` возвращается глобальное значение `protections.<node>`
+* **FIX** (NPE `/lwc fix`): `FixModule.onBlockInteract()` сразу вызывал `block.getType()` для блока полученной защиты — та же ситуация, добавлен ранний `return`
+* **FIX** (мусор после restore): `Backup.readRestorable()` читал id блока, id предмета и слот через `readShort()`. Id блоков модов > 32767 превращались в отрицательные, предметы попадали в «негативные» слоты, а `new ItemStack(id, amount, damage)` на нулевом количестве бросает `IllegalArgumentException` — не `IOException`, то есть пробивал `catch` и обрывал восстановление на середине файла. Теперь `readUnsignedShort()`, а нечитаемая запись предмета пропускается с сообщением
+* **FIX** (restore падал стектрейсом): `BackupManager.restoreBackup()` и `restoreBackup(String)` ловили только `IOException`. Повреждённый файл или неизвестный тип записи (`UnsupportedOperationException` из `readRestorable`) вылетали из команды. Обе точки теперь возвращают `FAILURE`
+
+**Потоки, кэши, локали**
+* **FIX** (потеря actions/modes): `LWCPlayer.getPlayer()` делал `containsKey` + `put` — два потока (главный и асинхронная задача бэкапа/cleanup) могли не увидеть запись друг друга и затереть `actions`/`modes`. Теперь `get` + `putIfAbsent`; `removePlayer()` больше не создаёт запись через `getPlayer()`
+* **FIX** (утечка Statement): `LWC.fullRemoveProtections()` закрывал `Statement` только на успешном пути: ошибка `DELETE` посреди purge тысяч строк оставляла его открытым. `close()` перенесён в `finally`
+* **FIX** (NPE после `/reload`): `History.getProtection()` обращался к `LWC.getInstance().getPhysicalDatabase()` без проверки; до подключения БД, при disable и после неудачного reload это `null`. Теперь возвращается `null` («защиты нет»)
+* **FIX** (переводы других плагинов игнорировались): в `LWCResourceBundle.getObjectFromExtensionBundles()` `catch (MissingResourceException)` стоял **вне** цикла, поэтому ключ, отсутствующий в первом бандле расширения, прекращал поиск и все последующие бандлы пропускались. `try` перенесён внутрь цикла
+* **FIX** (NPE в парсере сообщений): `SimpleMessageParser` подставлял `parseMessage(alias + ".basic")` в `String.replace`, а неизвестный ключ даёт `null` (`String.replace(x, null)` → NPE) — падала любая команда, отправившая такое сообщение. `null` теперь пропускается
+* **FIX** (плагин не стартовал): `Configuration.load(InputStream)` ловил только `ConfigurationException`, тогда как `yaml.load()` сообщает о синтаксической ошибке через `YAMLException extends RuntimeException`. Один неверный символ в `core.yml` валил `onEnable()`/`/lwc reload`, хотя контракт метода — «все ошибки проглатываются». Добавлен `catch (RuntimeException)`
+
+**Интеграции**
+* **FIX** (NPE на каждое взаимодействие): `WorldGuard.onAccessRequest()` брал `protection.getBlock()` в цикле прав — защита в невыгруженном мире роняла NPE, который `ModuleLoader` заворачивал в `ModuleException` и пробрасывал наружу
+* **FIX** (NPE на каждом свипе): `MagnetModule` разыменовывал `protection.getBlock().getState()` для MAGNET-защиты в невыгруженном мире
+* **FIX** (NPE в обработчике): `EconomyModule` падал на entity-защите (сундук в вагонетке — у неё нет блока) и на невыгруженном мире; добавлена проверка `protectedBlock == null`
+
+**Тесты:** `ProtectionIdentityTest` (5), `RowJsonDecodingTest` (6), `LWCResourceBundleTest` (4), `SimpleMessageParserTest` (5) → всего **276/276**. `-Xlint:all` — 180 предупреждений, 0 ошибок; `verify-haswellcore.sh` — 250 классов, 985 ссылок, 27 обработчиков, 0 несвязанных; модуль economy собирается без ошибок.
+
 ### 4.5.56
 # 4.5.56
 27-й проход: последние непросмотренные места — слушатели, история, лимиты, старт базы. Найдено 12 дефектов, все исправлены. Изменений в ядре не требуется.

@@ -233,6 +233,16 @@ public class WorldGuard extends JavaModule {
         Protection protection = event.getProtection();
         GlobalRegionManager globalRegionManager = worldGuard.getGlobalRegionManager();
         LocalPlayer wgPlayer = worldGuard.wrapPlayer(event.getPlayer());
+
+        // A protection whose world is not loaded has no block (getBlock()
+        // answers null), and this runs inside the per-interaction access check:
+        // the dereferences below used to throw an NPE that ModuleLoader rethrows
+        // as a ModuleException, i.e. an "internal error" instead of an answer.
+        Block protectionBlock = protection.getBlock();
+
+        if (protectionBlock == null) {
+            return;
+        }
         for (Permission permission : protection.getPermissions()) {
             if (permission.getType() != Permission.Type.REGION) {
                 continue;
@@ -242,7 +252,7 @@ public class WorldGuard extends JavaModule {
                 // Handle the special value which tells us to not actually look up a region but
                 // check just the player's WG build permissions on the block. It may be in multiple
                 // regions or none; we don't care here. That's WorldGuard's domain.
-                if (!globalRegionManager.canBuild(event.getPlayer(), protection.getBlock())) {
+                if (!globalRegionManager.canBuild(event.getPlayer(), protectionBlock)) {
                     continue;
                 }
             } else if (regionName.startsWith("#")) {
@@ -257,7 +267,7 @@ public class WorldGuard extends JavaModule {
                 int c = regionName.indexOf(':');
                 if (c < 0) {
                     // No world specified in ACL. Use the block's world.
-                    world = protection.getBlock().getWorld();
+                    world = protectionBlock.getWorld();
                 } else {
                     // World specified. Partition the string and look up the world.
                     String worldName = regionName.substring(c + 1);

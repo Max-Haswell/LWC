@@ -225,14 +225,23 @@ public class Protection {
 
     @Override
     public boolean equals(Object object) {
+        // a protection with no owner (an entity protection created before the
+        // owner was resolved, a hand-edited row) was not even equal to itself:
+        // "owner != null" made every comparison answer false. The identity case
+        // has to be first, whatever the fields hold.
+        if (this == object) {
+            return true;
+        }
+
         if (!(object instanceof Protection)) {
             return false;
         }
 
         Protection other = (Protection) object;
 
-        return id == other.id && x == other.x && y == other.y && z == other.z && (owner != null && owner.equals(other.owner)) &&
-                (world != null && world.equals(other.world));
+        return id == other.id && x == other.x && y == other.y && z == other.z
+                && (owner == null ? other.owner == null : owner.equals(other.owner))
+                && (world == null ? other.world == null : world.equals(other.world));
     }
 
     @Override
@@ -247,11 +256,10 @@ public class Protection {
         hash *= 37 + y;
         hash *= 37 + z;
 
-        // and for good measure, to *guarantee* no collisions
-        if (creation != null) {
-            hash *= 37 + creation.hashCode();
-        }
-
+        // "creation" used to be mixed in here and NOT in equals(): two objects
+        // that equals() calls equal could land in different hash buckets, so a
+        // map or set (the protection cache is a LinkedHashMap) stored both.
+        // Only fields that equals() looks at may go in here.
         return hash;
     }
 
@@ -639,6 +647,19 @@ public class Protection {
 
         int storedBlockId = getBlockId();
         Block block = getBlock();
+
+        // getBlock() answers null when the world of the protection is not
+        // loaded (an unloaded world, or a lookup during startup). The
+        // dereference below then threw a NullPointerException out of a plain
+        // "is this protection still valid?" check.
+        //
+        // The answer must be TRUE, not false: both callers delete the row when
+        // this returns false, so answering "corrupted" for a world that merely
+        // is not loaded right now would delete every lock in it. Nothing can be
+        // validated without the world, so the protection is left alone.
+        if (block == null) {
+            return true;
+        }
 
         // A block placed by a mod has no Material, and switching on null threw
         // a NullPointerException for every lookup in range. Worse, the caller

@@ -141,7 +141,12 @@ public class EconomyModule extends JavaModule {
         }
 
         // is it actually a container? :p
-        if (!(protection.getBlock().getState() instanceof InventoryHolder)) {
+        // An entity protection (a chest in a minecart) has no block at all, and
+        // getBlock() also answers null for a protection in an unloaded world;
+        // that dereference threw out of the interaction handler.
+        Block protectedBlock = protection.getBlock();
+
+        if (protectedBlock == null || !(protectedBlock.getState() instanceof InventoryHolder)) {
             return;
         }
 
