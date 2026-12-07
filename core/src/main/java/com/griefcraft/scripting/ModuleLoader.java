@@ -454,11 +454,10 @@ public class ModuleLoader {
      * @param module
      */
     public void registerModule(Plugin plugin, Module module) {
-        List<MetaData> modules = null;
-
-        if (plugin != null) {
-            modules = pluginModules.get(plugin);
-        }
+        // look the list up for every plugin, including the null key: LWC
+        // registers its own core modules under `plugin`, but a module registered
+        // with a null key before that used to be dropped on the floor
+        List<MetaData> modules = pluginModules.get(plugin);
 
         if (modules == null) {
             modules = new ArrayList<MetaData>();
@@ -474,11 +473,36 @@ public class ModuleLoader {
 
     /**
      * Remove the modules for a plugin
+     * <p/>
+     * The fast cache holds the very same module objects and is what
+     * {@link #dispatchEvent(LWCEvent)} iterates, so removing only the list above
+     * did nothing at all: a plugin that was disabled (or reloaded) kept
+     * receiving every event, with its old state and its old classes still
+     * loaded. That was the whole point of removeModules() - the server fires
+     * PluginDisableEvent for exactly this.
      *
-     * @param plugin
+     * @param plugin the plugin whose modules are being removed
      */
     public void removeModules(Plugin plugin) {
-        pluginModules.remove(plugin);
+        List<MetaData> removed = pluginModules.remove(plugin);
+
+        if (removed == null) {
+            return;
+        }
+
+        for (MetaData metaData : removed) {
+            Module module = metaData.getModule();
+
+            for (List<Module> modules : fastModuleCache.values()) {
+                // identity check: two modules of the same class are different
+                // objects, and only this exact instance is going away
+                for (int i = modules.size() - 1; i >= 0; i--) {
+                    if (modules.get(i) == module) {
+                        modules.remove(i);
+                    }
+                }
+            }
+        }
     }
 
 }

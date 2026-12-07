@@ -269,11 +269,16 @@ public class LWCPlugin extends JavaPlugin {
         // located in plugins/LWC/locale/, values in that overrides the ones in the default :-)
         ResourceBundle optionalBundle = null;
 
+        // /lwc admin reload calls this again, and the jar file used to stay open
+        // every single time: on Windows a running server then refused to let the
+        // jar be replaced, and each reload leaked a handle on Linux as well
+        JarFile file = null;
+
         try {
             ResourceBundle defaultBundle;
 
             // Open the LWC jar file
-            JarFile file = new JarFile(getFile());
+            file = new JarFile(getFile());
 
             // Attempt to load the default locale
             defaultBundle = new PropertyResourceBundle(new InputStreamReader(file.getInputStream(file.getJarEntry("lang/lwc_en.properties")), "UTF-8"));
@@ -310,6 +315,14 @@ public class LWCPlugin extends JavaPlugin {
         } catch (IOException e) {
             log("Uh-oh: " + e.getMessage());
             return;
+        } finally {
+            if (file != null) {
+                try {
+                    file.close();
+                } catch (IOException e) {
+                    log("Could not close the LWC jar after loading locales: " + e.getMessage());
+                }
+            }
         }
 
         // create the message parser
@@ -360,7 +373,19 @@ public class LWCPlugin extends JavaPlugin {
      * @return the current locale in use
      */
     public String getCurrentLocale() {
-        return lwc.getConfiguration().getString("core.locale", "en");
+        String locale = lwc.getConfiguration().getString("core.locale", "en");
+
+        // An empty value is easy to produce by accident (core.locale: with
+        // nothing after it). new Locale("") is not the same as new Locale("en"):
+        // it makes ResourceBundle look for the base bundle, so the server ran
+        // with the built-in English strings while the admin had set their own
+        // locale - and the same empty string was used for
+        // lang/lwc_.properties, which does not exist.
+        if (locale == null || locale.trim().isEmpty()) {
+            return "en";
+        }
+
+        return locale.trim();
     }
 
     /**
