@@ -5,22 +5,20 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '8'
-      - name: spigot-api 1.7.10 (hub.spigotmc.org)
-        run: mvn -B -q dependency:get -Dartifact=org.spigotmc:spigot-api:1.7.10-R0.1-SNAPSHOT -DremoteRepositories=spigot::default::https://hub.spigotmc.org/nexus/content/repositories/snapshots/
-      - name: VaultAPI 1.7 (jitpack)
-        run: mvn -B -q dependency:get -Dartifact=com.github.MilkBowl:VaultAPI:1.7 -DremoteRepositories=jitpack::default::https://jitpack.io
-      - name: json-simple (central)
-        run: mvn -B -q dependency:get -Dartifact=com.googlecode.json-simple:json-simple:1.1.1
-      - name: commons-lang (central)
-        run: mvn -B -q dependency:get -Dartifact=commons-lang:commons-lang:2.6
-      - name: metrics R8 (mcstats, expected dead)
-        run: mvn -B -q dependency:get -Dartifact=org.mcstats.bukkit:metrics:R8-SNAPSHOT -DremoteRepositories=mcstats::default::http://repo.mcstats.org/content/repositories/public/
-        continue-on-error: true
-      - name: bPermissions (kitteh, expected dead)
-        run: mvn -B -q dependency:get -Dartifact=de.bananaco:bPermissions:v2.12-DEV -DremoteRepositories=kitteh::default::http://repo.kitteh.org/content/groups/public/
-        continue-on-error: true
+      - name: probe matrix
+        run: |
+          probe() { printf '%-95s %s\n' "$1" "$(curl -sSL -m 25 -o /dev/null -w '%{http_code}' "$1" || echo ERR)"; }
+          for v in 1.7.10 1.8.8 1.12.2 1.16.5; do
+            probe "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
+            probe "https://repo.papermc.io/repository/maven-public/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
+            probe "https://repo.codemc.io/repository/nms/org/spigotmc/spigot-api/$v-R0.1-SNAPSHOT/spigot-api-$v-R0.1-SNAPSHOT.pom"
+          done
+          for v in 1.7.10 1.8.8; do
+            probe "https://repo.papermc.io/repository/maven-public/org/bukkit/bukkit/$v-R0.1-SNAPSHOT/bukkit-$v-R0.1-SNAPSHOT.pom"
+            probe "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/bukkit/bukkit/$v-R0.1-SNAPSHOT/bukkit-$v-R0.1-SNAPSHOT.pom"
+          done
+          probe "https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
+          probe "https://repo.papermc.io/repository/maven-public/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
+          probe "https://repo1.maven.org/maven2/com/googlecode/json-simple/json-simple/1.1.1/json-simple-1.1.1.pom"
+          probe "https://repo1.maven.org/maven2/commons-lang/commons-lang/2.6/commons-lang-2.6.pom"
+          probe "https://repo1.maven.org/maven2/org/yaml/snakeyaml/1.33/snakeyaml-1.33.pom"
