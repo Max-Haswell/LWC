@@ -520,6 +520,13 @@ public class LimitsV2 extends JavaModule {
             }
         }
 
+        // A section without a "default" key has nothing to move to the front.
+        // Unconditionally removing and re-adding used to insert a null at the
+        // head of the list instead, which every consumer then had to null-check.
+        if (defaultLimit == null) {
+            return limits;
+        }
+
         // remove it
         limits.remove(defaultLimit);
 
