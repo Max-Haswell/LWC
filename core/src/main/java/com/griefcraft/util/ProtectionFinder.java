@@ -311,7 +311,13 @@ public class ProtectionFinder {
             if (protection.getProtectionFinder() == null) {
                 protection.setProtectionFinder(this);
                 fullMatchBlocks();
-                cache.addProtection(matchedProtection);
+
+                // cache the protection that was just loaded - NOT
+                // matchedProtection, which is still null at this point (it is
+                // only assigned further down), so nothing was stored at all and
+                // every following lookup for this block went back to the
+                // database
+                cache.addProtection(protection);
             }
 
             // ensure it's the right block

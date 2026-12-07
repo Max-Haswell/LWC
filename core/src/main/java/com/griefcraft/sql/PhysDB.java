@@ -148,11 +148,35 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Turn the result of a <code>COUNT(*)</code> fetch into a number.
+     * <p/>
+     * {@link #fetch} returns null when the query failed (it reports the error
+     * and hands back null), and the callers used to chain
+     * <code>.toString()</code> straight onto it: a query that failed on a broken
+     * database therefore turned a "cannot count" into a NullPointerException
+     * from the counter itself.
+     *
+     * @param value the fetched cell, may be null
+     * @return the number, or 0 when it could not be read
+     */
+    private int decodeCount(Object value) {
+        if (value == null) {
+            return 0;
+        }
+
+        try {
+            return Integer.decode(value.toString());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
      * Get the total amount of protections
      * @return the number of protections
      */
     public int getProtectionCount() {
-        return Integer.decode(fetch("SELECT COUNT(*) AS count FROM " + prefix + "protections", "count").toString());
+        return decodeCount(fetch("SELECT COUNT(*) AS count FROM " + prefix + "protections", "count"));
     }
 
     /**
@@ -161,14 +185,14 @@ public class PhysDB extends Database {
      * @return the number of protected chests
      */
     public int getProtectionCount(Protection.Type type) {
-        return Integer.decode(fetch("SELECT COUNT(*) AS count FROM " + prefix + "protections WHERE type = " + type.ordinal(), "count").toString());
+        return decodeCount(fetch("SELECT COUNT(*) AS count FROM " + prefix + "protections WHERE type = " + type.ordinal(), "count"));
     }
 
     /**
      * @return the number of history items stored
      */
     public int getHistoryCount() {
-        return Integer.decode(fetch("SELECT COUNT(*) AS count FROM " + prefix + "history", "count").toString());
+        return decodeCount(fetch("SELECT COUNT(*) AS count FROM " + prefix + "history", "count"));
     }
 
     /**
@@ -1456,7 +1480,16 @@ public class PhysDB extends Database {
             // We need to create the initial transaction for this protection
             // this transaction is viewable and modifiable during POST_REGISTRATION
             Protection protection = loadProtection(world, x, y, z, true);
-            protection.removeCache();
+
+            // loadProtection() returns null when the row cannot be read back -
+            // and it is read back here, right after the INSERT, so this is
+            // exactly the moment a failed load shows up. It used to be
+            // dereferenced before the null check on the next line, so the whole
+            // registration died with a NullPointerException instead of simply
+            // leaving the cache alone.
+            if (protection != null) {
+                protection.removeCache();
+            }
 
             // if history logging is enabled, create it
             if (LWC.getInstance().isHistoryEnabled() && protection != null) {
