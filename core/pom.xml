@@ -181,7 +181,6 @@
             <resource>
                 <directory>${basedir}/src/main/resources</directory>
                 <filtering>true</filtering>
-                <encoding>UTF-8</encoding>
                 <excludes>
                     <!-- locale files are read as UTF-8 at runtime; filtering would
                          mangle them and rewrite stray ${...} sequences -->
