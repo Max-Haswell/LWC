@@ -77,6 +77,10 @@ jobs:
           unzip -l "$jar" | grep -q "com/griefcraft/lwc/LWCPlugin.class"
           unzip -l "$jar" | grep -q "org/mcstats/Metrics.class"
           unzip -l "$jar" | grep -q "net/milkbowl/vault/economy/Economy.class"
+          # database drivers must be bundled: the plugin never downloads them
+          unzip -l "$jar" | grep -q "org/sqlite/JDBC.class"
+          unzip -l "$jar" | grep -q "com/mysql/cj/jdbc/Driver.class"
+          unzip -p "$jar" META-INF/MANIFEST.MF | grep -qi "Implementation-Version: ${version}"
           # locales must be valid UTF-8 (no mojibake after resource handling)
           for locale in en ru hu; do
             unzip -p "$jar" "lang/lwc_${locale}.properties" | iconv -f UTF-8 -t UTF-8 > /dev/null

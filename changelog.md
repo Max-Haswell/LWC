@@ -1,3 +1,12 @@
+### 4.5.4
+# 4.5.4
+* **NEW**: the SQLite and MySQL/MariaDB drivers are bundled in the plugin jar — LWC no longer downloads anything at startup and works on servers without internet access
+* **NEW**: the update check (`core.updateNotifier`) now looks at LWC's own GitHub releases and prints a console notice when a newer version is out; it fails silently when the server is offline
+* **NEW**: MariaDB is fully supported — `database.adapter: mariadb` is accepted (`mysql` keeps working), and the connection is opened with UTF-8 and without SSL
+* **FIX**: the console spam "The updater ran into a minor issue: update.griefcraft.com" is gone together with the dead file host
+* **FIX**: `/lwc admin version` no longer throws when the update check cannot reach GitHub
+* **FIX**: the jar manifest now carries the build version, so version comparisons are exact
+
 ### 4.5.2
 # 4.5.2
 * **FIX**: the project builds again — dead Maven repositories (`md-5`, `mcstats`, `kitteh`) replaced with live ones, dead `bPermissions`/MCStats dependencies removed, locale files kept out of resource filtering

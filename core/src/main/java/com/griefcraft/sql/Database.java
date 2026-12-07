@@ -33,7 +33,6 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.Statistics;
 import com.griefcraft.util.config.Configuration;
-import org.bukkit.Bukkit;
 
 import java.sql.Connection;
 import java.sql.Driver;
@@ -68,6 +67,11 @@ public abstract class Database {
          * @return
          */
         public static Type matchType(String str) {
+            // MariaDB speaks the MySQL protocol, so it is handled by the MySQL adapter
+            if (str.equalsIgnoreCase("mariadb")) {
+                return MySQL;
+            }
+
             for (Type type : values()) {
                 if (type.toString().equalsIgnoreCase(str)) {
                     return type;
@@ -235,6 +239,11 @@ public abstract class Database {
             properties.put("autoReconnect", "true");
             properties.put("user", lwc.getConfiguration().getString("database.username"));
             properties.put("password", lwc.getConfiguration().getString("database.password"));
+
+            // Works for both MySQL and MariaDB servers
+            properties.put("useUnicode", "true");
+            properties.put("characterEncoding", "utf8");
+            properties.put("useSSL", "false");
         }
 
         // Connect to the database
