@@ -39,7 +39,6 @@ import com.griefcraft.modules.limits.LimitsModule;
 import com.griefcraft.scripting.Module;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
@@ -406,6 +405,8 @@ public class PhysDB extends Database {
     public void performDatabaseUpdates() {
         LWC lwc = LWC.getInstance();
 
+        int startingVersion = databaseVersion;
+
         // Indexes
         if (databaseVersion == 0) {
             // Drop old, old indexes
@@ -451,27 +452,42 @@ public class PhysDB extends Database {
         if (databaseVersion == 4) {
             List<String> blacklistedBlocks = lwc.getConfiguration().getStringList("optional.blacklistedBlocks", new ArrayList<String>());
 
-            if (!blacklistedBlocks.contains("154")) {
-                blacklistedBlocks.add(Integer.toString(Material.HOPPER.getId()));
+            // 154 is the hopper block id on every 1.7/1.8 API; Material#getId() does
+            // not exist there, so the id is kept as a literal
+            final String hopperId = "154";
+
+            if (!blacklistedBlocks.contains(hopperId)) {
+                blacklistedBlocks.add(hopperId);
                 lwc.getConfiguration().setProperty("optional.blacklistedBlocks", blacklistedBlocks);
                 lwc.getConfiguration().save();
                 Configuration.reload();
 
                 lwc.log("Added Hoppers to Blacklisted Blocks in core.yml (optional.blacklistedBlocks)");
                 lwc.log("This means that Hoppers CANNOT be placed around protections a player does not have access to");
-                lwc.log("If you DO NOT want this feature, simply remove " + Material.HOPPER.getId() + " (Hoppers) from blacklistedBlocks :-)");
+                lwc.log("If you DO NOT want this feature, simply remove " + hopperId + " (Hoppers) from blacklistedBlocks :-)");
             }
 
             incrementDatabaseVersion();
         }
 
         if (databaseVersion == 5) {
+            // Check the exact paths: getKeys() returns the keys relative to the
+            // node, so a full path never matched and the section was re-added even
+            // when the server owner had already configured or removed it. Numeric
+            // ids (146) are still accepted for older core.yml files.
+            Configuration configuration = lwc.getConfiguration();
             boolean foundTrappedChest = false;
 
-            for (String key : lwc.getConfiguration().getNode("protections.blocks").getKeys(null)) {
-                if (key.equalsIgnoreCase("trapped_chest") || key.equals(Integer.toString(Material.TRAPPED_CHEST.getId()))) {
-                    foundTrappedChest = true;
-                    break;
+            List<String> blockKeys = configuration.getKeys("protections.blocks");
+
+            if (blockKeys != null) {
+                for (String key : blockKeys) {
+                    String bare = key.toLowerCase();
+
+                    if (bare.equals("trapped_chest") || bare.equals("146")) {
+                        foundTrappedChest = true;
+                        break;
+                    }
                 }
             }
 
@@ -489,6 +505,9 @@ public class PhysDB extends Database {
             incrementDatabaseVersion();
         }
 
+        if (databaseVersion != startingVersion) {
+            log("Database schema is up to date with version " + databaseVersion);
+        }
     }
 
     /**
@@ -1750,6 +1769,9 @@ public class PhysDB extends Database {
 
         try {
             statement = connection.createStatement();
+            // MySQL/MariaDB gained "CREATE INDEX IF NOT EXISTS" only in 8.0.29/10.5,
+            // so the version check is kept for SQLite only and a duplicate index on
+            // an older server is caught by the catch below
             statement.executeUpdate("CREATE INDEX" + (currentType == Type.SQLite ? " IF NOT EXISTS" : "") + " " + indexName + " ON " + prefix + table + " (" + columns + ")");
         } catch (Exception e) {
         } finally {

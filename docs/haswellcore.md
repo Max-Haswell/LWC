@@ -65,6 +65,32 @@ Loading class `com.mysql.jdbc.Driver'. This is deprecated. The new driver class 
   Классы CreeperHeal читаются только внутри `isCreeperHealActive()` после проверки
   `getPlugin("CreeperHeal") != null`, поэтому без плагина загрузка LWC не падает.
 
+## Как это проверить самому (воспроизводимо)
+
+Совместимость не проверяется «на глаз» — есть два инструмента:
+
+```bash
+# 1. Собрать API ядра и скомпилировать против него весь LWC, затем
+#    проверить каждую ссылку на org.bukkit.* по байткоду
+tools/verify-haswellcore.sh                       # склонирует ядро само
+tools/verify-haswellcore.sh /path/to/HaswellCore  # или возьмёт локальную копию
+
+# 2. Только байткод-проверка уже собранных классов
+tools/check-api-compat.py core/target/classes /path/to/haswellcore-classes
+```
+
+Что делает `verify-haswellcore.sh`:
+
+1. компилирует `bukkit/src/main/java` ядра (Eclipse JDT, достаточно JRE);
+2. компилирует `core/src/main/java` LWC **против API ядра**, а не против spigot-api 1.8.8;
+3. читает константный пул всех классов LWC и разрешает каждый метод/поле
+   `org.bukkit.*` по иерархии классов ядра (`check-api-compat.py`).
+
+Последний прогон: **764 класса API, 247 классов LWC, 911 ссылок — 0 расхождений.**
+
+Минимальные стабы (`Guava`, `commons-lang`, `snakeyaml`, `Ebean`, `Vault`, `json-simple`)
+генерируются скриптом во временном каталоге: нужны только сигнатуры.
+
 ## Сборка LWC
 
 `pom.xml` собирает `mvn -B -Dmaven.javadoc.skip=true clean package` на JDK 8

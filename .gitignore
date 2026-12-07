@@ -8,4 +8,4 @@ bin
 .classpath
 .project
 *.txt
-*.bat
+*.bat__pycache__/
