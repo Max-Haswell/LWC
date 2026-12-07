@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCPlugin;
 import com.griefcraft.model.Flag;
 import com.griefcraft.model.LWCPlayer;
+import com.griefcraft.cache.ProtectionCache;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.Module;
 import com.griefcraft.scripting.event.LWCBlockInteractEvent;
@@ -139,9 +140,20 @@ public class LWCPlayerListener implements Listener {
             return false;
         }
 
+        // Cheap early exit: if this location is already known to hold no
+        // protection, skip the cache bookkeeping and the configuration lookups
+        // below. Hoppers fire this event for every single item moved, and on a
+        // farm that is thousands of calls a second (#623, #667, #618).
+        ProtectionCache protectionCache = lwc.getProtectionCache();
+        String locationKey = protectionCache.cacheKey(location);
+
+        if (locationKey != null && protectionCache.isKnownNull(locationKey)) {
+            return false;
+        }
+
         // High-intensity zone: increase protection cache if it's full, otherwise
         // the database will be getting rammed
-        lwc.getProtectionCache().increaseIfNecessary();
+        protectionCache.increaseIfNecessary();
 
         // Attempt to load the protection at that location
         Protection protection = lwc.findProtection(location);
@@ -398,8 +410,7 @@ public class LWCPlayerListener implements Listener {
         } catch (Exception e) {
             event.setCancelled(true);
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-            lwc.sendLocale(player, "protection.internalerror", "id", "PLAYER_INTERACT");
-            e.printStackTrace();
+            lwc.reportInternalError(player, "PLAYER_INTERACT", block, e);
         }
     }
 
