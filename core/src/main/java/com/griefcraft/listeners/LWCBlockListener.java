@@ -520,13 +520,20 @@ public class LWCBlockListener implements Listener {
             // All good!
             Protection protection = lwc.getPhysicalDatabase().registerProtection(block.getTypeId(), type, block.getWorld().getName(), player.getUniqueId().toString(), "", block.getX(), block.getY(), block.getZ());
 
+            // registerProtection() returns null when the row cannot be read
+            // back right after the INSERT. The "created successfully" message
+            // used to be sent either way, telling the player an auto-registered
+            // chest was locked when nothing had been saved.
+            if (protection == null) {
+                lwc.sendLocale(player, "protection.interact.create.failed");
+                return;
+            }
+
             if (!Boolean.parseBoolean(lwc.resolveProtectionConfiguration(block, "quiet"))) {
                 lwc.sendLocale(player, "protection.onplace.create.finalize", "type", lwc.getPlugin().getMessageParser().parseMessage(autoRegisterType.toLowerCase()), "block", LWC.materialToString(block));
             }
 
-            if (protection != null) {
-                lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));
-            }
+            lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));
         } catch (Exception e) {
             lwc.reportInternalError(player, "PLAYER_INTERACT", block, e);
         }

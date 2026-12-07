@@ -134,32 +134,49 @@ public class CreateModule extends JavaModule {
 
         if (protectionType.equals("public")) {
             protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PUBLIC, worldName, player.getUniqueId().toString(), "", blockX, blockY, blockZ);
-            lwc.sendLocale(player, "protection.interact.create.finalize");
         } else if (protectionType.equals("password")) {
             String password = lwc.encrypt(protectionData);
 
             protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PASSWORD, worldName, player.getUniqueId().toString(), password, blockX, blockY, blockZ);
-            player.addAccessibleProtection(protection);
 
-            lwc.sendLocale(player, "protection.interact.create.finalize");
-            lwc.sendLocale(player, "protection.interact.create.password");
+            // registerProtection() returns null when the row cannot be read
+            // back right after the INSERT, so this must not be added blindly
+            if (protection != null) {
+                player.addAccessibleProtection(protection);
+            }
         } else if (protectionType.equals("private") || protectionType.equals("donation")) {
             String[] rights = protectionData.split(" ");
 
             protection = physDb.registerProtection(block.getTypeId(), Protection.Type.matchType(protectionType), worldName, player.getUniqueId().toString(), "", blockX, blockY, blockZ);
 
-            lwc.sendLocale(player, "protection.interact.create.finalize");
-            lwc.processRightsModifications(player, protection, rights);
+            if (protection != null) {
+                lwc.processRightsModifications(player, protection, rights);
+            }
+        }
+
+        // A null here means the row could not be written or read back. All
+        // three branches used to send "the block has been locked" regardless,
+        // so the player walked away believing a chest was locked when the
+        // database had nothing.
+        if (protection == null) {
+            lwc.sendLocale(player, "protection.interact.create.failed");
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
+        lwc.sendLocale(player, "protection.interact.create.finalize");
+
+        if (protectionType.equals("password")) {
+            lwc.sendLocale(player, "protection.interact.create.password");
         }
 
         // tell the modules that a protection was registered
-        if (protection != null) {
-            // Fix the blocks that match it
-            protection.removeCache();
-            LWC.getInstance().getProtectionCache().addProtection(protection);
+        //
+        // Fix the blocks that match it
+        protection.removeCache();
+        LWC.getInstance().getProtectionCache().addProtection(protection);
 
-            lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));
-        }
+        lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));
 
         event.setResult(Result.CANCEL);
     }
