@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,9 +19,10 @@ import static org.junit.Assert.assertNull;
  * value read from the file must not survive the reload through the cache of
  * read values.
  * <p/>
- * The YAML parser is stubbed out in these tests, so a successful load always
- * ends up with an empty root; that is exactly what makes the assertions sharp:
- * anything still answered after a load came from the cache, not from the file.
+ * The assertions are written against what the file says, not against the
+ * absence of a value: after loading a document that does not mention a key,
+ * that key must be gone - if it is still answered, it came from the cache and
+ * not from the file.
  */
 public class ConfigurationReloadTest {
 
@@ -44,8 +46,8 @@ public class ConfigurationReloadTest {
         // read it once, as the permission code does at startup
         assertEquals("old", configuration.getString("groupPrefix"));
 
-        // /lwc admin reload
-        configuration.load(new ByteArrayInputStream("groupPrefix: new".getBytes("UTF-8")));
+        // /lwc admin reload, with the key removed from the file
+        configuration.load(new ByteArrayInputStream("otherKey: new".getBytes("UTF-8")));
 
         assertNull(configuration.getString("groupPrefix"));
     }
@@ -55,7 +57,14 @@ public class ConfigurationReloadTest {
         Configuration configuration = configurationWith("groupPrefix", "old");
         assertEquals("old", configuration.getString("groupPrefix"));
 
+        // the reloaded file no longer contains the key
         File file = File.createTempFile("lwc-core", ".yml");
+        FileWriter writer = new FileWriter(file);
+        try {
+            writer.write("otherKey: new\n");
+        } finally {
+            writer.close();
+        }
         configuration.load(file);
 
         assertNull(configuration.getString("groupPrefix"));
