@@ -34,6 +34,7 @@ import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.Statistics;
 import com.griefcraft.util.config.Configuration;
 
+import java.io.File;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
@@ -289,6 +290,34 @@ public abstract class Database {
         }
     }
 
+    /**
+     * Resolve the SQLite database file and make sure its folder exists.
+     * <p/>
+     * SQLite creates the file itself, but not the directory above it, so a
+     * relative path such as <code>plugins/LWC/lwc.db</code> failed on a fresh
+     * server whenever the folder had not been created yet. This keeps the
+     * "local file by default" behaviour predictable without any configuration.
+     *
+     * @return the absolute path of the SQLite file
+     */
+    public String prepareSQLiteFile() {
+        String path = LWC.getInstance().getConfiguration().getString("database.path", "plugins/LWC/lwc.db");
+
+        if (path == null || path.trim().length() == 0) {
+            path = "plugins/LWC/lwc.db";
+        }
+
+        File file = new File(path).getAbsoluteFile();
+
+        File parent = file.getParentFile();
+
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            log("Could not create the folder for the SQLite database: " + parent);
+        }
+
+        return file.getPath();
+    }
+
     public void dispose() {
         statementCache.clear();
 
@@ -320,7 +349,7 @@ public abstract class Database {
             return "//" + lwcConfiguration.getString("database.host") + "/" + lwcConfiguration.getString("database.database");
         }
 
-        return lwcConfiguration.getString("database.path");
+        return prepareSQLiteFile();
     }
 
     /**

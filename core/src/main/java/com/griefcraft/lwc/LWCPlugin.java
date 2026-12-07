@@ -199,12 +199,49 @@ public class LWCPlugin extends JavaPlugin {
         loadLocales();
         loadDatabase();
 
-        // Load the rest of LWC
-        lwc.load();
+        // Load the rest of LWC. A failure here used to bubble up to the server as
+        // a raw "Error occurred while enabling LWC" with no hint, so it is caught
+        // here and explained instead.
+        try {
+            lwc.load();
+        } catch (Throwable e) {
+            failedToEnable(e);
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
 
         try {
             registerEvents();
         } catch (NoSuchFieldError e) {
+        }
+    }
+
+    /**
+     * Report a failure that must not silently leave LWC half-enabled.
+     * <p/>
+     * Historically an exception thrown from {@link com.griefcraft.lwc.LWC#load()}
+     * escaped into the server log as "Error occurred while enabling LWC (Is it up
+     * to date?)" with commands and listeners never registered, so locks stopped
+     * working while the plugin still looked loaded. Now the cause is logged with
+     * the plugin prefix and LWC is disabled explicitly, which is honest and easy
+     * to spot in the log.
+     *
+     * @param cause
+     */
+    public void failedToEnable(Throwable cause) {
+        String message = cause.getMessage();
+
+        if (message == null || message.length() == 0) {
+            message = cause.getClass().getName();
+        }
+
+        getLogger().severe("LWC could not start: " + message);
+        getLogger().severe("Fix the problem above and restart the server; LWC is disabled until then.");
+
+        if (cause instanceof NoSuchMethodError || cause instanceof NoClassDefFoundError) {
+            getLogger().severe("This is a class conflict with another plugin: two plugins ship the same");
+            getLogger().severe("package and the server picked the wrong copy. Report it with this log line:");
+            getLogger().severe("  " + cause);
         }
     }
 

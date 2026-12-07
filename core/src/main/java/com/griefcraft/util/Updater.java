@@ -112,17 +112,17 @@ public class Updater {
 
         Version latest = getLatestVersion();
 
+        // The console stays quiet unless there is something to act on: a server
+        // without internet access and an up-to-date server both log nothing, so
+        // the check never turns into startup noise. /lwc admin version still
+        // reports the result on demand.
         if (latest == null) {
-            // fail silently: an offline server or a blocked network is not an error
-            lwc.log("Could not check for updates (network unavailable). This is not an error.");
             return;
         }
 
         if (latest.newerThan(local)) {
             lwc.log("A new LWC release is available: v" + latest + " (you are running v" + local + ").");
             lwc.log("Download it here: " + RELEASES_URL);
-        } else {
-            lwc.log("LWC is up to date (v" + local + ").");
         }
     }
 

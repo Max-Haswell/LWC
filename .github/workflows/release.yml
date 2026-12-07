@@ -76,8 +76,17 @@ jobs:
           unzip -p "$jar" plugin.yml | grep -qx "version: ${version}"
           # main class and bundled integrations must be present
           unzip -l "$jar" | grep -q "com/griefcraft/lwc/LWCPlugin.class"
-          unzip -l "$jar" | grep -q "org/mcstats/Metrics.class"
           unzip -l "$jar" | grep -q "net/milkbowl/vault/economy/Economy.class"
+          # no third-party package may be bundled under its original name: the
+          # server shares those packages between plugins, so a second plugin with
+          # the same class silently shadows ours (org/mcstats/Metrics was exactly
+          # that and broke startup with NoSuchMethodError)
+          # (checked only for packages LWC used to ship; driver packages are
+          # legitimately bundled and cannot share names with another plugin)
+          if unzip -l "$jar" | grep -q " org/mcstats/"; then
+            echo "::error::org/mcstats classes must not be bundled (class conflict with other plugins)"
+            exit 1
+          fi
           # database drivers must be bundled: the plugin never downloads them
           unzip -l "$jar" | grep -q "org/sqlite/JDBC.class"
           unzip -l "$jar" | grep -q "com/mysql/cj/jdbc/Driver.class"

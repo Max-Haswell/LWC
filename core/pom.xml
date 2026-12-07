@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.griefcraft</groupId>
         <artifactId>lwc-parent</artifactId>
-        <version>4.5.8</version>
+        <version>4.5.9</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -157,16 +157,16 @@
             <scope>system</scope>
             <systemPath>${project.basedir}/lib/plugins/Showcase0.7.7.jar</systemPath>
         </dependency>
+        <!--
+            Towny is a compile-only API dependency: the plugin never bundles it
+            (the jar is not shaded) and it is optional at runtime. The compile
+            jar is the 0.76 line the integration is written against; the 0.74
+            jar in lib/plugins cannot even be loaded on a 1.7.10 server because
+            it overrides the now-final JavaPlugin#getLogger().
+        -->
         <dependency>
             <groupId>Towny</groupId>
             <artifactId>Towny</artifactId>
-            <version>0.74.0</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/plugins/Towny.jar</systemPath>
-        </dependency>
-        <dependency>
-            <groupId>Towny_Advanced</groupId>
-            <artifactId>Towny_Advanced</artifactId>
             <version>0.76.3.1</version>
             <scope>system</scope>
             <systemPath>${project.basedir}/lib/plugins/Towny_Advanced.jar</systemPath>
