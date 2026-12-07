@@ -30,6 +30,7 @@ package com.griefcraft.listeners;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCPlugin;
+import com.griefcraft.util.AuthGate;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
@@ -53,6 +54,13 @@ public class LWCServerListener implements Listener {
 
         // Removes any modules registered by the disabled plugin
         plugin.getLWC().getModuleLoader().removeModules(disabled);
+
+        // The login-plugin hook (AuthGate) caches whichever login plugin it
+        // found first. When that plugin is disabled - or disabled and enabled
+        // again under a new class loader - the cached check keeps pointing at
+        // the old instance and throws from every interaction ("login check
+        // disabled"), so forget the resolution and let it be looked up again.
+        AuthGate.reset();
     }
 
 }

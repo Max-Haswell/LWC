@@ -765,7 +765,19 @@ public class PhysDB extends Database {
 
             // ok
             statement.executeUpdate();
-        } catch (SQLException e) { }
+        } catch (SQLException e) {
+            // An empty catch here hid every failed upgrade: the version stayed
+            // at the old value in the database while the in-memory copy moved
+            // on, so the same migration ran again on the next start - and, if
+            // it was only half applied, forever. printException() rethrows, so
+            // it cannot be used here (the version write happens during startup),
+            // but the failure must at least be visible.
+            LWC lwc = LWC.getInstance();
+
+            if (lwc != null) {
+                lwc.log("Could not store the database version (" + databaseVersion + "): " + e.getMessage());
+            }
+        }
     }
 
     /**

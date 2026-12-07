@@ -68,7 +68,27 @@ public class Statistics {
      * @return the average of a value
      */
     public static double getAverage(long value) {
-        return (double) value / getTimeRunningSeconds();
+        return getAverage(value, getTimeRunningSeconds());
+    }
+
+    /**
+     * Average of a value over an interval.
+     * <p/>
+     * In the first second after {@link #init()} (and on a report run before
+     * init()) the running time is 0: the report then printed "Infinity /
+     * second", or "NaN" for an empty counter. The rate over an interval shorter
+     * than a second is simply the count.
+     *
+     * @param value   the counter value
+     * @param seconds the interval, in seconds
+     * @return the rate per second
+     */
+    static double getAverage(long value, int seconds) {
+        if (seconds <= 0) {
+            return value;
+        }
+
+        return (double) value / seconds;
     }
 
     /**
@@ -137,7 +157,7 @@ public class Statistics {
 
         ProtectionCache cache = lwc.getProtectionCache();
 
-        double cachePercentFilled = ((double) cache.size() / cache.totalCapacity()) * 100;
+        double cachePercentFilled = cachePercentFilled(cache.size(), cache.totalCapacity());
 
         String cacheColour = Colors.Green;
         if (cachePercentFilled > 75 && cachePercentFilled < 85) {
@@ -167,6 +187,26 @@ public class Statistics {
 
     }
 
+
+    /**
+     * How full the protection cache is, in percent.
+     * <p/>
+     * <code>core.cacheSize</code> can be configured as 0 (a server that does not
+     * want the cache at all). The report divided by the total capacity anyway,
+     * so it printed "NaN%" - and every colour check below compared against NaN
+     * and picked the default.
+     *
+     * @param size          the number of cached protections
+     * @param totalCapacity the cache capacity
+     * @return the percentage, 0 when there is no capacity to compare against
+     */
+    static double cachePercentFilled(int size, int totalCapacity) {
+        if (totalCapacity <= 0) {
+            return 0.0;
+        }
+
+        return ((double) size / totalCapacity) * 100;
+    }
 
     /**
      * Format a number

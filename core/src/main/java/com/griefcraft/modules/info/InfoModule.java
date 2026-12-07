@@ -77,7 +77,10 @@ public class InfoModule extends JavaModule {
 
                 if (index == 0) {
                     lwc.sendLocale(player, "lwc.acl.empty");
-                } else if (index >= 9) {
+                } else if (protection.getPermissions().size() > index) {
+                    // Only say "more entries than shown" when something was
+                    // actually left out: a protection with exactly the nine
+                    // displayed permissions printed the limit message as well.
                     lwc.sendLocale(player, "lwc.acl.limitreached");
                 }
 

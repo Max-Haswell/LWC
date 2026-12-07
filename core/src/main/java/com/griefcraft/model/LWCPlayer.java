@@ -365,7 +365,21 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public List<History> getRelatedHistory(int page) {
-        return lwc.getPhysicalDatabase().loadHistory(player, (page - 1) * HistoryModule.ITEMS_PER_PAGE, HistoryModule.ITEMS_PER_PAGE);
+        // the page comes from a command line: "/lwc history 0" and
+        // "/lwc history 200000000" used to produce a negative (or overflowed)
+        // SQL offset here, exactly like the code in HistoryModule did before it
+        // was fixed - this copy kept the old maths
+        if (page < 1) {
+            page = 1;
+        }
+
+        long offset = (long) (page - 1) * HistoryModule.ITEMS_PER_PAGE;
+
+        if (offset > Integer.MAX_VALUE) {
+            return new ArrayList<History>();
+        }
+
+        return lwc.getPhysicalDatabase().loadHistory(player, (int) offset, HistoryModule.ITEMS_PER_PAGE);
     }
 
     /**

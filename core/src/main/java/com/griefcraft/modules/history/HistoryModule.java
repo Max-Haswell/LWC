@@ -39,6 +39,7 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.TimeUtil;
+import com.griefcraft.util.UUIDRegistry;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -153,9 +154,7 @@ public class HistoryModule extends JavaModule {
         }
 
         // Make sure they can access it
-        String historyPlayer = history.getPlayer();
-
-        if (!lwc.isAdmin(player) && (historyPlayer == null || !historyPlayer.equals(player.getName()))) {
+        if (!lwc.isAdmin(player) && !isHistoryOwner(history, player.getName(), player.getUniqueId())) {
             return;
         }
 
@@ -190,10 +189,72 @@ public class HistoryModule extends JavaModule {
         LWC.getInstance().sendLocale(sender, "lwc.history.list", "header", String.format(format, "Id", "Player", "Type", "Status"), "size", relatedHistory.size(),
                 "page", page, "totalpages", maxPages, "totalhistory", historyCount);
 
-        // Send all that is found to them
+        // Send all that is found to them.
+        //
+        // The player column holds a UUID for everything written since the UUID
+        // switch, and the listing printed it raw: /lwc history showed
+        // "069a79f4-44e9-4726-a5be-fca90e38aaf5" instead of a name. Older rows
+        // hold a name, which formatPlayerName() passes through unchanged.
         for (History history : relatedHistory) {
-            sender.sendMessage(String.format(format, ("" + history.getId()), history.getPlayer(), history.getType(), history.getStatus()));
+            sender.sendMessage(String.format(format, ("" + history.getId()),
+                    UUIDRegistry.formatPlayerName(history.getPlayer()), history.getType(), history.getStatus()));
         }
+    }
+
+    /**
+     * Does this history row belong to the player?
+     * <p/>
+     * The player column holds the same key the protection rows use, i.e. a UUID
+     * for everything written since the UUID switch (LWCPlayer.createHistoryObject
+     * and PhysDB.registerProtection both store UUIDRegistry.toStorageKey(...)).
+     * Comparing that against player.getName() therefore answered "no" for every
+     * player on a current build: /lwc details and the history tool refused to
+     * show their own entries. Both spellings are accepted instead, the same way
+     * the database lookups do it.
+     *
+     * @param history the history row
+     * @param player  the player asking
+     * @return TRUE if the row belongs to the player
+     */
+    static boolean isHistoryOwner(History history, String playerName, java.util.UUID playerUuid) {
+        if (history == null) {
+            return false;
+        }
+
+        return isHistoryOwner(history.getPlayer(), playerName, playerUuid);
+    }
+
+    /**
+     * Does a stored history player value belong to this player?
+     *
+     * @param stored     the value in the history row's player column
+     * @param playerName the player's name, may be null on 1.7.10
+     * @param playerUuid the player's UUID, may be null
+     * @return TRUE if the row belongs to the player
+     */
+    static boolean isHistoryOwner(String stored, String playerName, java.util.UUID playerUuid) {
+        if (stored == null) {
+            return false;
+        }
+
+        if (playerName != null && stored.trim().equalsIgnoreCase(playerName.trim())) {
+            return true;
+        }
+
+        if (playerUuid == null) {
+            return false;
+        }
+
+        String uuid = playerUuid.toString();
+
+        if (stored.trim().equalsIgnoreCase(uuid)) {
+            return true;
+        }
+
+        // a UUID stored without dashes must match the dashed form of the player
+        String normalized = com.griefcraft.util.UUIDRegistry.normalizeUUID(stored.trim());
+
+        return normalized != null && normalized.equalsIgnoreCase(uuid);
     }
 
     /**
@@ -211,7 +272,7 @@ public class HistoryModule extends JavaModule {
             protection = null;
         }
 
-        lwc.sendLocale(sender, "lwc.history.details.header", "id", history.getId(), "player", history.getPlayer(),
+        lwc.sendLocale(sender, "lwc.history.details.header", "id", history.getId(), "player", UUIDRegistry.formatPlayerName(history.getPlayer()),
                 "location", String.format("[%d %d %d]", history.getX(), history.getY(), history.getZ()),
                 "status", history.getStatus(), "type", history.getType(),
                 "protection", (protection == null ? "n/a" : protection),
@@ -318,9 +379,9 @@ public class HistoryModule extends JavaModule {
             if (sender instanceof Player) {
                 // verify they actually OWN the history object; a row without a
                 // player (deleted account, hand-edited row) belongs to nobody
-                String historyPlayer = history.getPlayer();
+                Player senderPlayer = (Player) sender;
 
-                if (historyPlayer == null || !historyPlayer.equalsIgnoreCase(((Player) sender).getName())) {
+                if (!isHistoryOwner(history, senderPlayer.getName(), senderPlayer.getUniqueId())) {
                     // Make them think no results were found
                     lwc.sendLocale(sender, "lwc.noresults");
                     return;

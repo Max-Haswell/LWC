@@ -137,6 +137,14 @@ public class AdminQuery extends JavaModule {
 
                         while (set.next()) {
                             Protection protection = database.resolveProtection(set);
+
+                            // resolveProtection() answers null for a row it cannot
+                            // read (it catches the SQLException); the dereference
+                            // used to end the whole listing with an internal error
+                            if (protection == null) {
+                                continue;
+                            }
+
                             sender.sendMessage(protection.toString());
                         }
                     } finally {

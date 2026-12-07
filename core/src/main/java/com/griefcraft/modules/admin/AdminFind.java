@@ -78,6 +78,19 @@ public class AdminFind extends JavaModule {
             }
         }
 
+        // The page comes straight from the command line. "/lwc admin find bob 0"
+        // and "... -2" produced a negative SQL offset, and a large page overflowed
+        // the int multiplication into another negative one, so LIMIT was handed a
+        // nonsensical start and the listing did not match the page asked for.
+        if (page < 1) {
+            page = 1;
+        }
+
+        if ((long) (page - 1) * perPage > Integer.MAX_VALUE) {
+            lwc.sendLocale(sender, "protection.find.invalidpage");
+            return;
+        }
+
         int start = (page - 1) * perPage;
 
         List<Protection> protections = lwc.getPhysicalDatabase().loadProtectionsByPlayer(player, start, perPage);

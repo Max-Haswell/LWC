@@ -259,15 +259,40 @@ public class EconomyModule extends JavaModule {
         // okey, get how much they were charged
         String cachedPrice = priceCache.get(location);
 
+        // the entry can be gone between containsKey() and get(): the map is
+        // shared with the scheduled cleanup, and a null here used to throw an
+        // NPE out of the event
+        if (cachedPrice == null) {
+            return;
+        }
+
         boolean usedDiscount = cachedPrice.startsWith("d");
-        double charge = Double.parseDouble(usedDiscount ? cachedPrice.substring(1) : cachedPrice);
+        double charge;
+
+        try {
+            charge = Double.parseDouble(usedDiscount ? cachedPrice.substring(1) : cachedPrice);
+        } catch (NumberFormatException e) {
+            // a price that is not a number cannot be recorded, and the discount
+            // bookkeeping below must not run for it either
+            logger.severe("LWC-iConomy: unreadable cached price \"" + cachedPrice + "\", the transaction is left uncharged");
+            priceCache.remove(location);
+            return;
+        }
 
         // get related transactions..
         List<History> transactions = protection.getRelatedHistory(History.Type.TRANSACTION);
 
-        // this really should not happen either (never!)
-        if (transactions.size() == 0) {
-            logger.severe("LWC-iConomy POST_REGISTRATION encountered a severen problem!: transactions.size() == 0");
+        // The row is written by registerProtection(), so it is normally there -
+        // but "normally" is not a guarantee: history can be switched off between
+        // the two events, a plugin can cancel the registration and re-add it, and
+        // the loader can answer an empty list for a protection it just made.
+        // This used to log and then call transactions.get(-1), i.e. throw
+        // IndexOutOfBoundsException out of the post-registration event and skip
+        // the priceCache.remove() below.
+        if (transactions.isEmpty()) {
+            logger.severe("LWC-iConomy POST_REGISTRATION encountered a severe problem!: transactions.size() == 0");
+            priceCache.remove(location);
+            return;
         }
 
         // get the last entry
@@ -335,7 +360,7 @@ public class EconomyModule extends JavaModule {
             }
 
             // refund them :)
-            Player owner = Bukkit.getServer().getPlayer(history.getPlayer());
+            Player owner = findPlayer(history.getPlayer());
 
             // we can't pay them ..
             if (owner == null) {
@@ -469,6 +494,39 @@ public class EconomyModule extends JavaModule {
             return;
         }
 
+    }
+
+    /**
+     * The online player a stored history/owner value points at.
+     * <p/>
+     * The player column holds a UUID for everything written since the UUID
+     * switch, and {@code Bukkit.getPlayer(String)} only understands a name - so
+     * this lookup answered null for every refund and the money was silently
+     * never given back. Both spellings are resolved here.
+     *
+     * @param stored a player name or a UUID in string form
+     * @return the online player, or null
+     */
+    private Player findPlayer(String stored) {
+        if (stored == null || stored.trim().isEmpty()) {
+            return null;
+        }
+
+        String value = stored.trim();
+
+        if (com.griefcraft.util.UUIDRegistry.isValidUUID(value)) {
+            try {
+                Player player = Bukkit.getServer().getPlayer(java.util.UUID.fromString(com.griefcraft.util.UUIDRegistry.normalizeUUID(value)));
+
+                if (player != null) {
+                    return player;
+                }
+            } catch (IllegalArgumentException e) {
+                // not a usable UUID after all, fall through to the name lookup
+            }
+        }
+
+        return Bukkit.getServer().getPlayerExact(value);
     }
 
     /**

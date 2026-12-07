@@ -1176,6 +1176,13 @@ public class LWC {
      * @return
      */
     public static String materialToString(Block block) {
+        // callers hand in whatever the event carried, and a block that went away
+        // between the lookup and the message (or a protection whose world is not
+        // loaded, i.e. getBlock() == null) must not turn a message into an NPE
+        if (block == null) {
+            return "";
+        }
+
         Material material = block.getType();
 
         // same as above: a block from a mod has no Material at all
@@ -1514,8 +1521,37 @@ public class LWC {
      * @return
      */
     public boolean blockEquals(Block block, Block block2) {
-        return block.getType() == block2.getType() && block.getX() == block2.getX() && block.getY() == block2.getY()
+        if (block == null || block2 == null) {
+            return block == block2;
+        }
+
+        // Two blocks at the same coordinates in *different* worlds were equal:
+        // a chest at 10/64/10 in the nether compared equal to the one in the
+        // overworld. In LWCBlockListener that decides whether a destroyed double
+        // chest's protection is moved to the surviving half, and in
+        // ProtectionFinder#removeBlock which entry is dropped from the finder.
+        return sameWorld(block.getWorld(), block2.getWorld())
+                && block.getType() == block2.getType() && block.getX() == block2.getX() && block.getY() == block2.getY()
                 && block.getZ() == block2.getZ() && block.getData() == block2.getData();
+    }
+
+    /**
+     * Are these the same world?
+     * <p/>
+     * A world that cannot be resolved (unloaded, or a null handed in by a mock)
+     * is treated as "same", which keeps the old, coordinate-only answer for the
+     * cases where there is nothing to compare.
+     *
+     * @param world
+     * @param other
+     * @return TRUE if they are the same world
+     */
+    private static boolean sameWorld(World world, World other) {
+        if (world == null || other == null) {
+            return true;
+        }
+
+        return world.equals(other) || world.getName().equals(other.getName());
     }
 
     /**
@@ -1526,7 +1562,12 @@ public class LWC {
      * @return
      */
     public boolean blockEquals(BlockState block, BlockState block2) {
-        return block.getType() == block2.getType() && block.getX() == block2.getX() && block.getY() == block2.getY()
+        if (block == null || block2 == null) {
+            return block == block2;
+        }
+
+        return sameWorld(block.getWorld(), block2.getWorld())
+                && block.getType() == block2.getType() && block.getX() == block2.getX() && block.getY() == block2.getY()
                 && block.getZ() == block2.getZ() && block.getRawData() == block2.getRawData();
     }
 

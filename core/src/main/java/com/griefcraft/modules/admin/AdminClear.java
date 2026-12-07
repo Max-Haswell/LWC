@@ -29,6 +29,7 @@
 package com.griefcraft.modules.admin;
 
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import org.bukkit.command.CommandSender;
@@ -57,7 +58,7 @@ public class AdminClear extends JavaModule {
         event.setCancelled(true);
 
         if (args.length < 2) {
-            lwc.sendSimpleUsage(sender, "/lwc admin clear <protections>");
+            lwc.sendSimpleUsage(sender, "/lwc admin clear <protections|rights>");
             return;
         }
 
@@ -65,6 +66,35 @@ public class AdminClear extends JavaModule {
 
         if (toClear.equals("protections")) {
             lwc.getPhysicalDatabase().removeAllProtections();
+
+            // The rows are gone, but the protections are still cached: every
+            // block kept answering as locked until its cache entry was evicted.
+            lwc.getProtectionCache().clear();
+
+            // the bulk DELETE never goes through Protection.remove(), which is
+            // the only place that refreshes the count shown by /lwc admin report
+            lwc.getPhysicalDatabase().refreshProtectionCount();
+        } else if (toClear.equals("rights")) {
+            // This branch never existed: the command answered "Removed all
+            // protection rights" and did nothing at all - the access lists were
+            // untouched, because Protection#removeAllPermissions() was never
+            // called from anywhere.
+            for (Protection protection : lwc.getPhysicalDatabase().loadProtections()) {
+                if (protection == null || protection.getPermissions().isEmpty()) {
+                    continue;
+                }
+
+                protection.removeAllPermissions();
+                protection.saveNow();
+            }
+
+            // the cached Protection objects still carry the old access lists
+            lwc.getProtectionCache().clear();
+        } else {
+            // anything else used to produce the message for a key that does not
+            // exist, i.e. a blank line
+            lwc.sendSimpleUsage(sender, "/lwc admin clear <protections|rights>");
+            return;
         }
 
         lwc.sendLocale(sender, "protection.admin.clear." + toClear);

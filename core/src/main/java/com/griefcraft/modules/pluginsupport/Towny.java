@@ -114,7 +114,11 @@ public class Towny extends JavaModule {
                 Town town = towny.getTownyUniverse().getTown(townName);
 
                 if (town == null) {
-                    return;
+                    // the town in the permission does not exist (renamed or
+                    // disbanded). This returned out of the loop, so every later
+                    // TOWN permission was never looked at - including the one
+                    // that would have granted the player access.
+                    continue;
                 }
 
                 // check if the player is a resident of said town
@@ -131,7 +135,9 @@ public class Towny extends JavaModule {
                     event.setAccess(Permission.Access.ADMIN);
                 }
             } catch (Exception e) {
-
+                // Towny answers a checked exception for an unknown town; this
+                // one permission simply does not apply, the next one may
+                continue;
             }
         }
     }
@@ -177,6 +183,13 @@ public class Towny extends JavaModule {
             }
         } catch (Exception e) {
             // No world, don't let them protect it!
+            trigger(event);
+            return;
+        }
+
+        // the reflection branch above assigns whatever the method returned,
+        // which can be null without an exception being thrown
+        if (world == null) {
             trigger(event);
             return;
         }
