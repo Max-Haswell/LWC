@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class LWCPlayer implements CommandSender {
 
@@ -62,7 +63,11 @@ public class LWCPlayer implements CommandSender {
     /**
      * Cache of LWCPlayer objects
      */
-    private final static Map<Player, LWCPlayer> playerCache = new HashMap<Player, LWCPlayer>();
+    // Events for a joining/leaving player and the actions of a tick can arrive
+    // on different threads, and a plain HashMap corrupted by concurrent access
+    // answers null (or loops in resize) instead of the cached object: a fresh
+    // LWCPlayer means freshly lost actions and modes.
+    private final static Map<Player, LWCPlayer> playerCache = new ConcurrentHashMap<Player, LWCPlayer>();
 
     /**
      * The map of actions the player has
@@ -70,9 +75,17 @@ public class LWCPlayer implements CommandSender {
     private final Map<String, Action> actions = new HashMap<String, Action>();
 
     /**
-     * The set of modes the player has
+     * The modes the player has, keyed by name.
+     * <p/>
+     * This was a HashSet of Mode objects, and Mode has neither equals() nor
+     * hashCode(): every enableMode() with the same name added another entry, and
+     * disableMode() then removed only one of them. Concretely,
+     * "/cdroptransfer on" after a chest was selected added a second
+     * "+dropTransfer", so "/cdroptransfer off" left the player transferring
+     * items into the chest; the same happened to the "dropTransfer" mode holding
+     * the target id, which then pointed at an older chest.
      */
-    private final Set<Mode> modes = new HashSet<Mode>();
+    private final Map<String, Mode> modes = new HashMap<String, Mode>();
 
     /**
      * The set of protections the player can access
@@ -140,7 +153,13 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public boolean enableMode(Mode mode) {
-        return modes.add(mode);
+        if (mode == null || mode.getName() == null) {
+            return false;
+        }
+
+        // replaces a mode of the same name instead of stacking a second copy
+        modes.put(mode.getName(), mode);
+        return true;
     }
 
     /**
@@ -150,7 +169,12 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public boolean disableMode(Mode mode) {
-        return modes.remove(mode);
+        if (mode == null || mode.getName() == null) {
+            return false;
+        }
+
+        // by name: the caller may hold a different instance of the same mode
+        return modes.remove(mode.getName()) != null;
     }
 
     /**
@@ -218,13 +242,11 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public Mode getMode(String name) {
-        for (Mode mode : modes) {
-            if (mode.getName().equals(name)) {
-                return mode;
-            }
+        if (name == null) {
+            return null;
         }
 
-        return null;
+        return modes.get(name);
     }
 
     /**
@@ -241,7 +263,7 @@ public class LWCPlayer implements CommandSender {
      * @return the Set of modes the player has activated
      */
     public Set<Mode> getModes() {
-        return new HashSet<Mode>(modes);
+        return new HashSet<Mode>(modes.values());
     }
 
     /**

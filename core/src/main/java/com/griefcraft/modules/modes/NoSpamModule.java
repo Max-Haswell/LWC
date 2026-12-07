@@ -84,6 +84,13 @@ public class NoSpamModule extends JavaModule {
     public void onSendLocale(LWCSendLocaleEvent event) {
         LWC lwc = event.getLWC();
         LWCPlayer player = lwc.wrapPlayer(event.getPlayer());
+
+        // wrapPlayer() answers null for a sender that is not a player (the
+        // console, a command block); this used to throw out of the event
+        if (player == null) {
+            return;
+        }
+
         String locale = event.getLocale();
 
         // they don't intrigue us

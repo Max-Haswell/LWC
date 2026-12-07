@@ -2259,8 +2259,14 @@ public class LWC {
         if (sender instanceof Player) {
             Player bPlayer = (Player) sender;
 
-            if (notInPersistentMode(bPlayer.getName())) {
-                wrapPlayer(bPlayer).removeAllActions();
+            // by object, not by name: looking the name up again can miss the
+            // very player this was called for (left, renamed, ambiguous case)
+            if (notInPersistentMode(bPlayer)) {
+                LWCPlayer wrapped = wrapPlayer(bPlayer);
+
+                if (wrapped != null) {
+                    wrapped.removeAllActions();
+                }
             }
         } else if (sender instanceof LWCPlayer) {
             removeModes(((LWCPlayer) sender).getBukkitPlayer());
@@ -2274,7 +2280,19 @@ public class LWC {
      * @return true if the player is NOT in persistent mode
      */
     public boolean notInPersistentMode(String player) {
-        return !wrapPlayer(Bukkit.getServer().getPlayer(player)).hasMode("persist");
+        return notInPersistentMode(Bukkit.getServer().getPlayer(player));
+    }
+
+    /**
+     * @param player the online player, may be null
+     * @return true if the player is NOT in persistent mode
+     */
+    public boolean notInPersistentMode(Player player) {
+        LWCPlayer wrapped = player != null ? wrapPlayer(player) : null;
+
+        // a player that cannot be wrapped (or has already left) is not in any
+        // mode; both nulls used to dereference straight into a NullPointerException
+        return wrapped == null || !wrapped.hasMode("persist");
     }
 
     /**
