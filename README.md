@@ -13,6 +13,20 @@ We use maven to handle our dependencies.
 
 The core LWC plugin will be found inside `core/target/LWC-release-<version>.jar`
 
+Releases
+--------
+
+Releases are built and published automatically by GitHub Actions
+(`.github/workflows/release.yml`) on every push to `master`/`main` (and this
+branch). Each release contains:
+
+* `LWC-release-<version>.jar` — the core plugin
+* `LWC-Economy-release-<version>.jar` — the optional economy module
+
+The workflow verifies the version, builds with JDK 8 and checks the artifact
+(plugin.yml version, main class, bundled integrations, UTF-8 locales) before
+publishing to https://github.com/Max-Haswell/LWC/releases.
+
 Release versions
 ----------------
 
