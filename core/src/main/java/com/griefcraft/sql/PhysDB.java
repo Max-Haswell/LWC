@@ -89,6 +89,21 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Re-read the number of protections from the database.
+     * <p/>
+     * Bulk deletes (cleanup, purge, expire) used to leave {@link #protectionCount}
+     * at its old value. That counter is what {@link #hasAllProtectionsCached()}
+     * compares the cache size against, so an inflated number meant
+     * <code>loadProtection()</code> kept querying the database for blocks that
+     * the cache already knew about - and that is the hot path of every chest a
+     * player opens.
+     */
+    public void refreshProtectionCount() {
+        // getProtectionCount() reports its own failures
+        protectionCount = getProtectionCount();
+    }
+
+    /**
      * Check if the protection cache has all of the known protections cached
      *
      * @return
@@ -1107,6 +1122,14 @@ public class PhysDB extends Database {
 
         // clear the cache incase we're working on a dirty cache
         cache.clear();
+
+        // and re-read how many protections there are: the commands that call
+        // this (purge, expire, admin query) delete rows with bulk SQL and never
+        // go through removeProtection(), which is the only place that keeps this
+        // counter up to date. A stale (too high) count makes
+        // hasAllProtectionsCached() answer false forever, so every block lookup
+        // keeps hitting the database even though the cache is complete.
+        protectionCount = getProtectionCount();
 
         int precacheSize = lwc.getConfiguration().getInt("core.precache", -1);
 

@@ -38,7 +38,6 @@ import com.griefcraft.util.Colors;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
-import org.bukkit.scheduler.BukkitScheduler;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -55,7 +54,22 @@ public class AdminCleanup extends JavaModule {
     /**
      * The amount of protection block gets to batch at once
      */
-    private static int BATCH_SIZE = 250;
+    static final int BATCH_SIZE = 250;
+
+    /**
+     * Is this batch big enough to be checked against the world?
+     * <p/>
+     * The cleanup loop used to flush when <code>size != BATCH_SIZE</code>, which
+     * is true for a full batch as well: everything after the last multiple of
+     * {@link #BATCH_SIZE} was never looked at. Comparing with ">=" and then
+     * flushing whatever is left after the loop checks every protection.
+     *
+     * @param size the number of protections collected so far
+     * @return true when the batch can be processed right away
+     */
+    static boolean isFullBatch(int size) {
+        return size >= BATCH_SIZE;
+    }
 
     @Override
     public void onCommand(LWCCommandEvent event) {
@@ -90,6 +104,61 @@ public class AdminCleanup extends JavaModule {
         // do the work in a separate thread so we don't fully lock the server
         // new Thread(new Admin_Cleanup_Thread(lwc, sender)).start();
         Bukkit.getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Admin_Cleanup_Thread(lwc, sender, silent));
+    }
+
+    /**
+     * Check a single batch of protections against the world and collect the
+     * ones that have to go.
+     * <p/>
+     * Extracted from the cleanup loop so that the last (partial) batch can be
+     * processed by the same code as the full ones - it used to be dropped.
+     *
+     * @param lwc         the plugin instance
+     * @param sender      who gets the per-protection messages
+     * @param silent      do not send the per-protection messages
+     * @param protections the batch; must not be modified
+     * @param toRemove    receives the ids of the protections that should go
+     * @return how many protections in this batch were scheduled for removal
+     * @throws Exception if the blocks could not be fetched on the main thread
+     */
+    private static int checkBatch(final LWC lwc, final CommandSender sender, final boolean silent,
+                                  final List<Protection> protections, final List<Integer> toRemove) throws Exception {
+        int removed = 0;
+
+        // The world access has to happen on the main thread
+        Future<Void> getBlocks = Bukkit.getScheduler().callSyncMethod(lwc.getPlugin(), new Callable<Void>() {
+            public Void call() throws Exception {
+                for (Protection protection : protections) {
+                    protection.getBlock(); // this will cache it also :D
+                }
+
+                return null;
+            }
+        });
+
+        getBlocks.get();
+
+        for (Protection protection : protections) {
+            // an entity protection has no block; it must not be cleaned up
+            // because of that
+            if (protection.isEntityProtection()) {
+                continue;
+            }
+
+            Block block = protection.getBlock();
+
+            // remove protections not found in the world
+            if (block == null || !lwc.isProtectable(block)) {
+                toRemove.add(protection.getId());
+                removed++;
+
+                if (!silent) {
+                    lwc.sendLocale(sender, "protection.admin.cleanup.removednoexist", "protection", protection.toString());
+                }
+            }
+        }
+
+        return removed;
     }
 
     /**
@@ -154,9 +223,6 @@ public class AdminCleanup extends JavaModule {
             int removed = 0;
             int percentChecked = 0;
 
-            // the bukkit scheduler
-            BukkitScheduler scheduler = Bukkit.getScheduler();
-
             try {
                 sender.sendMessage(Colors.Red + "Processing cleanup request now in a separate thread");
 
@@ -190,51 +256,22 @@ public class AdminCleanup extends JavaModule {
                 while (result.next()) {
                     final Protection tprotection = database.resolveProtection(result);
 
-                    if (protections.size() != BATCH_SIZE) {
-                        // Wait until we have BATCH_SIZE protections
-                        protections.add(tprotection);
+                    protections.add(tprotection);
 
-                        if (protections.size() != totalProtections) {
-                            continue;
-                        }
+                    // only work in full batches, but never lose the tail: the
+                    // old condition also waited when the batch was full, so the
+                    // last partial batch (and with it every protection after
+                    // the last multiple of BATCH_SIZE) was silently skipped -
+                    // /lwc admin cleanup reported "checked 250 of 300" and left
+                    // the stale locks in place
+                    if (!isFullBatch(protections.size())) {
+                        continue;
                     }
 
-                    // Get all of the blocks in the world
-                    Future<Void> getBlocks = scheduler.callSyncMethod(lwc.getPlugin(), new Callable<Void>() {
-                        public Void call() throws Exception {
-                            for (Protection protection : protections) {
-                                protection.getBlock(); // this will cache it also :D
-                            }
+                    int batchRemoved = checkBatch(lwc, sender, silent, protections, toRemove);
 
-                            return null;
-                        }
-                    });
-
-                    // Get all of the blocks
-                    getBlocks.get();
-
-                    for (Protection protection : protections) {
-                        // an entity protection has no block; it must not be
-                        // cleaned up because of that
-                        if (protection.isEntityProtection()) {
-                            checked++;
-                            continue;
-                        }
-
-                        Block block = protection.getBlock();
-
-                        // remove protections not found in the world
-                        if (block == null || !lwc.isProtectable(block)) {
-                            toRemove.add(protection.getId());
-                            removed ++;
-
-                            if (!silent) {
-                                lwc.sendLocale(sender, "protection.admin.cleanup.removednoexist", "protection", protection.toString());
-                            }
-                        }
-
-                        checked ++;
-                    }
+                    removed += batchRemoved;
+                    checked += protections.size();
 
                     // percentage dump
                     int percent = (int) ((((double) checked) / totalProtections) * 100);
@@ -252,8 +289,28 @@ public class AdminCleanup extends JavaModule {
                 result.close();
                 resultStatement.close();
 
+                // the last batch is usually smaller than BATCH_SIZE(300
+                // protections = one full batch + 50); it has to be checked as
+                // well, otherwise those protections are never looked at
+                if (!protections.isEmpty()) {
+                    removed += checkBatch(lwc, sender, silent, protections, toRemove);
+                    checked += protections.size();
+                    protections.clear();
+                }
+
                 // flush all of the queries
                 push(toRemove);
+
+                // The protections are gone from the database but they are still
+                // cached: the block in the world is unprotectable now, yet the
+                // cache keeps answering "this is a protection" until it is
+                // evicted. Rebuild it, and re-read the protection count - the
+                // bulk DELETE above bypasses removeProtection(), which is the
+                // only place that keeps that counter in step.
+                if (removed > 0) {
+                    lwc.getProtectionCache().clear();
+                    lwc.getPhysicalDatabase().refreshProtectionCount();
+                }
 
                 sender.sendMessage("Cleanup completed. Removed " + removed + " protections out of " + checked + " checked protections.");
             } catch (Exception e) { // database.connect() throws Exception

@@ -98,6 +98,13 @@ public class AdminQuery extends JavaModule {
                 if (args[0].startsWith("update")) {
                     int affected = statement.executeUpdate("UPDATE " + database.getPrefix() + "protections " + where);
                     sender.sendMessage(Colors.Green + "Affected rows: " + affected);
+
+                    // the rows changed behind the cache's back: without this the
+                    // player who was just un-owned keeps opening the chest until
+                    // the entry is evicted (delete already did this)
+                    if (affected > 0) {
+                        database.precache();
+                    }
                 } else if (args[0].startsWith("delete")) {
                     int affected = statement.executeUpdate("DELETE FROM " + database.getPrefix() + "protections WHERE " + where);
                     sender.sendMessage(Colors.Green + "Affected rows: " + affected);

@@ -71,6 +71,14 @@ public class AdminPurgeBanned extends JavaModule {
             lwc.fastRemoveProtectionsByPlayer(sender, toRemove, shouldRemoveBlocks);
             lwc.sendLocale(sender, "protection.admin.purge.finalize", "player", toRemove);
         }
+
+        // reload the cache, exactly like /lwc admin purge does: the rows are
+        // gone from the database but the protections are still cached, so every
+        // banned player's chests kept answering as locked until their cache
+        // entries were evicted
+        if (!players.isEmpty()) {
+            LWC.getInstance().getPhysicalDatabase().precache();
+        }
     }
 
     /**
