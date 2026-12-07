@@ -132,7 +132,14 @@ public abstract class Database {
     public Database() {
         currentType = DefaultType;
 
-        prefix = LWC.getInstance().getConfiguration().getString("database.prefix", "");
+        // getConfiguration() is null both before LWC is constructed and once it
+        // has been destructed (the /lwc reload path builds temporary databases),
+        // and reading the prefix is not worth a NullPointerException there
+        LWC lwc = LWC.getInstance();
+        Configuration configuration = lwc != null ? lwc.getConfiguration() : null;
+
+        prefix = configuration != null ? configuration.getString("database.prefix", "") : "";
+
         if (prefix == null) {
             prefix = "";
         }
@@ -147,14 +154,24 @@ public abstract class Database {
      * Ping the database to keep the connection alive
      */
     public void pingDatabase() {
+        if (connection == null) {
+            // nothing to ping: bring the connection back instead of throwing a
+            // NullPointerException at the keepalive
+            reconnect();
+            return;
+        }
+
         Statement stmt = null;
         try {
             stmt = connection.createStatement();
             stmt.executeQuery("SELECT 1;");
             stmt.close();
         } catch (SQLException e) {
-            log("Keepalive packet (ping) failed!");
-            e.printStackTrace();
+            // The driver does not reopen a closed connection by itself, so
+            // logging the failure left the server without a database until it
+            // was restarted.
+            log("Keepalive packet (ping) failed: " + e.getMessage());
+            reconnect();
         } finally {
             try {
                 if (stmt != null) {
@@ -326,6 +343,47 @@ public abstract class Database {
         return file.getPath();
     }
 
+    /**
+     * Try to bring the connection back after it was lost.
+     * <p/>
+     * Nothing did this before: the keepalive in {@link com.griefcraft.util.DatabaseThread}
+     * only logged "Keepalive packet (ping) failed!" and every following query
+     * failed too, because the driver never re-establishes a connection on its
+     * own once it is closed. The server lost its locks - permanently, until a
+     * restart - while the plugin still reported itself as loaded.
+     *
+     * @return true if there is a usable connection afterwards
+     */
+    public boolean reconnect() {
+        try {
+            if (connection != null && !connection.isClosed()) {
+                return true;
+            }
+        } catch (SQLException e) {
+            // treat an unreadable state as "needs reconnecting"
+        }
+
+        log("The database connection was lost, reconnecting...");
+
+        // statement handles belong to the dead connection and must not be reused
+        statementCache.clear();
+        connection = null;
+        connected = false;
+
+        try {
+            if (!connect()) {
+                log("Reconnecting to the database failed, will retry on the next keepalive.");
+                return false;
+            }
+        } catch (Exception e) {
+            log("Reconnecting to the database failed: " + e.getMessage());
+            return false;
+        }
+
+        log("Reconnected to the database.");
+        return true;
+    }
+
     public void dispose() {
         statementCache.clear();
 
@@ -338,6 +396,11 @@ public abstract class Database {
         }
 
         connection = null;
+
+        // isConnected() drives the keepalive ping in DatabaseThread: leaving it
+        // true after dispose() made the ping run against a connection that is
+        // no longer there
+        connected = false;
     }
 
     /**
@@ -378,7 +441,16 @@ public abstract class Database {
      * @param str The string to log
      */
     public void log(String str) {
-        LWC.getInstance().log(str);
+        LWC lwc = LWC.getInstance();
+
+        if (lwc != null) {
+            lwc.log(str);
+            return;
+        }
+
+        // every caller of this is a failure path, and those are exactly the ones
+        // that can run while LWC is being constructed or destroyed
+        System.out.println("[LWC] " + str);
     }
 
     /**
@@ -427,10 +499,13 @@ public abstract class Database {
 
             return preparedStatement;
         } catch (SQLException e) {
-            e.printStackTrace();
+            // Returning null here used to hand the failure straight to the
+            // caller, and not one of the 44 call sites checks the result: on a
+            // database whose connection had dropped, every query turned into a
+            // bare NullPointerException from the next line instead of a
+            // database error that says what happened.
+            throw new ModuleException(e);
         }
-
-        return null;
     }
 
     /**
