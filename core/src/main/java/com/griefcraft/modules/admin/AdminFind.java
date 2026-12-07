@@ -52,7 +52,7 @@ public class AdminFind extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
-        if (!args[0].equals("find")) {
+        if (args.length == 0 || !args[0].equals("find")) {
             return;
         }
 
@@ -87,7 +87,10 @@ public class AdminFind extends JavaModule {
 
         lwc.sendLocale(sender, "protection.find.currentpage", "page", page);
 
-        if (results != max) {
+        // "results != max" was true on almost every page: a player with 20
+        // protections showed "next page" on the page that already held the last
+        // one (issue #848). Offer the next page only when something is left.
+        if (ceil < results) {
             lwc.sendLocale(sender, "protection.find.nextpage", "player", player, "page", page + 1);
         }
 

@@ -271,7 +271,44 @@ public class LWCBlockListener implements Listener {
 
         if (lwc.findProtection(moved.getLocation()) != null) {
             event.setCancelled(true);
+            return;
         }
+
+        // Issue #921: the protection sits on the block above, not on the block
+        // the piston pulls, so a sticky piston could yank the support out from
+        // under a locked door and the door simply dropped as an item.
+        if (supportsProtectedBlock(lwc, moved)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Check whether the block directly above the given one carries a protection,
+     * i.e. whether removing the given block would take its support away.
+     *
+     * @param lwc
+     * @param block the block that is about to be moved
+     * @return true if something protected stands on it
+     */
+    private boolean supportsProtectedBlock(LWC lwc, Block block) {
+        Block above = block.getRelative(BlockFace.UP);
+
+        for (int i = 0; i < 2; i++) {
+            Material type = above.getType();
+
+            if (type == Material.AIR || type == Material.WATER || type == Material.LAVA) {
+                return false;
+            }
+
+            // doors, plates, trap doors and signs all live one or two blocks up
+            if (lwc.findProtection(above.getLocation()) != null) {
+                return true;
+            }
+
+            above = above.getRelative(BlockFace.UP);
+        }
+
+        return false;
     }
 
     @EventHandler
@@ -315,6 +352,13 @@ public class LWCBlockListener implements Listener {
             }
 
             if (protection != null) {
+                event.setCancelled(true);
+                break;
+            }
+
+            // Issue #921, mirrored: pushing the support out from under a locked
+            // door has to be refused just like pulling it.
+            if (supportsProtectedBlock(lwc, block)) {
                 event.setCancelled(true);
                 break;
             }
@@ -416,6 +460,14 @@ public class LWCBlockListener implements Listener {
         }
 
         if (!lwc.hasPermission(player, "lwc.create." + autoRegisterType, "lwc.create", "lwc.protect")) {
+            return;
+        }
+
+        // Opting out of automatic protection (issues #939, #985). Without this a
+        // player who only wants a few locked containers has to /cremove
+        // everything else they place, and there is no way for a group to keep
+        // the lwc.protect permission while not getting automatic locks.
+        if (lwc.getConfiguration().getBoolean("optional.allowOptOut", true) && lwc.hasPermission(player, "lwc.noprotect")) {
             return;
         }
 
