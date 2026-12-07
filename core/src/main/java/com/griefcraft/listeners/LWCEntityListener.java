@@ -269,6 +269,13 @@ public class LWCEntityListener implements Listener {
 
     @EventHandler
     public void entityInteract(EntityInteractEvent event) {
+        // the only two handlers in this class without the guard: after the
+        // plugin was disabled (or while it is reloading) the instance is gone
+        // and the lookup below threw out of a fire-and-forget event
+        if (!LWC.ENABLED || event.isCancelled()) {
+            return;
+        }
+
         Block block = event.getBlock();
 
         Protection protection = plugin.getLWC().findProtection(block.getLocation());
@@ -284,6 +291,10 @@ public class LWCEntityListener implements Listener {
 
     @EventHandler
     public void entityBreakDoor(EntityBreakDoorEvent event) {
+        if (!LWC.ENABLED || event.isCancelled()) {
+            return;
+        }
+
         Block block = event.getBlock();
 
         // See if there is a protection there

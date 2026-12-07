@@ -407,25 +407,40 @@ public class HistoryModule extends JavaModule {
             }
         }
 
+        // A page number comes straight from the command line: "/lwc history 0"
+        // and "/lwc history -3" produced a negative SQL offset, and a large
+        // number overflowed the int multiplication into another negative one
+        // ("/lwc history 999999999"). Both were handed to LIMIT as-is, so the
+        // page shown had nothing to do with the one asked for.
+        if (page < 1) {
+            page = 1;
+        }
+
+        long offset = (long) (page - 1) * ITEMS_PER_PAGE;
+
+        if (offset > Integer.MAX_VALUE) {
+            lwc.sendLocale(sender, "lwc.noresults");
+            return;
+        }
+
         // Get the first page
         List<History> relatedHistory;
 
         if (isWildcard) {
-            relatedHistory = lwc.getPhysicalDatabase().loadHistory((page - 1) * ITEMS_PER_PAGE, ITEMS_PER_PAGE);
+            relatedHistory = lwc.getPhysicalDatabase().loadHistory((int) offset, ITEMS_PER_PAGE);
             historyCount = lwc.getPhysicalDatabase().getHistoryCount();
         } else {
-            relatedHistory = lwc.getPhysicalDatabase().loadHistory(playerName, (page - 1) * ITEMS_PER_PAGE, ITEMS_PER_PAGE);
+            relatedHistory = lwc.getPhysicalDatabase().loadHistory(playerName, (int) offset, ITEMS_PER_PAGE);
             historyCount = lwc.getPhysicalDatabase().getHistoryCount(playerName);
         }
 
-        // Calculate page count
+        // Calculate page count. The old version divided by page*ITEMS_PER_PAGE,
+        // i.e. by how many rows the requested page *starts* at, and then counted
+        // the remainder up one page at a time - for a large history that loop ran
+        // thousands of times, and it still answered with the page you asked for
+        // instead of how many pages there are. Round the total up instead.
         if (historyCount > 0) {
-            pageCount = (int) Math.floor(historyCount / (page * ITEMS_PER_PAGE));
-
-            // compensate for what's left
-            while ((pageCount * ITEMS_PER_PAGE) < historyCount) {
-                pageCount++;
-            }
+            pageCount = (historyCount + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE;
         }
 
         // Were there any usable results?

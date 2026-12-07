@@ -552,8 +552,12 @@ public class LWC {
         // Callers use the result immediately (remaining.size()), and
         // DropTransferModule does not guard it at all, so a non-container
         // block used to throw a NullPointerException there (#478).
+        //
+        // An empty map means "the whole stack was stored" and the caller
+        // removes the dropped item, so a block that is not there at all has to
+        // report the stack as remaining - otherwise it is deleted.
         if (block == null) {
-            return empty;
+            return unstoredItems(itemStack);
         }
 
         if ((blockState = block.getState()) != null && (blockState instanceof InventoryHolder)) {
@@ -577,8 +581,11 @@ public class LWC {
                     } else {
                         // The furnace cannot take this stack. This used to
                         // return null, and DropTransferModule calls
-                        // remaining.size() straight away (#478).
-                        return empty;
+                        // remaining.size() straight away (#478). An empty map
+                        // would mean "stored", so report the stack as left over
+                        // (MagnetModule then simply keeps the item on the ground,
+                        // DropTransferModule gives it back to the player).
+                        return unstoredItems(itemStack);
                     }
                 }
             }
@@ -596,8 +603,14 @@ public class LWC {
 
                 // is it a double chest ?????
                 if (doubleChestBlock != null) {
-                    InventoryHolder holder2 = (InventoryHolder) doubleChestBlock.getState();
-                    remaining = holder2.getInventory().addItem(remainingItemStack);
+                    // the other half may have been replaced by something that is
+                    // not a container since the protection was made; the cast
+                    // used to throw ClassCastException out of a drop transfer
+                    BlockState otherState = doubleChestBlock.getState();
+
+                    if (otherState instanceof InventoryHolder) {
+                        remaining = ((InventoryHolder) otherState).getInventory().addItem(remainingItemStack);
+                    }
                 }
 
                 // recheck remaining in the event of double chest being used
@@ -605,9 +618,33 @@ public class LWC {
                     return remaining;
                 }
             }
+
+            return new HashMap<Integer, ItemStack>();
         }
 
-        return new HashMap<Integer, ItemStack>();
+        // Not a container at all (a door, a sign, or a block that used to be a
+        // chest). The old code fell through to the empty map below, which reads
+        // as "every item was deposited": DropTransferModule then removed the
+        // dropped item, so the stack was simply deleted. Report the whole stack
+        // as remaining instead, so the caller gives it back to the player.
+        return unstoredItems(itemStack);
+    }
+
+    /**
+     * The "nothing was stored" answer of {@link #depositItems(Block, ItemStack)}.
+     * <p/>
+     * Split out so the rule can be checked without a server: an empty map is
+     * read by every caller as "the whole stack went in", and the drop transfer
+     * then removes the item from the world.
+     *
+     * @param itemStack the stack that was offered to the block
+     * @return a map holding that entire stack
+     */
+    static Map<Integer, ItemStack> unstoredItems(ItemStack itemStack) {
+        Map<Integer, ItemStack> notStored = new HashMap<Integer, ItemStack>();
+        notStored.put(0, itemStack);
+
+        return notStored;
     }
 
     /**
@@ -1908,6 +1945,12 @@ public class LWC {
 
         // check for upgrade before everything else
         new ConfigPost300().run();
+
+        // Resolved here, not in onEnable(): the config conversion above can
+        // change database.adapter, and the database object does not exist yet,
+        // so every reader of DefaultType (PhysDB, the backup thread, /lwc admin
+        // cleanup) sees the converted value. Deciding in onEnable() meant the
+        // decision was taken before the conversion had a chance to run.
         plugin.loadDatabase();
 
         Statistics.init();
@@ -1971,6 +2014,10 @@ public class LWC {
             log("Connecting to " + Database.DefaultType + " (" + physicalDatabase.getDatabasePath() + ")");
         }
         try {
+            // before the connection exists, so the keepalive thread knows that
+            // "not connected" means "still starting", not "lost"
+            physicalDatabase.markStarted();
+
             if (!physicalDatabase.connect()) {
                 Bukkit.getPluginManager().disablePlugin(plugin);
                 return;
@@ -2327,6 +2374,10 @@ public class LWC {
             }
 
             physicalDatabase = new PhysDB();
+            // same order as load(): the flag first, so the keepalive thread of
+            // the new DatabaseThread cannot mistake "still connecting" for
+            // "connection lost" and reconnect on top of this one
+            physicalDatabase.markStarted();
             physicalDatabase.connect();
             physicalDatabase.load();
             databaseThread = new DatabaseThread(this);

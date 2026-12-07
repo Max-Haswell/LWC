@@ -198,7 +198,12 @@ public class LWCPlugin extends JavaPlugin {
         LWC.ENABLED = true;
 
         loadLocales();
-        loadDatabase();
+
+        // loadDatabase() is NOT called here any more: LWC's constructor has
+        // already built the protection cache and the backup manager, but the
+        // database itself is created later, inside LWC.load() - and that is
+        // where the engine is resolved now. Deciding here meant deciding twice,
+        // and the second place had to remember to agree.
 
         // Load the rest of LWC. A failure here used to bubble up to the server as
         // a raw "Error occurred while enabling LWC" with no hint, so it is caught

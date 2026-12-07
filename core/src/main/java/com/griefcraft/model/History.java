@@ -31,6 +31,7 @@ package com.griefcraft.model;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.util.StringUtil;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -222,12 +223,15 @@ public class History {
      * @param data
      */
     public void addMetaData(String data) {
-        String[] temp = new String[metadata.length + 1];
-        System.arraycopy(metadata, 0, temp, 0, metadata.length);
+        // metadata can be null: setMetaData(null) is what a row without a
+        // metadata column produces, and the NPE below aborted the history write
+        String[] current = getMetadata();
+        String[] temp = new String[current.length + 1];
+        System.arraycopy(current, 0, temp, 0, current.length);
 
         // push the data to the end of the temporary array
         // array.length doesn't start at 0, so we can be sure this is valid
-        temp[metadata.length] = data;
+        temp[current.length] = data;
 
         // we're okey
         this.metadata = temp;
@@ -326,8 +330,8 @@ public class History {
      * @return the full metadata if a match is found, otherwise NULL
      */
     public String getMetaDataStartsWith(String startsWith) {
-        for (String temp : metadata) {
-            if (temp.startsWith(startsWith)) {
+        for (String temp : getMetadata()) {
+            if (temp != null && temp.startsWith(startsWith)) {
                 return temp;
             }
         }
@@ -342,8 +346,11 @@ public class History {
      * @return true if the given metadata was successfully removed
      */
     public boolean removeMetaData(String data) {
-        // sorry
-        List<String> temp = Arrays.asList(metadata);
+        // Arrays.asList() returns a fixed-size list backed by the array: calling
+        // remove() on it throws UnsupportedOperationException, not a no-op. So
+        // every "remove this key" call blew up with a runtime exception. Copy it
+        // into a real ArrayList first (and keep the caller's array untouched).
+        List<String> temp = new ArrayList<String>(Arrays.asList(getMetadata()));
         int expected = metadata.length - 1;
 
         temp.remove(data);
@@ -390,7 +397,20 @@ public class History {
      * @return a STRING representation of the metadata for use in the database
      */
     public String getSafeMetaData() {
-        return StringUtil.join(metadata, 0, ",");
+        return StringUtil.join(getMetadata(), 0, ",");
+    }
+
+    /**
+     * The metadata array, never null.
+     *
+     * @return the metadata
+     */
+    private String[] getMetadata() {
+        if (metadata == null) {
+            metadata = new String[0];
+        }
+
+        return metadata;
     }
 
     /**
@@ -481,7 +501,7 @@ public class History {
     }
 
     public String[] getMetaData() {
-        return metadata;
+        return getMetadata();
     }
 
     public long getTimestamp() {

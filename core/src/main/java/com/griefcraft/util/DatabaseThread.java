@@ -212,7 +212,15 @@ public class DatabaseThread implements Runnable {
         // MySQL server). The old code only pinged while isConnected() was true,
         // so it never tried again - LWC stayed without a database until the
         // whole server was restarted.
-        lwc.getPhysicalDatabase().reconnect();
+        //
+        // Only after the database has been started, though: this thread is
+        // created right before LWC.load() connects, and "connected" is false for
+        // that whole window. Reconnecting then built a SECOND PhysDB (with
+        // autoCommit, prepare() and load() running on it) while the real one was
+        // still being connected on the main thread.
+        if (lwc.getPhysicalDatabase() != null && lwc.getPhysicalDatabase().isStarted()) {
+            lwc.getPhysicalDatabase().reconnect();
+        }
     }
 
     /**

@@ -101,63 +101,78 @@ public class WallMatcher implements ProtectionFinder.Matcher {
      * @return
      */
     private Block tryMatchBlock(Block block, BlockFace matchingFace) {
-        byte direction = block.getData();
+        return block != null && matchesAttachment(block.getType(), block.getData(), matchingFace) ? block : null;
+    }
 
-        // Blocks such as wall signs
-        if (PROTECTABLES_WALL.contains(block.getType())) {
+    /**
+     * Does a block of the given type and data value, standing next to the base
+     * block on the given face, belong to that base block?
+     * <p/>
+     * Split out of {@link #tryMatchBlock(Block, BlockFace)} so the data value
+     * rules can be checked without a server. The block sits on the opposite side
+     * of {@code matchingFace}: a sign facing east is attached to the block west
+     * of it.
+     *
+     * @param type         the material of the attached block
+     * @param direction    its data value
+     * @param matchingFace the face of the base block the attached block is on
+     * @return TRUE if it is attached to the base block
+     */
+    public static boolean matchesAttachment(Material type, byte direction, BlockFace matchingFace) {
+        // Blocks such as wall signs.
+        //
+        // The data value of a wall sign is not a bit field: it is one of 2, 3, 4
+        // and 5 (north, south, west, east), so "value & 0x04 == 0x04" was true
+        // for BOTH 4 and 5. The two values were therefore indistinguishable, and
+        // a protection lookup could walk into (and cache) the wrong block.
+        // Compare the value instead of testing bits - with the face the sign
+        // points at, which is the convention the original table used: a sign
+        // with data 5 is handled as the block on the east side.
+        if (PROTECTABLES_WALL.contains(type)) {
             byte EAST = 0x05;
             byte WEST = 0x04;
             byte SOUTH = 0x03;
             byte NORTH = 0x02;
 
-            if (matchingFace == BlockFace.EAST && (direction & EAST) == EAST) {
-                return block;
-            } else if (matchingFace == BlockFace.WEST && (direction & WEST) == WEST) {
-                return block;
-            } else if (matchingFace == BlockFace.SOUTH && (direction & SOUTH) == SOUTH) {
-                return block;
-            } else if (matchingFace == BlockFace.NORTH && (direction & NORTH) == NORTH) {
-                return block;
-            }
+            return (matchingFace == BlockFace.EAST && direction == EAST)
+                    || (matchingFace == BlockFace.WEST && direction == WEST)
+                    || (matchingFace == BlockFace.SOUTH && direction == SOUTH)
+                    || (matchingFace == BlockFace.NORTH && direction == NORTH);
         }
 
         // Levers, buttons
-        else if (PROTECTABLES_LEVERS_ET_AL.contains(block.getType())) {
+        if (PROTECTABLES_LEVERS_ET_AL.contains(type)) {
             byte EAST = 0x4;
             byte WEST = 0x3;
             byte SOUTH = 0x1;
             byte NORTH = 0x2;
+            byte facing = (byte) (direction & 0x7);
 
-            if (matchingFace == BlockFace.EAST && (direction & EAST) == EAST) {
-                return block;
-            } else if (matchingFace == BlockFace.WEST && (direction & WEST) == WEST) {
-                return block;
-            } else if (matchingFace == BlockFace.SOUTH && (direction & SOUTH) == SOUTH) {
-                return block;
-            } else if (matchingFace == BlockFace.NORTH && (direction & NORTH) == NORTH) {
-                return block;
-            }
+            return (matchingFace == BlockFace.EAST && facing == EAST)
+                    || (matchingFace == BlockFace.WEST && facing == WEST)
+                    || (matchingFace == BlockFace.SOUTH && facing == SOUTH)
+                    || (matchingFace == BlockFace.NORTH && facing == NORTH);
         }
 
-        // Blocks such as trap doors
-        else if (PROTECTABLES_TRAP_DOORS.contains(block.getType())) {
+        // Blocks such as trap doors. Their data carries the direction in the two
+        // lowest bits, the open state in 0x4 and the top half in 0x8, so the
+        // direction has to be masked off before it is compared; testing bits of
+        // the raw value matched an open trap door (e.g. 0x6) as if it were
+        // facing both east and west.
+        if (PROTECTABLES_TRAP_DOORS.contains(type)) {
             byte EAST = 0x2;
             byte WEST = 0x3;
             byte SOUTH = 0x0;
             byte NORTH = 0x1;
+            byte facing = (byte) (direction & 0x3);
 
-            if (matchingFace == BlockFace.WEST && (direction & EAST) == EAST) {
-                return block;
-            } else if (matchingFace == BlockFace.EAST && (direction & WEST) == WEST) {
-                return block;
-            } else if (matchingFace == BlockFace.NORTH && (direction & SOUTH) == SOUTH) {
-                return block;
-            } else if (matchingFace == BlockFace.SOUTH && (direction & NORTH) == NORTH) {
-                return block;
-            }
+            return (matchingFace == BlockFace.WEST && facing == EAST)
+                    || (matchingFace == BlockFace.EAST && facing == WEST)
+                    || (matchingFace == BlockFace.NORTH && facing == SOUTH)
+                    || (matchingFace == BlockFace.SOUTH && facing == NORTH);
         }
 
-        return null;
+        return false;
     }
 
 }

@@ -121,6 +121,16 @@ public abstract class Database {
     private boolean connected = false;
 
     /**
+     * TRUE once the plugin has tried to start this database (see load()).
+     * <p/>
+     * {@code connected} is false both before the first connect and after the
+     * connection was lost, and the keepalive thread is created in between. It
+     * used to reconnect on that first window as well, which built a second
+     * database next to the one the main thread was still connecting.
+     */
+    private volatile boolean started = false;
+
+    /**
      * If the database has been loaded
      */
     protected boolean loaded = false;
@@ -237,7 +247,7 @@ public abstract class Database {
      *
      * @return if the connection was succesful
      */
-    public boolean connect() throws Exception {
+    public synchronized boolean connect() throws Exception {
         if (connection != null) {
             return true;
         }
@@ -361,6 +371,18 @@ public abstract class Database {
      *
      * @return true if there is a usable connection afterwards
      */
+    public boolean isStarted() {
+        return started;
+    }
+
+    /**
+     * Mark this database as started. Called once, right before the first
+     * connect().
+     */
+    public void markStarted() {
+        this.started = true;
+    }
+
     public boolean reconnect() {
         try {
             if (connection != null && !connection.isClosed()) {

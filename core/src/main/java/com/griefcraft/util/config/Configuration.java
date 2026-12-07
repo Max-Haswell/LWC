@@ -155,6 +155,15 @@ public class Configuration extends ConfigurationNode {
 
         try {
             is = updater.getClass().getResourceAsStream(path);
+
+            // getResourceAsStream() returns null for a missing resource, and
+            // is.read() below then threw a NullPointerException instead of the
+            // IOException the catch is written for: the config file was left
+            // empty and the reason was a bare NPE in the log.
+            if (is == null) {
+                throw new IOException("Resource not found: " + path);
+            }
+
             os = new FileOutputStream(destFolder);
 
             byte[] buffer = new byte[1024];

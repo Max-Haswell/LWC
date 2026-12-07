@@ -559,12 +559,14 @@ public class ConfigurationNode {
                 return;
             }
 
-            node = (Map<String, Object>) o;
-
-            // we removed the root :-)
-            if (node == null) {
-                break;
+            // an intermediate node that is not a section (a list, a string:
+            // "optional.blacklistedBlocks.5") cannot be walked into. The cast
+            // below used to throw ClassCastException out of a plain config call.
+            if (!(o instanceof Map)) {
+                return;
             }
+
+            node = (Map<String, Object>) o;
         }
     }
 }

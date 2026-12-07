@@ -363,11 +363,15 @@ public class LimitsV2 extends JavaModule {
             String permission = pai.getPermission();
             boolean value = pai.getValue();
 
-            if (!value || !permission.startsWith("lwc.protect.")) {
+            if (!value || permission == null || !permission.startsWith("lwc.protect.")) {
                 continue;
             }
 
-            String[] split = permission.substring("lwc.protect.".length()).split(".");
+            // "." is the regex "any character", so this split produced one entry
+            // per character ("chest.10" -> c,h,e,s,t,.,1,0). The length check
+            // below then rejected every node, and the per-block limits a server
+            // granted through permissions were never applied at all.
+            String[] split = permission.substring("lwc.protect.".length()).split("\\.");
 
             if (split.length != 2) {
                 continue;

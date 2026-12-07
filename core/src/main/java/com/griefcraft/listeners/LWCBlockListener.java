@@ -36,7 +36,6 @@ import com.griefcraft.scripting.event.LWCProtectionDestroyEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegisterEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent;
 import com.griefcraft.scripting.event.LWCRedstoneEvent;
-import com.griefcraft.util.Colors;
 import com.griefcraft.util.matchers.DoubleChestMatcher;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -401,6 +400,13 @@ public class LWCBlockListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockMultiPlace(BlockMultiPlaceEvent event) {
+        // every other handler checks this first: while LWC is disabled (a
+        // reload, or after the plugin was switched off) the instance is gone or
+        // half torn down, and a cancelled event would be the only sign
+        if (!LWC.ENABLED) {
+            return;
+        }
+
         LWC lwc = plugin.getLWC();
         Block block = event.getBlock();
 
@@ -476,19 +482,22 @@ public class LWCBlockListener implements Listener {
             return;
         }
 
-        // Parse the type
+        // Parse the type. The check above already narrowed the value down to
+        // "private" or "public", so the valueOf() and the null test that used to
+        // follow could never fail or trigger - the "LWC_INVALID_CONFIG_autoRegister"
+        // message was unreachable code. Go through matchType() instead, which is
+        // the same mapping the rest of the plugin uses.
         Protection.Type type;
 
         try {
-            type = Protection.Type.valueOf(autoRegisterType.toUpperCase());
+            type = Protection.Type.matchType(autoRegisterType);
         } catch (IllegalArgumentException e) {
             // No auto protect type found
             return;
         }
 
-        // Is it okay?
         if (type == null) {
-            player.sendMessage(Colors.Red + "LWC_INVALID_CONFIG_autoRegister");
+            lwc.log("Invalid protections.autoRegister value \"" + autoRegisterType + "\"");
             return;
         }
 

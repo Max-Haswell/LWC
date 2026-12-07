@@ -87,6 +87,12 @@ public class LWCPlayerListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onMoveItem(InventoryMoveItemEvent event) {
+        // a hopper fires this for every item; there is nothing to protect while
+        // the plugin is off, and findProtection() cannot run without an instance
+        if (!LWC.ENABLED) {
+            return;
+        }
+
         boolean result;
 
         // if the initiator is the same as the source it is a dropper i.e. depositing items
@@ -452,6 +458,10 @@ public class LWCPlayerListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
+        if (!LWC.ENABLED) {
+            return;
+        }
+
         LWC lwc = LWC.getInstance();
 
         if (!(event.getWhoClicked() instanceof Player)) {

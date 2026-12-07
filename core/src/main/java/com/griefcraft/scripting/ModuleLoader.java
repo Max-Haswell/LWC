@@ -294,7 +294,10 @@ public class ModuleLoader {
         }
         String methodName = method.getName();
 
-        String cacheKey = object.getClass().getSimpleName() + methodName;
+        // the full class name, not the simple one: two plugins may each ship a
+        // "HistoryModule"/"FlyModule" in their own package, and sharing an entry
+        // meant one of them was told it overrides a method it never declared
+        String cacheKey = object.getClass().getName() + "#" + methodName;
 
         // Check the cache
         if (overrideCache.containsKey(cacheKey)) {
