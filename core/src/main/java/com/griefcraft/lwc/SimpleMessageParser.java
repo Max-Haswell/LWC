@@ -65,7 +65,10 @@ public class SimpleMessageParser implements MessageParser {
         // add the arguments to the cache key
         if (args != null && args.length > 0) {
             for (Object argument : args) {
-                cacheKey += argument.toString();
+                // a bind value is allowed to be null (several callers pass a
+                // possibly-missing player name); toString() on it used to throw
+                // out of the message parser, i.e. out of the command
+                cacheKey += argument == null ? "null" : argument.toString();
             }
         }
 
@@ -136,20 +139,18 @@ public class SimpleMessageParser implements MessageParser {
             return bind;
         }
 
-        if (args.length % 2 != 0) {
-            throw new IllegalArgumentException("The given arguments length must be equal");
-        }
-
-        int size = args.length;
-        for (int index = 0; index < args.length; index += 2) {
-            if ((index + 2) > size) {
-                break;
+        // An odd length used to throw IllegalArgumentException, which came out of
+        // the message parser and aborted whatever was running - including
+        // "/lwc admin locale <key> <args>", which forwards whatever the admin
+        // typed after the key. A message that cannot be formatted must never
+        // take the command with it: the dangling key is simply ignored, and the
+        // message is sent with the binds that were complete.
+        for (int index = 0; index + 1 < args.length; index += 2) {
+            if (args[index] == null) {
+                continue;
             }
 
-            String key = args[index].toString();
-            Object object = args[index + 1];
-
-            bind.put(key, object);
+            bind.put(args[index].toString(), args[index + 1]);
         }
 
         return bind;
