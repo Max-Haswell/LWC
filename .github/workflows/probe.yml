@@ -8,14 +8,14 @@ jobs:
       fail-fast: false
       matrix:
         url:
-          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/spigot-api-1.7.10-R0.1-SNAPSHOT.pom"
-          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/spigot-api-1.8.8-R0.1-SNAPSHOT.pom"
-          - "https://repo.papermc.io/repository/maven-public/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/spigot-api-1.7.10-R0.1-SNAPSHOT.pom"
-          - "https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/bukkit/bukkit/1.7.10-R0.1-SNAPSHOT/bukkit-1.7.10-R0.1-SNAPSHOT.pom"
-          - "https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
-          - "https://repo.papermc.io/repository/maven-public/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom"
-          - "https://repo1.maven.org/maven2/com/googlecode/json-simple/json-simple/1.1.1/json-simple-1.1.1.pom"
-          - "https://repo1.maven.org/maven2/commons-lang/commons-lang/2.6/commons-lang-2.6.pom"
+          - "https://repo.codemc.io/repository/maven-public/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://repo.codemc.io/repository/nms/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://repo.papermc.io/repository/maven-public/org/bukkit/bukkit/1.16.5-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/1.16.5-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://repo.dmulloy2.net/repository/public/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://jitpack.io/com/github/SpigotMC/Spigot-API/1.8.8/com/github/SpigotMC/Spigot-API-1.8.8.pom"
+          - "https://repo.maven.apache.org/maven2/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/maven-metadata.xml"
+          - "https://repo1.maven.org/maven2/org/bukkit/bukkit/maven-metadata.xml"
     steps:
       - name: "${{ matrix.url }}"
         run: curl -sSfL -m 30 -o /dev/null "${{ matrix.url }}"
