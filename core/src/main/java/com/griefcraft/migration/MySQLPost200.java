@@ -82,6 +82,14 @@ public class MySQLPost200 implements MigrationUtility {
             sqlite.load();
         } catch (Exception e) {
             e.printStackTrace();
+
+            // converting from a database that could not be opened used to keep
+            // going: migrate() saw an empty source, "succeeded", and the file
+            // below was renamed to .old - the data was never converted, but
+            // LWC never tried again either.
+            logger.info("Could not open the old SQLite database: " + database);
+            logger.info("SQLite to MySQL conversion aborted, the file is left as it is.");
+            return;
         }
 
         if (migrator.migrate(sqlite, lwc.getPhysicalDatabase())) {

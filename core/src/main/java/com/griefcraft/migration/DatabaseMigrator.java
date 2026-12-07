@@ -46,6 +46,8 @@ public class DatabaseMigrator {
      * @return true if the conversion was most likely successful
      */
     public boolean migrate(PhysDB fromDatabase, PhysDB toDatabase) {
+        boolean success = false;
+
         try {
             toDatabase.getConnection().setAutoCommit(false);
 
@@ -76,19 +78,42 @@ public class DatabaseMigrator {
                     // make sure it's assumed it does not exist in the database
                     history.setExists(false);
 
-                    // sync the history object with the active database (ala MySQL)
-                    history.sync();
+                    // saveNow(), not sync(): sync() only queues the write on the
+                    // database thread, so the history ended up in whatever
+                    // connection was live by the time the queue was flushed -
+                    // possibly not the one being migrated to, and certainly not
+                    // inside the transaction below. A failed conversion used to
+                    // leave the target database half filled with history rows.
+                    history.saveNow();
                 }
+
+                toDatabase.getConnection().commit();
             }
 
             fromDatabase.getConnection().close();
-            toDatabase.getConnection().setAutoCommit(true);
+            success = true;
         } catch (Exception e) {
             e.printStackTrace();
-            return false;
+
+            // nothing of a half-done conversion may stay behind
+            try {
+                toDatabase.getConnection().rollback();
+            } catch (Exception rollbackFailed) {
+                // the connection may be the thing that failed
+            }
+        } finally {
+            // autoCommit has to go back on even when the conversion failed:
+            // it is the live connection, and DatabaseThread flushes by toggling
+            // it. Leaving it off here silently stopped every later write from
+            // being committed.
+            try {
+                toDatabase.getConnection().setAutoCommit(true);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
 
-        return true;
+        return success;
     }
 
 }
