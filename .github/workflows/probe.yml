@@ -11,20 +11,24 @@ jobs:
           distribution: temurin
           java-version: '8'
           cache: maven
-      - name: Build and inspect jar
+      - name: Build and inspect
         run: |
-          mvn -B -q -Dmaven.javadoc.skip=true clean package
+          mvn -B -q -Dmaven.javadoc.skip=true clean package > /dev/null 2>&1
           jar=$(ls core/target/LWC-v*.jar)
-          echo "jar: $jar"
-          echo "--- SQLite driver (class + native libs) ---"
-          unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|org/sqlite/native/Linux/x86_64/libsqlitejdbc.so|org/sqlite/native/Windows/x86_64/sqlitejdbc.dll|org/sqlite/native/Mac/x86_64/libsqlitejdbc.jnilib" | awk '{print $4, $1}'
-          echo "--- MySQL/MariaDB driver ---"
-          unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver"
-          echo "--- Manifest ---"
-          unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i "Implementation-Version"
-          echo "--- plugin.yml ---"
-          unzip -p "$jar" plugin.yml | head -4
-          echo "--- dead host references left? ---"
-          unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "griefcraft.com" || true
-          echo "--- update feed in bytecode ---"
-          unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -E "api.github.com|Max-Haswell" | head -3
+          {
+            echo "### $jar ($(du -h "$jar" | cut -f1))"
+            echo '```'
+            echo "-- sqlite driver --"
+            unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|org/sqlite/native/Linux/x86_64/" | awk '{print $4}'
+            echo "-- mysql driver --"
+            unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver" | awk '{print $4}'
+            echo "-- manifest --"
+            unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i Implementation-Version
+            echo "-- plugin.yml --"
+            unzip -p "$jar" plugin.yml | head -4
+            echo "-- old dead host in Updater.class: --"
+            unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "update.griefcraft.com"
+            echo "-- new update feed --"
+            unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -oE "https://[a-z./A-Z0-9-]*(github)[a-zA-Z./0-9-]*" | sort -u
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
