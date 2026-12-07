@@ -260,7 +260,14 @@ public class History {
             return 0;
         }
 
-        return Double.parseDouble(metadata.substring((key + "=").length()));
+        // same free-form metadata as getInteger(): a value that is not a number
+        // (a charge written as text, or a hand edit) used to throw
+        // NumberFormatException while the history row was being displayed
+        try {
+            return Double.parseDouble(metadata.substring((key + "=").length()).trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**

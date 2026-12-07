@@ -333,7 +333,14 @@ public final class Version implements Comparable {
         // search for build number
         Matcher matcher = REGEX_BUILD_NUMBER.matcher(rawVersion);
         if (matcher.matches()) {
-            this.buildNumber = Integer.parseInt(matcher.group(1));
+            // "b" followed by a number that does not fit in an int is not a
+            // build number we can use; the constructor runs while the plugin is
+            // starting, so it may not throw
+            try {
+                this.buildNumber = Integer.parseInt(matcher.group(1));
+            } catch (NumberFormatException e) {
+                this.buildNumber = 0;
+            }
         }
     }
 

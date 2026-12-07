@@ -145,7 +145,17 @@ public class ModifyModule extends JavaModule {
         // Check for ID parameter
         Matcher matcher = ID_MATCHER.matcher(full);
         if (matcher.matches()) {
-            int protectionId = Integer.parseInt(matcher.group(1));
+            int protectionId;
+
+            // the id comes straight from the player's command line: an id
+            // longer than an int (or 99999999999) used to throw
+            // NumberFormatException out of /cmodify
+            try {
+                protectionId = Integer.parseInt(matcher.group(1));
+            } catch (NumberFormatException e) {
+                lwc.sendLocale(sender, "lwc.protectionnotfound");
+                return;
+            }
 
             // load the protection
             Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);

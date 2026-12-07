@@ -571,40 +571,54 @@ public class PhysDB extends Database {
         Map<String, String> resolved = new HashMap<String, String>();
         int converted = 0;
 
+        // Read the rows first, then write: the updates used to run while the
+        // SELECT cursor was still open on the same connection, which SQLite
+        // answers with "database is locked" and MySQL only tolerates as long
+        // as the result is fully buffered.
+        List<Integer> ids = new ArrayList<Integer>();
+        List<String> uuids = new ArrayList<String>();
+
         PreparedStatement select = prepare("SELECT " + idColumn + ", " + column + " FROM " + prefix + table);
         ResultSet set = select.executeQuery();
 
-        while (set.next()) {
-            int id = set.getInt(idColumn);
-            String value = set.getString(column);
+        try {
+            while (set.next()) {
+                int id = set.getInt(idColumn);
+                String value = set.getString(column);
 
-            if (value == null || value.length() == 0 || UUIDRegistry.isValidUUID(value)) {
-                continue;
+                if (value == null || value.length() == 0 || UUIDRegistry.isValidUUID(value)) {
+                    continue;
+                }
+
+                String key = value.toLowerCase();
+
+                if (!resolved.containsKey(key)) {
+                    UUID uuid = UUIDRegistry.getUUID(value);
+                    resolved.put(key, uuid != null ? uuid.toString() : null);
+                }
+
+                String uuid = resolved.get(key);
+
+                if (uuid == null) {
+                    // cannot be resolved here (offline mode); the name lookup still works
+                    continue;
+                }
+
+                ids.add(id);
+                uuids.add(uuid);
             }
+        } finally {
+            set.close();
+        }
 
-            String key = value.toLowerCase();
-
-            if (!resolved.containsKey(key)) {
-                UUID uuid = UUIDRegistry.getUUID(value);
-                resolved.put(key, uuid != null ? uuid.toString() : null);
-            }
-
-            String uuid = resolved.get(key);
-
-            if (uuid == null) {
-                // cannot be resolved here (offline mode); the name lookup still works
-                continue;
-            }
-
+        for (int i = 0; i < ids.size(); i++) {
             PreparedStatement update = prepare("UPDATE " + prefix + table + " SET " + column + " = ? WHERE " + idColumn + " = ?");
-            update.setString(1, uuid);
-            update.setInt(2, id);
+            update.setString(1, uuids.get(i));
+            update.setInt(2, ids.get(i));
             update.executeUpdate();
 
             converted++;
         }
-
-        set.close();
 
         return converted;
     }
@@ -810,6 +824,25 @@ public class PhysDB extends Database {
      *
      * @return
      */
+    /**
+     * Parse an integer, falling back to the given default.
+     *
+     * @param value        the text to parse, may be null
+     * @param defaultValue what to answer when it is not a number
+     * @return the parsed number, or the default
+     */
+    private static int parseIntOr(String value, int defaultValue) {
+        if (value == null) {
+            return defaultValue;
+        }
+
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
     public int loadDatabaseVersion() {
         try {
             PreparedStatement statement = prepare("SELECT value FROM " + prefix + "internal WHERE name = ?");
@@ -820,7 +853,11 @@ public class PhysDB extends Database {
 
             // load the version
             if (set.next()) {
-                databaseVersion = Integer.parseInt(set.getString("value"));
+                // the value column is text: a hand-edited or truncated row used
+                // to throw NumberFormatException, and the catch below then
+                // *inserted* a second "version" row into the internal table
+                String value = set.getString("value");
+                databaseVersion = parseIntOr(value, databaseVersion);
             } else {
                 throw new IllegalStateException("Internal is empty");
             }

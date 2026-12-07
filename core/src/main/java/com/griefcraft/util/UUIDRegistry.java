@@ -5,17 +5,30 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class UUIDRegistry {
 
     /**
      * Temporal caches
      */
-    private static final Map<String, PlayerInfo> nameToUUIDCache = new HashMap<String, PlayerInfo>();
-    private static final Map<UUID, PlayerInfo> UUIDToNameCache = new HashMap<UUID, PlayerInfo>();
+    // read by the async admin/backup threads as well as by the main thread: a
+    // plain HashMap can be corrupted (or throw ConcurrentModificationException)
+    // when a name is resolved while another thread reads the cache
+    private static final Map<String, PlayerInfo> nameToUUIDCache = new ConcurrentHashMap<String, PlayerInfo>();
+    private static final Map<UUID, PlayerInfo> UUIDToNameCache = new ConcurrentHashMap<UUID, PlayerInfo>();
+
+    /**
+     * Names the account servers did not know. Kept apart from the maps above
+     * because a ConcurrentHashMap cannot hold a null value, and remembering the
+     * miss is what keeps a large /cmodify or a migration from asking Mojang
+     * about the same unknown name over and over.
+     */
+    private static final Set<String> unresolvedNames = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     static class PlayerInfo {
 
@@ -44,8 +57,14 @@ public class UUIDRegistry {
      */
     public static void updateCache(UUID uuid, String name) {
         PlayerInfo playerInfo = new PlayerInfo(uuid, name);
-        nameToUUIDCache.put(name.toLowerCase(), playerInfo);
-        UUIDToNameCache.put(uuid, playerInfo);
+        String key = name.toLowerCase();
+
+        nameToUUIDCache.put(key, playerInfo);
+        unresolvedNames.remove(key);
+
+        if (uuid != null) {
+            UUIDToNameCache.put(uuid, playerInfo);
+        }
     }
 
     /**
@@ -128,8 +147,14 @@ public class UUIDRegistry {
         String nameLower = name.toLowerCase();
 
         try {
-            if (nameToUUIDCache.containsKey(nameLower)) {
-                return nameToUUIDCache.get(nameLower).getUUID();
+            if (unresolvedNames.contains(nameLower)) {
+                return null;
+            }
+
+            PlayerInfo cached = nameToUUIDCache.get(nameLower);
+
+            if (cached != null) {
+                return cached.getUUID();
             }
 
             if (isValidUUID(name)) {
@@ -162,10 +187,10 @@ public class UUIDRegistry {
                 }
             }
 
-            nameToUUIDCache.put(nameLower, null);
+            unresolvedNames.add(nameLower);
             return null;
         } catch (Exception e) {
-            nameToUUIDCache.put(nameLower, null);
+            unresolvedNames.add(nameLower);
             return null;
         }
     }

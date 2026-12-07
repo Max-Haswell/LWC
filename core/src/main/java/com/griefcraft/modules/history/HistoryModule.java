@@ -253,9 +253,15 @@ public class HistoryModule extends JavaModule {
             String destroyerTime = history.getString("destroyerTime");
             long destroyed = 0L;
 
-            // parse it if it's found
+            // parse it if it's found; the metadata is free-form text in the
+            // database, and a value that is not a number used to throw
+            // NumberFormatException out of /lwc history
             if (!destroyerTime.isEmpty()) {
-                destroyed = Long.parseLong(destroyerTime);
+                try {
+                    destroyed = Long.parseLong(destroyerTime.trim());
+                } catch (NumberFormatException e) {
+                    destroyed = 0L;
+                }
             }
 
             // Parse a date to show
