@@ -21,7 +21,12 @@ public class MethodCounter {
      * @param method
      */
     public void increment(String method) {
-        deltaMethod(method, 1);
+        // These are called from the hottest paths in the plugin - every
+        // protection lookup, every hopper move - and the old code did
+        // containsKey() + get() + put(), creating an Integer box on every call
+        // (#667, #618, #734). A single get and put is enough.
+        Integer current = counts.get(method);
+        counts.put(method, current == null ? 1 : current + 1);
     }
 
     /**
@@ -40,7 +45,8 @@ public class MethodCounter {
      * @return
      */
     public int get(String method) {
-        return counts.containsKey(method) ? counts.get(method) : 0;
+        Integer value = counts.get(method);
+        return value == null ? 0 : value;
     }
 
     /**
@@ -59,12 +65,8 @@ public class MethodCounter {
      * @param delta
      */
     private void deltaMethod(String method, int delta) {
-        if (!counts.containsKey(method)) {
-            counts.put(method, delta);
-            return;
-        }
-
-        counts.put(method, counts.get(method) + delta);
+        Integer current = counts.get(method);
+        counts.put(method, current == null ? delta : current + delta);
     }
 
     /**

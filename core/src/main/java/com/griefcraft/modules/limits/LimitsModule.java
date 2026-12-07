@@ -38,6 +38,9 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class LimitsModule extends JavaModule {
 
     /**
@@ -82,6 +85,11 @@ public class LimitsModule extends JavaModule {
     }
 
     private Configuration configuration = Configuration.load("limits.yml", false);
+
+    /**
+     * Cached protection counts, keyed by "player:blockId" (blockId -1 = all)
+     */
+    private final Map<String, Integer> protCountCache = new HashMap<String, Integer>();
 
     /**
      * Integer value that represents unlimited protections
@@ -156,11 +164,11 @@ public class LimitsModule extends JavaModule {
 
         switch (type) {
             case CUSTOM:
-                protections = lwc.getPhysicalDatabase().getProtectionCount(player.getName(), block.getTypeId());
+                protections = countProtections(player.getName(), block.getTypeId());
                 break;
 
             case DEFAULT:
-                protections = lwc.getPhysicalDatabase().getProtectionCount(player.getName());
+                protections = countProtections(player.getName(), -1);
                 break;
 
             default:
@@ -168,6 +176,70 @@ public class LimitsModule extends JavaModule {
         }
 
         return protections >= limit;
+    }
+
+    /**
+     * Protection counts, cached per player (and optionally per block id).
+     * <p/>
+     * Counting with <code>SELECT COUNT(*)</code> on every placed block was one
+     * of the load sources behind #618, #734 and #795 - with limits enabled
+     * every block placement ran a table scan on a table with tens of
+     * thousands of rows. The cache lives until something changes the number,
+     * and {@link #invalidateCounts()} is called from the registration hooks.
+     *
+     * @param player  the player name
+     * @param blockId the block id, or -1 for all protections
+     * @return how many protections the player has
+     */
+    private int countProtections(String player, int blockId) {
+        String key = player.toLowerCase() + ":" + blockId;
+        Integer cached = protCountCache.get(key);
+
+        if (cached != null) {
+            return cached;
+        }
+
+        LWC lwc = LWC.getInstance();
+        int count = blockId < 0
+                ? lwc.getPhysicalDatabase().getProtectionCount(player)
+                : lwc.getPhysicalDatabase().getProtectionCount(player, blockId);
+
+        protCountCache.put(key, count);
+        return count;
+    }
+
+    /**
+     * Forget the cached protection counts. Called whenever a protection is
+     * created, removed or changes owner.
+     */
+    public void invalidateCounts() {
+        protCountCache.clear();
+    }
+
+    /**
+     * Adjust the cached counts for a single player after one of their
+     * protections appeared or disappeared. Adjusting is much cheaper than
+     * clearing: with limits enabled a player who builds a lot would otherwise
+     * flush the whole cache on every single block placed.
+     *
+     * @param owner the protection owner
+     * @param delta +1 when a protection was added, -1 when it was removed
+     */
+    private void adjustCounts(String owner, int delta) {
+        if (owner == null) {
+            return;
+        }
+
+        String prefix = owner.toLowerCase() + ":";
+
+        for (Map.Entry<String, Integer> entry : protCountCache.entrySet()) {
+            if (!entry.getKey().startsWith(prefix)) {
+                continue;
+            }
+
+            int value = entry.getValue() + delta;
+            entry.setValue(value < 0 ? 0 : value);
+        }
     }
 
     /**
@@ -441,6 +513,24 @@ public class LimitsModule extends JavaModule {
         }
 
         return value;
+    }
+
+    @Override
+    public void onPostRegistration(com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent event) {
+        if (!enabled || event.getProtection() == null) {
+            return;
+        }
+
+        adjustCounts(event.getProtection().getOwner(), 1);
+    }
+
+    @Override
+    public void onPostRemoval(com.griefcraft.scripting.event.LWCProtectionRemovePostEvent event) {
+        if (!enabled || event.getProtection() == null) {
+            return;
+        }
+
+        adjustCounts(event.getProtection().getOwner(), -1);
     }
 
     @Override
