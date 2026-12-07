@@ -136,8 +136,13 @@ public class LimitsSetup extends JavaModule {
                 } else {
                     // Begin scanning
                     for (int index = 2; index < args.length; index += 2) {
-                        if ((index + 1) > args.length) {
-                            continue;
+                        // A trailing key with no value: "/lwc setup limits Notch
+                        // stone 5 dirt" used to reach args[index + 1] and throw
+                        // ArrayIndexOutOfBoundsException out of the command
+                        // (the guard above compared with ">" instead of ">=").
+                        if (index + 1 >= args.length) {
+                            sender.sendMessage(Colors.Red + "Missing value for \"" + args[index] + "\"");
+                            return;
                         }
 
                         String key = args[index];
@@ -173,7 +178,9 @@ public class LimitsSetup extends JavaModule {
                             }
 
                             if (material == null) {
-                                sender.sendMessage(Colors.Red + "Invalid material/block: \"" + value + "\"!");
+                                // the material is the key; reporting the value
+                                // told the admin about a number that was fine
+                                sender.sendMessage(Colors.Red + "Invalid material/block: \"" + key + "\"!");
                                 return;
                             }
 

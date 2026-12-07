@@ -66,21 +66,34 @@ public class DatabaseSetupModule extends JavaModule {
 
         // attempt to match the database
         Database.Type databaseType = Database.Type.matchType(args[1]);
-        Database.DefaultType = databaseType;
 
+        // the type is assigned only once it is known to be valid: storing a
+        // null match first left DefaultType == null behind, and the very next
+        // "new PhysDB()" (any /lwc admin reload, a backup, ...) then failed with
+        // "Invalid database engine" even though nothing had been converted
         if (databaseType == null) {
             lwc.sendLocale(sender, "lwc.setup.database.invalid");
             return;
         }
 
+        Database.DefaultType = databaseType;
+
         // Immediately convert
         DatabaseMigrator migrator = new DatabaseMigrator();
         PhysDB fromDatabase = lwc.getPhysicalDatabase();
+        Database.Type previousType = fromDatabase.getType();
         lwc.reloadDatabase();
 
         if (migrator.migrate(fromDatabase, lwc.getPhysicalDatabase())) {
             lwc.sendLocale(sender, "lwc.setup.database.success", "type", databaseType.toString());
         } else {
+            // A failed conversion used to keep running on the (empty) new
+            // database for the rest of the session: every protection looked
+            // gone, while core.yml still named the old adapter, so a restart
+            // brought the old data back with no explanation. Go back to the
+            // database the server was actually using.
+            Database.DefaultType = previousType;
+            lwc.reloadDatabase();
             lwc.sendLocale(sender, "lwc.setup.database.failure", "type", databaseType.toString());
             return;
         }

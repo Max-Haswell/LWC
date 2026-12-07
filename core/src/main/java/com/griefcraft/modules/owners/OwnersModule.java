@@ -74,17 +74,42 @@ public class OwnersModule extends JavaModule {
             accessPage = 0;
         }
 
-        // Calculate range
-        int start = (accessPage - 1) * RESULTS_PER_PAGE;
-        int max = start + RESULTS_PER_PAGE;
+        // The page is 1-based and comes from the player's command line: 0, a
+        // negative number or garbage used to produce a negative "start" and a
+        // header like "Showing results -15-15".
+        if (accessPage < 1) {
+            accessPage = 1;
+        }
 
         List<Permission> permissions = protection.getPermissions();
         int numRights = permissions.size();
 
-        // May have only been 2 rows left, or something. Get the real max
-        int realMax = start + permissions.size();
+        // Asking for a page past the end used to show an empty, nonsensical
+        // range (page 5 of 20 rights: "61-20 of 20"). Fall back to the last page.
+        int pages = (numRights + RESULTS_PER_PAGE - 1) / RESULTS_PER_PAGE;
 
-        lwc.sendLocale(player, "lwc.owners.results", "start", start, "max", realMax, "total", numRights);
+        if (pages < 1) {
+            pages = 1;
+        }
+
+        if (accessPage > pages) {
+            accessPage = pages;
+        }
+
+        // Calculate range
+        int start = (accessPage - 1) * RESULTS_PER_PAGE;
+        int max = start + RESULTS_PER_PAGE;
+
+        // The header lists the rows on *this* page (1-based, "1-15"), not
+        // start..start+total: on page 2 of 20 rights it used to claim
+        // "15-35" of 20.
+        int realMax = Math.min(max, numRights);
+
+        if (numRights == 0) {
+            start = 0;
+        }
+
+        lwc.sendLocale(player, "lwc.owners.results", "start", (numRights == 0 ? 0 : start + 1), "max", realMax, "total", numRights);
 
         for (int index = 0; index < max; index++) {
             if ((start + index) >= numRights) {
