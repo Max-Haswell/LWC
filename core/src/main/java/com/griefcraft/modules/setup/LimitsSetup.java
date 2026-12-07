@@ -92,7 +92,10 @@ public class LimitsSetup extends JavaModule {
                         limits.sendLimits(sender, target, found);
                     }
                 } else {
-                    List<LimitsV2.Limit> found = limits.getGroupLimits().get(name);
+                    // groupLimits is keyed lowercase (LimitsV2.loadLimits), so
+                    // "g:Admins" used to answer "Group override not found"
+                    // even though the group was there
+                    List<LimitsV2.Limit> found = limits.getGroupLimits().get(name.toLowerCase());
 
                     if (found == null) {
                         sender.sendMessage(Colors.Red + "Group override not found.");

@@ -353,7 +353,10 @@ public class LimitsModule extends JavaModule {
         // Try the block id now
         int blockLimit = searchPermissionsForInteger(player, PERMISSION_NODE_BLOCK + blockId + ".");
 
-        if (blockLimit != -1) {
+        // -1 means "no node with that prefix". 0 is a perfectly good limit
+        // ("no more of these"), but the old "!= -1" check was right by accident;
+        // spell it out so a 0 is never mistaken for "not found".
+        if (blockLimit >= 0) {
             return blockLimit;
         }
 
