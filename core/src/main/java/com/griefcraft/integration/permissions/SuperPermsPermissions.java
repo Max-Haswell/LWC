@@ -34,7 +34,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class SuperPermsPermissions implements IPermissions {
 
@@ -81,9 +83,59 @@ public class SuperPermsPermissions implements IPermissions {
 
         List<String> groups = new ArrayList<String>();
 
+        if (player == null) {
+            // LimitsV2 asks for the groups of the player it is about to limit,
+            // and a player object can be gone by the time an async task runs
+            return groups;
+        }
+
+        // duplicate names are dropped: the same group can be attached by more
+        // than one plugin (a group and a "*" node, or two permission plugins
+        // during a migration), and everything that consumes this list treats it
+        // as a set of groups
+        Set<String> seen = new LinkedHashSet<String>();
+
         for (PermissionAttachmentInfo pai : player.getEffectivePermissions()) {
-            if (pai.getPermission().startsWith(groupPrefix)) {
-                groups.add(pai.getPermission().substring(groupPrefix.length()));
+            String permission = pai.getPermission();
+
+            if (permission == null || !permission.startsWith(groupPrefix)) {
+                continue;
+            }
+
+            String name = permission.substring(groupPrefix.length());
+
+            // a group is a single node, so "group.admin" is a group but
+            // "group.admin.rank.5" is a node *inside* one. The old code added
+            // the whole tail as a group name, which never matches a group AC
+            // entry or a groups.<name> limit and only wasted lookups
+            if (name.length() == 0 || name.indexOf('.') >= 0 || name.indexOf('*') >= 0) {
+                continue;
+            }
+
+            // The effective list contains the nodes the player has *denied* as
+            // well, as value=false. Adding those turned a group the player was
+            // removed from (a negated node such as {@code group.Builder: false})
+            // into a live membership, i.e. a removed player kept their access
+            // through a group at the chest they no longer belonged to.
+            boolean value;
+
+            try {
+                value = player.hasPermission(permission);
+            } catch (Throwable e) {
+                // a broken permission plugin must not lock anyone out
+                value = pai.getValue();
+            }
+
+            if (!value) {
+                continue;
+            }
+
+            // group AC entries and the groups.<name> limits are matched
+            // case-insensitively (Protection.getAccess uses equalsIgnoreCase,
+            // LimitsV2 lowercases the key), so "group.Builder" and
+            // "group.builder" are one group here as well
+            if (seen.add(name.toLowerCase())) {
+                groups.add(name);
             }
         }
 
