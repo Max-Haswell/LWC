@@ -250,25 +250,46 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
             return true;
         }
 
-        // Match the bottom half of the door
+        // Match the bottom half of the door: the base block is the bottom half,
+        // so the other half is the block above it. The second block here used to
+        // be getRelative(DOWN) - one block BELOW the door - which put an
+        // unrelated block into the protection: it ended up in the cache as part
+        // of this protection (ProtectionCache maps every block of the finder),
+        // and a chest standing under a door became an alias for that door.
         else if (PROTECTABLES_DOORS.contains(aboveBaseBlock.getType())) {
             finder.addBlock(aboveBaseBlock);
-            finder.addBlock(block.getRelative(BlockFace.DOWN));
             findPressurePlate(finder, block);
             return true;
         }
 
-        // Match the top half of the door
+        // Match the top half of the door: the base block is the top half, so
+        // the other half is the block below it (and the base is added already).
         else if (PROTECTABLES_DOORS.contains(baseBlockState.getType())) {
             Block bottomHalf = block.getRelative(BlockFace.DOWN);
 
             finder.addBlock(bottomHalf);
-            finder.addBlock(bottomHalf.getRelative(BlockFace.DOWN));
             findPressurePlate(finder, bottomHalf);
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * The two block heights that make up a door.
+     * <p/>
+     * Taken out of {@link #matches(ProtectionFinder)} so the rule can be tested
+     * without a server: a door is exactly two blocks tall, and the pair is
+     * always (bottom, bottom + 1) regardless of which half was clicked.
+     *
+     * @param baseY   the Y of the clicked block
+     * @param topHalf true if the clicked block is the upper half (bit 0x8)
+     * @return the two Y values of the door, bottom first
+     */
+    public static int[] doorHeights(int baseY, boolean topHalf) {
+        int bottom = topHalf ? baseY - 1 : baseY;
+
+        return new int[]{bottom, bottom + 1};
     }
 
     /**
