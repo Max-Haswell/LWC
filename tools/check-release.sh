@@ -14,5 +14,4 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version="$(cat "$ROOT/VERSION" | tr -d ' \t\r\n')"
 
 echo "Релизная версия: ${version}"
-echo "Артефакты сборки: core/target/LWC-release-${version}.jar"
-echo "                  modules/economy/target/LWC-Economy-release-${version}.jar"
+echo "Артефакт сборки: core/target/LWC-v${version}.jar"

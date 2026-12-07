@@ -11,17 +11,20 @@ We use maven to handle our dependencies.
 * Install [Maven 3](http://maven.apache.org/download.html)
 * Check out this repo and: `mvn clean package`
 
-The core LWC plugin will be found inside `core/target/LWC-release-<version>.jar`
+The core LWC plugin will be found inside `core/target/LWC-v<version>.jar`
 
 Releases
 --------
 
 Releases are built and published automatically by GitHub Actions
 (`.github/workflows/release.yml`) on every push to `master`/`main` (and this
-branch). Each release contains:
+branch). Only the newest release is kept; it contains a single artifact:
 
-* `LWC-release-<version>.jar` — the core plugin
-* `LWC-Economy-release-<version>.jar` — the optional economy module
+* `LWC-v<version>.jar` — the core plugin
+
+The release description is a "Внесённые изменения" table generated from
+`changelog.md` by `tools/release-notes.sh <version>`, so every changelog entry
+shows up in the release.
 
 The workflow verifies the version, builds with JDK 8 and checks the artifact
 (plugin.yml version, main class, bundled integrations, UTF-8 locales) before

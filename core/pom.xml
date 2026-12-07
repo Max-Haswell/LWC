@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.griefcraft</groupId>
         <artifactId>lwc-parent</artifactId>
-        <version>4.5.2</version>
+        <version>4.5.3</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -174,7 +174,7 @@
 
     <build>
         <!-- Release builds land in target/ as LWC-release-<version>.jar -->
-        <finalName>${project.name}-release-${project.version}</finalName>
+        <finalName>${project.name}-v${project.version}</finalName>
         <defaultGoal>clean package</defaultGoal>
 
         <resources>

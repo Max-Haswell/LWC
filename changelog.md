@@ -1,16 +1,16 @@
 ### 4.5.2
 # 4.5.2
+* **FIX**: the project builds again — dead Maven repositories (`md-5`, `mcstats`, `kitteh`) replaced with live ones, dead `bPermissions`/MCStats dependencies removed, locale files kept out of resource filtering
+* **NEW**: releases are built and published automatically on every plugin change (`Release` workflow) with a single artifact, `LWC-v<version>.jar`
+* **NEW**: release notes are generated from this changelog as a "Внесённые изменения" table
 * **FIX**: `StringUtil.capitalizeFirstLetter` threw `ArrayIndexOutOfBoundsException` for strings ending with a space (hit by flag/type names)
-* **NEW**: GitHub Releases are built and published automatically (`Release` workflow): `LWC-release-<version>.jar` + economy module
-* **FIX**: the project builds again — dead Maven repositories (`md-5`, `mcstats`, `kitteh`) replaced, dead `bPermissions`/MCStats dependencies removed, locale files no longer processed by resource filtering
+* **FIX**: `lwc_hu.properties` was not valid UTF-8, which broke the build
 
 ### 4.5.1
 # 4.5.1
-* **NEW**: LWC is now built as a **release** version only (`-SNAPSHOT` is rejected by the build)
+* **NEW**: LWC is built as a **release** version only (`-SNAPSHOT` is rejected by the build)
 * **NEW**: the version is kept in the `VERSION` file and mirrored into all pom files
 * **NEW**: every plugin change bumps the patch version (`tools/version.sh bump`, git `pre-commit` hook via `tools/install-git-hooks.sh`); e.g. `4.5.0` → `4.5.1`
-* **NEW**: release artifacts are named `LWC-release-<version>.jar` / `LWC-Economy-release-<version>.jar`
-* **FIX**: `VERSION` (4.4.0) and the poms (4.5.0-SNAPSHOT) no longer disagree — the release is `4.5.1`
 
 ### 4.3.1
 # 4.3.1

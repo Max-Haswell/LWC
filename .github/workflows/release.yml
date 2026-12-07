@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Only the newest release matters: a new push supersedes an in-flight build
+concurrency:
+  group: release
+  cancel-in-progress: true
+
 jobs:
   release:
     name: Build & release ${{ github.ref_name }}
@@ -33,21 +38,36 @@ jobs:
         id: version
         run: echo "version=$(tr -d ' \t\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare artifacts
+      - name: Prepare artifact
         run: |
           version="${{ steps.version.outputs.version }}"
           mkdir -p release
-          # core jar (LWC-release-<version>.jar) and the optional economy module
-          cp core/target/LWC-release-"${version}".jar release/
-          if [ -f modules/economy/target/LWC-Economy-release-"${version}".jar ]; then
-            cp modules/economy/target/LWC-Economy-release-"${version}".jar release/
-          fi
+          # single artifact per release
+          cp core/target/LWC-v"${version}".jar release/LWC-v"${version}".jar
           ls -la release/
+
+      - name: Generate release notes
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          {
+            echo "## Внесённые изменения"
+            echo
+            tools/release-notes.sh "$version"
+            echo
+            echo "## Установка"
+            echo
+            echo "1. Скачайте \`LWC-v${version}.jar\` ниже."
+            echo "2. Положите файл в папку \`plugins/\` вашего сервера."
+            echo "3. Перезапустите сервер."
+            echo
+            echo "*Сборка: \`${GITHUB_SHA}\`.*"
+          } > release/notes.md
+          cat release/notes.md
 
       - name: Verify artifact
         run: |
           version="${{ steps.version.outputs.version }}"
-          jar="release/LWC-release-${version}.jar"
+          jar="release/LWC-v${version}.jar"
 
           test -s "$jar"
 
@@ -62,7 +82,7 @@ jobs:
             unzip -p "$jar" "lang/lwc_${locale}.properties" | iconv -f UTF-8 -t UTF-8 > /dev/null
           done
 
-          echo "Artifact LWC-release-${version}.jar verified"
+          echo "Artifact LWC-v${version}.jar verified"
 
       - name: Publish GitHub release
         env:
@@ -71,13 +91,21 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           tag="v${version}"
 
+          # keep exactly one release: this is the only one that is published
+          for existing in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$existing" != "$tag" ]; then
+              echo "Removing superseded release $existing"
+              gh release delete "$existing" --yes --cleanup-tag
+            fi
+          done
+
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists, uploading/refreshing assets"
-            gh release upload "$tag" release/*.jar --clobber
+            gh release edit "$tag" --title "LWC ${version}" --notes-file release/notes.md
+            gh release upload "$tag" "release/LWC-v${version}.jar" --clobber
           else
-            gh release create "$tag" release/*.jar \
+            gh release create "$tag" "release/LWC-v${version}.jar" \
               --title "LWC ${version}" \
               --target "$GITHUB_SHA" \
-              --notes "LWC release ${version}. Built automatically from ${GITHUB_SHA}." \
+              --notes-file release/notes.md \
               --latest
           fi
