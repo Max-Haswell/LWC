@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# Хук: после успешного коммита сбрасывает отметку о версии, чтобы
+# следующий коммит с изменениями плагина снова поднял патч-версию.
+#
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+MARKER="$(git rev-parse --git-path lwc-version)"
+
+if [ -f "$ROOT/$MARKER" ]; then
+    rm -f "$ROOT/$MARKER"
+elif [ -f "$MARKER" ]; then
+    rm -f "$MARKER"
+fi

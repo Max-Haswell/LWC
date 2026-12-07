@@ -7,8 +7,14 @@
     <name>LWC</name>
     <url>getlwc.org</url>
     <packaging>pom</packaging>
-    <version>4.5.0-SNAPSHOT</version>
+    <version>4.5.1</version>
+    <description>LWC release build (version is bumped on every plugin change)</description>
 
+    <!--
+        LWC always builds a RELEASE version (never -SNAPSHOT).
+        The single source of truth is the VERSION file; every change to the plugin
+        bumps the patch version with: tools/version.sh bump
+    -->
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
@@ -37,7 +43,26 @@
         <plugins>
             <plugin>
                 <artifactId>maven-antrun-plugin</artifactId>
+                <version>1.7</version>
                 <executions>
+                    <!-- Release guard: LWC must never build a -SNAPSHOT -->
+                    <execution>
+                        <id>enforce-release-version</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <tasks>
+                                <fail message="LWC is built as a RELEASE only: ${project.version} is not a release version. Run tools/version.sh ensure-release (or tools/version.sh bump).">
+                                    <condition>
+                                        <contains string="${project.version}" substring="SNAPSHOT" />
+                                    </condition>
+                                </fail>
+                            </tasks>
+                        </configuration>
+                    </execution>
+
                     <execution>
                         <phase>generate-resources</phase>
                         <goals>
@@ -45,7 +70,7 @@
                         </goals>
                         <configuration>
                             <tasks>
-                                <echo>Building LWC Version=[${project.version}] MC=[${minecraft.version}]</echo>
+                                <echo>Building LWC RELEASE Version=[${project.version}] MC=[${minecraft.version}]</echo>
                             </tasks>
                         </configuration>
                     </execution>

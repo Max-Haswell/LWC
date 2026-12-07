@@ -1,7 +1,9 @@
 language: java
-jdk: oraclejdk7
+jdk: oraclejdk8
 install: true
-script: mvn -Dmaven.javadoc.skip=true clean install
+script:
+  - tools/check-release.sh
+  - mvn -Dmaven.javadoc.skip=true clean install
 notifications:
   webhooks:
     urls:

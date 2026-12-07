@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#
+# Хук: один раз на коммит, если в коммит попадают изменения плагина
+# (код, ресурсы, конфигурация сборки) — поднимает патч-версию релиза.
+#
+# Установка (локально, для этого клона):
+#   tools/install-git-hooks.sh
+#
+# Сознательный обход (когда версию поднимать не нужно):
+#   git commit --no-verify ...
+#
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+VERSION_SCRIPT="$ROOT/tools/version.sh"
+VERSION_FILE="$ROOT/VERSION"
+
+# Всё, что относится к самому плагину: исходники, ресурсы, pom-файлы.
+# Изменения только документации/CI версию не трогают.
+PLUGIN_PATHS='^(core/src/|modules/.*/src/|core/pom\.xml|pom\.xml|modules/.*/pom\.xml)'
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACMRD)"
+
+if [ -z "$staged_files" ]; then
+    exit 0
+fi
+
+if ! printf '%s\n' "$staged_files" | grep -Eq "$PLUGIN_PATHS"; then
+    exit 0
+fi
+
+# Версия уже поднята для этой ревизии (например, повторный commit после amend)?
+MARKER="$(git rev-parse --git-path lwc-version)"
+staged_version="$(git show :VERSION 2>/dev/null | tr -d ' \t\r\n' || true)"
+
+if [ -f "$MARKER" ] && [ -n "$staged_version" ] && [ "$(tr -d ' \t\r\n' < "$MARKER")" = "$staged_version" ]; then
+    exit 0
+fi
+
+"$VERSION_SCRIPT" bump
+git add "$VERSION_FILE" pom.xml core/pom.xml modules/economy/pom.xml
+# staged VERSION теперь равен поднятой версии — отметка станет актуальной
+"$VERSION_SCRIPT" mark-version
+
+printf 'LWC: версия поднята до %s (%s)\n' "$(cat "$VERSION_FILE")" "release"
