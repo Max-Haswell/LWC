@@ -53,6 +53,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -208,6 +209,59 @@ public class LWCPlayerListener implements Listener {
         }
     }
 */
+
+    /**
+     * Last line of defence for containers.
+     * <p/>
+     * The interaction handler already cancels the click, but a player who holds
+     * the right mouse button and spams shift can get a vanilla open through in
+     * the same tick (issues #922, #945, #974): the client believes it opened the
+     * chest and the server then syncs that to everyone nearby. Blocking the
+     * inventory itself stops the screen from ever appearing, regardless of what
+     * the click handler managed to do.
+     *
+     * @param event
+     */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        if (!LWC.ENABLED || !(event.getPlayer() instanceof Player)) {
+            return;
+        }
+
+        LWC lwc = plugin.getLWC();
+        Player player = (Player) event.getPlayer();
+        InventoryHolder holder;
+
+        try {
+            holder = event.getInventory().getHolder();
+        } catch (AbstractMethodError e) {
+            return;
+        }
+
+        if (!(holder instanceof BlockState)) {
+            return;
+        }
+
+        Block block = ((BlockState) holder).getBlock();
+
+        if (!lwc.isProtectable(block)) {
+            return;
+        }
+
+        Protection protection = lwc.findProtection(block.getLocation());
+
+        if (protection == null) {
+            return;
+        }
+
+        if (lwc.canAccessProtection(player, protection)) {
+            return;
+        }
+
+        event.setCancelled(true);
+        lwc.sendLocale(player, protection.getType() == Protection.Type.PASSWORD ? "protection.general.locked.password"
+                : "protection.general.locked.private", "block", LWC.materialToString(block), "owner", protection.getOwner());
+    }
 
     @EventHandler
     public void onPlayerInteract(PlayerInteractEvent event) {
