@@ -1,0 +1,236 @@
+# Задание агенту HaswellCore: совместимость с LWC (1.7.10)
+
+Проверка выполнена не «на глаз»: LWC собран против API ядра (764 класса), каждый
+класс загружен в JVM с этим API, проверены 911 ссылок на `org.bukkit.*` и все
+20 обработчиков событий. **Код LWC совместим с ядром полностью — расхождений нет.**
+
+Ниже — что осталось. Сначала важное: **первый пункт прошлой ревизии этого
+документа оказался ошибкой, и его надо не выполнять, а не делать** (см. раздел
+«Снято с ядра»). Действующих пунктов к ядру — три, из них один санитарный.
+
+Воспроизведение (из репозитория LWC):
+
+```bash
+# склонирует ядро, соберёт API, скомпилирует LWC против него,
+# проверит байткод и обработчики
+tools/verify-haswellcore.sh
+
+# отдельно: загрузка главных классов плагинов из core/lib/plugins против API ядра
+tools/check-integrations.py <api-classes-dir>
+```
+
+---
+
+## Снято с ядра: `JavaPlugin.getLogger()` — НЕ дефект ядра
+
+Раньше здесь стоял пункт «убрать `final` у `JavaPlugin.getLogger()`, иначе не
+грузится Towny 0.74». Проверка показала, что требовать этого от ядра нельзя.
+
+**Что установлено фактически**
+
+| Проверка | Команда/источник | Результат |
+|---|---|---|
+| `final` добавлен в апстрим Bukkit | `gh api repos/Bukkit/Bukkit/commits/5bc7c5ad` (13.11.2012, «Make some JavaPlugin methods final. Fixes BUKKIT-2916») | `+ public final Logger getLogger()` |
+| набор `final` в ядре | `grep -n "public final" bukkit/.../JavaPlugin.java` | 9 методов: `getDataFolder`, `getPluginLoader`, `getServer`, `isEnabled`, `getDescription`, `isInitialized`, `isNaggable`, `setNaggable`, `getLogger` |
+| тот же набор в апстриме `1.7.9-R0.2` | `gh api .../JavaPlugin.java?ref=1.7.9-R0.2` | **строка в строку совпадает** (те же 9 методов, те же строки 100–477) |
+| `final` в тегах апстрима | `1.4.7-R1.0` (2013), `1.5.2-R1.0`, `1.6.2-R0.1`, `1.7.2`, `1.7.9-R0.2` | `final` есть во **всех**; без `final` — только `1.3.2-R3.0` (28.10.2012) и старше |
+
+То есть `final` — наследие upstream, ядро его не добавляло.
+
+**Почему тогда падает Towny 0.74**
+
+Towny 0.74.0 собран в августе 2011 (`plugin.yml`, даты классов 2011-08-15,
+major байткода 50) на Bukkit **1.3.x**, где `getLogger()` ещё не был `final`.
+Байткод `com.palmergames.bukkit.towny.Towny` (проверено дизассемблером jawa):
+
+```
+acc=0x0001 getLogger()Ljava/util/logging/Logger;   // свои поля logger + int access=0
+   aload_0; getfield logger; areturn
+acc=0x0001 setupLogger()V
+```
+
+Towny не вызывает `super.getLogger()`, он возвращает **своё** поле
+`java.util.logging.Logger` из `Logger.getLogger("Minecraft.Towny")`. Это
+осознанный дизайн 2011 года, а не ошибка. Итог: **Towny 0.74 нельзя загрузить
+ни на CraftBukkit 1.7.10, ни на Spigot 1.7.10, ни на HaswellCore** — ограничение
+плагина. Оно не лечится правкой ядра, кроме возврата `final`-исключения, что
+сломает контракт API для всех остальных.
+
+**Рекомендация (решение за владельцем ядра, ничего не делаем)**
+
+* ничего в коде не менять;
+* при желании — строка в `docs/compatibility.md`: «Towny 0.74.0 (2011) не грузится
+  на 1.7.10 ни на одном форке: переопределяет `final JavaPlugin#getLogger()`,
+  добавленный в Bukkit 1.4.x. Нужен Towny ≥ 0.80 или форк с исправленным
+  логгером».
+
+**Побочная находка на стороне LWC (исправляется у нас, не в ядре)**
+
+В LWC два почти идентичных модуля Towny: живой
+`com.griefcraft.modules.pluginsupport.Towny` (регистрируется в `LWC#registerCoreModules`)
+и мёртвый дубликат `com.griefcraft.modules.towny.TownyModule` — на него нет ни одной
+ссылки ни в исходниках, ни в байткоде. Дубликат удаляется в LWC 4.5.8.
+
+---
+
+## 1. Нет устаревших Event-API классов, которые всё ещё используют старые плагины
+
+**Симптом** (на примере BOSEconomy 0.7.2, Essentials 2.5.7, PermissionsBukkit 1.1
+из `core/lib/plugins` LWC — все собраны в 2011 году)
+
+```
+ClassNotFoundException: org.bukkit.event.player.PlayerListener
+ClassNotFoundException: org.bukkit.event.server.ServerListener
+ClassNotFoundException: org.bukkit.util.config.ConfigurationNode
+```
+
+**Причина**
+
+Это API Bukkit 1.1–1.3, удалённое из апстрима задолго до 1.7.10: в теге
+`1.4.7-R1.0` файлов `PlayerListener.java`, `ServerListener.java`,
+`util/config/ConfigurationNode.java` уже нет (`gh api … ?ref=1.4.7-R1.0` → 404).
+Кто именно требует: `BOSEconomy` — `PlayerListener`; `Essentials` — `PlayerListener`,
+`ServerListener` и `util.config.Configuration`; `PermissionsBukkit` —
+`util.config.Configuration`/`ConfigurationNode` и `PlayerListener`.
+В ядре они тоже отсутствуют, но `PlayerChatEvent` и остальные legacy-события
+**на месте** — не хватает только базовых классов слушателей и старого
+`Configuration`.
+
+**Что сделать (приоритет низкий, решение за владельцем ядра)**
+
+Вариант A (по умолчанию) — ничего не делать, зафиксировать в
+`docs/compatibility.md`, что плагины, собранные под Bukkit ≤ 1.3, на ядре не
+грузятся, и указать замены (BOSEconomy → iConomy/Vault, PermissionsBukkit → PEX).
+
+Вариант B — вернуть минимальные `@Deprecated`-обёртки:
+
+| Класс | Мин. набор |
+|---|---|
+| `org.bukkit.event.player.PlayerListener` | пустой базовый класс. Важно: в 1.7.10 `PlayerChatEvent` и остальные наследуются от `PlayerEvent extends Event`, а не от `PlayerListener`, поэтому базовый класс нужен только ради `instanceof`/`extends` в старых плагинах; события до них всё равно дойдут только через диспетчеризацию |
+| `org.bukkit.event.server.ServerListener` | пустой базовый класс для `PluginEnableEvent`/`PluginDisableEvent` |
+| `org.bukkit.util.config.Configuration` + `ConfigurationNode` | `load()`, `save()`, `getKeys(String)`, `getString/getInt/getBoolean/getList(String, def)` |
+
+Вариант B рискованный: обработчики старого API требуют диспетчеризации
+`PlayerListener`-подписчиков (`SimplePluginManager` должен вызывать их методы
+через рефлексию), иначе плагины загрузятся, но события не получат. Если делать —
+только вместе с регистрацией таких слушателей и отдельным тестом.
+
+**Проверка** — `tools/check-integrations.py` из LWC покажет статус по всем jar'ам
+из `core/lib/plugins`:
+
+```bash
+tools/check-integrations.py <api-classes-dir>
+```
+
+---
+
+## 2. `BoundingBox` и `RayTraceResult` не компилируются: нет `NumberConversions.checkFinite`
+
+**Симптом**
+
+```
+ERROR in org/bukkit/util/BoundingBox.java (at line 181)
+    NumberConversions.checkFinite(x1, "x1 not finite");
+    ^^^^^^^^^^^^^^
+The method checkFinite(double, String) is undefined for the type NumberConversions
+```
+
+Сейчас не проявляется: ни ядро, ни LWC эти классы не грузят. Но классы лежат в
+API и **не входят в сборку** — `tools/verify-haswellcore.sh` вынужден их
+исключать (`grep -v -e BoundingBox.java -e RayTraceResult.java`), поэтому 764
+класса в проверке — это API без них. Класс, который нельзя скомпилировать,
+нельзя и использовать.
+
+**Причина**
+
+`org/bukkit/util/NumberConversions.java` не содержит `checkFinite(double, String)`
+и `checkFinite(float, String)`, которые вызывают `BoundingBox` и
+`RayTraceResult`. В апстриме таких методов тоже нет (это бэкпорт из 1.9+), то есть
+классы скопированы без своей зависимости.
+
+**Что сделать** — добавить в `NumberConversions`:
+
+```java
+public static void checkFinite(double d, String message) {
+    if (Double.isNaN(d) || Double.isInfinite(d)) {
+        throw new IllegalArgumentException(message);
+    }
+}
+
+public static void checkFinite(float d, String message) {
+    if (Float.isNaN(d) || Float.isInfinite(d)) {
+        throw new IllegalArgumentException(message);
+    }
+}
+```
+
+Альтернатива, если классы не нужны: удалить `BoundingBox.java` и
+`RayTraceResult.java` из `bukkit/src/main/java` — тогда в API не будет
+некомпилируемых классов, и из `verify-haswellcore.sh` можно убрать исключение.
+Также у этих двух классов `import org.jetbrains.annotations.*`, которых нет в
+зависимостях `bukkit` — при сборке они тоже требуют стабов.
+
+**Проверка**
+
+```bash
+# в наборе исходников ядра больше нет ошибок компиляции:
+grep -c "ERROR in" <лог компиляции bukkit/src/main/java>
+# ожидается 0 — и в tools/verify-haswellcore.sh больше не нужен grep -v
+```
+
+---
+
+## 3. `PluginDescriptionFile#getClassLoaderOf()` помечен `@Deprecated unused`
+
+**Симптом** — не ошибка, а расхождение документации с поведением: ключ
+`class-loader-of:` парсится (`PluginDescriptionFile:947`) и сериализуется
+(`:1085`), но единственное чтение — сам геттер, помеченный `@Deprecated unused`
+(`:864–869`). `PluginClassLoader` его не читает. LWC-Economy (второй jar,
+`modules/economy`) объявляет `class-loader-of: LWC`.
+
+Сегодня это **не блокирует** работу LWC на ядре: Cauldron держит общий реестр
+классов (`JavaPluginLoader.classes`), поэтому когда LWC-Economy грузится после
+LWC, классы `com.griefcraft.*` находятся через `getClassByName()`. Проверено по
+байткоду: `PluginClassLoader.findClass` вызывает `loader.getClassByName(name)`
+и попадает в общий реестр.
+
+**Что сделать** — на выбор:
+
+* **A (предпочтительно):** реализовать `class-loader-of` в
+  `JavaPluginLoader.loadPlugin` — при загрузке плагина передавать в
+  `PluginClassLoader` родителем загрузчик указанного плагина вместо общего.
+* **B:** убрать `@Deprecated unused` и добавить в `docs/config-files.md`
+  примечание, что ключ игнорируется, а общий реестр классов его заменяет.
+* **C:** ничего не делать — LWC-Economy работает и без этого. Учтите, что ключ
+  унаследован от upstream 1.7.9 дословно (там он тоже `@Deprecated unused`).
+
+**Проверка для варианта A** — собрать два тестовых плагина, где второй
+обращается к классу первого, которого нет в общем реестре (например, грузится
+раньше), и убедиться, что `NoClassDefFoundError` больше не возникает.
+
+---
+
+## Что менять в ядре НЕ нужно (проверено)
+
+| Проверка | Результат |
+|---|---|
+| 60 импортируемых классов `org.bukkit.*` | все есть в ядре |
+| 26 классов событий | все есть, включая `InventoryMoveItemEvent` (`event.inventory`) и `StructureGrowEvent` (`event.world`) |
+| 20 `@EventHandler` из LWC | все привязаны к существующим событиям |
+| 26 `Material.*` (`HOPPER`, `TRAPPED_CHEST`, `ENDER_CHEST`) | все есть |
+| 911 ссылок методов/полей `org.bukkit.*` | 0 расхождений |
+| Рантайм-загрузка всех 247 классов LWC | 0 ошибок |
+| `getBukkitVersion()` = `1.7.10-R0.1-SNAPSHOT` | LWC видит API 7 и отключает 1.8-only правки |
+| UTF-8 локали и конфиги | читаются/пишутся явным UTF-8, от `file.encoding` не зависят |
+| `JavaPlugin` набор `final`-методов | совпадает с upstream 1.7.9-R0.2 — правки не нужны (см. «Снято с ядра») |
+
+Интеграции LWC на ядре (проверено загрузкой главных классов):
+
+| Интеграция | Статус |
+|---|---|
+| WorldGuard 5.0-alpha8, WorldEdit 4.3 | ✅ грузится |
+| Vault | ✅ грузится |
+| PermissionsEx 1.13 | ✅ грузится |
+| Heroes, MobArena, Showcase, iConomy5/6, CreeperHeal | ✅ грузятся |
+| Towny 0.74 / Towny_Advanced 0.76.3.1 | ❌ ограничение плагина (2011, см. «Снято с ядра») — **не правится в ядре** |
+| BOSEconomy, Essentials, PermissionsBukkit (версии из `lib/plugins`) | ❌ пункт 1 |
