@@ -83,8 +83,14 @@ jobs:
           unzip -l "$jar" | grep -q "com/mysql/cj/jdbc/Driver.class"
           unzip -p "$jar" META-INF/MANIFEST.MF | grep -qi "Implementation-Version: ${version}"
           # the plugin must stay loadable on 1.7.10 servers (HaswellCore / Thermos):
-          # no API newer than Java 8 bytecode and no 1.8-only Bukkit classes
-          unzip -p "$jar" com/griefcraft/lwc/LWCPlugin.class | od -An -tu1 -j6 -N2 | tr -s ' ' | grep -q " 52"
+          # bytecode must not be newer than Java 8 (major 52) and the jar must not
+          # reference 1.8-only Bukkit classes
+          major=$(unzip -p "$jar" com/griefcraft/lwc/LWCPlugin.class | od -An -tu1 -j7 -N1 | tr -d ' ')
+          echo "Bytecode major version: $major"
+          if [ -z "$major" ] || [ "$major" -gt 52 ]; then
+            echo "::error::Bytecode major version $major is newer than Java 8 (52)"
+            exit 1
+          fi
           if unzip -l "$jar" | grep -qE "org/bukkit/(Material|Block|entity)/.*BlockData"; then
             echo "::error::1.8+ only Bukkit classes found in the artifact"
             exit 1
