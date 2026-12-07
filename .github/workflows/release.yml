@@ -44,6 +44,26 @@ jobs:
           fi
           ls -la release/
 
+      - name: Verify artifact
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          jar="release/LWC-release-${version}.jar"
+
+          test -s "$jar"
+
+          # the plugin descriptor must carry the release version
+          unzip -p "$jar" plugin.yml | grep -qx "version: ${version}"
+          # main class and bundled integrations must be present
+          unzip -l "$jar" | grep -q "com/griefcraft/lwc/LWCPlugin.class"
+          unzip -l "$jar" | grep -q "org/mcstats/Metrics.class"
+          unzip -l "$jar" | grep -q "net/milkbowl/vault/economy/Economy.class"
+          # locales must be valid UTF-8 (no mojibake after resource handling)
+          for locale in en ru hu; do
+            unzip -p "$jar" "lang/lwc_${locale}.properties" | iconv -f UTF-8 -t UTF-8 > /dev/null
+          done
+
+          echo "Artifact LWC-release-${version}.jar verified"
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
