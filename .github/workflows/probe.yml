@@ -11,24 +11,17 @@ jobs:
           distribution: temurin
           java-version: '8'
           cache: maven
-      - name: Build and inspect
+      - name: Inspect
         run: |
-          mvn -B -q -Dmaven.javadoc.skip=true clean package > /dev/null 2>&1
-          jar=$(ls core/target/LWC-v*.jar)
-          {
-            echo "### $jar ($(du -h "$jar" | cut -f1))"
-            echo '```'
-            echo "-- sqlite driver --"
-            unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|org/sqlite/native/Linux/x86_64/" | awk '{print $4}'
-            echo "-- mysql driver --"
-            unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver" | awk '{print $4}'
-            echo "-- manifest --"
-            unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i Implementation-Version
-            echo "-- plugin.yml --"
-            unzip -p "$jar" plugin.yml | head -4
-            echo "-- old dead host in Updater.class: --"
-            unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "update.griefcraft.com"
-            echo "-- new update feed --"
-            unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -oE "https://[a-z./A-Z0-9-]*(github)[a-zA-Z./0-9-]*" | sort -u
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          mvn -B -q -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
+          echo "build exit=$?"
+          jar=$(ls core/target/LWC-v*.jar 2>/dev/null | head -1)
+          echo "jar=$jar"
+          if [ -z "$jar" ]; then tail -20 /tmp/build.log; exit 0; fi
+          echo "== sqlite =="; unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|native/Linux/x86_64/" | awk '{print $4}' | head -5
+          echo "== mysql =="; unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver" | awk '{print $4}'
+          echo "== manifest =="; unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i Implementation-Version || echo "NO VERSION IN MANIFEST"
+          echo "== old host refs =="; unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "update.griefcraft.com"
+          echo "== new feed =="; unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep "github" | head -3
+          exit 0
