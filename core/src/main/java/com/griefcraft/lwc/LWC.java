@@ -423,8 +423,12 @@ public class LWC {
      * @return
      */
     public Block findAdjacentDoubleChest(Block block) {
-        if (!DoubleChestMatcher.PROTECTABLES_CHESTS.contains(block.getType())) {
-            throw new UnsupportedOperationException("findAdjacentDoubleChest() cannot be called on a: " + block.getType());
+        // a modded block (or one in an unloaded chunk) has no Material, and
+        // contains(null) makes a HashSet search dereference null if the set has
+        // buckets - so answer "no double chest" instead of throwing out of a
+        // block interaction
+        if (block == null || block.getType() == null || !DoubleChestMatcher.PROTECTABLES_CHESTS.contains(block.getType())) {
+            return null;
         }
 
         return findAdjacentBlock(block, block.getType());
@@ -2086,6 +2090,37 @@ public class LWC {
     }
 
     /**
+     * Copy as many stacks as fit into the target array.
+     * <p/>
+     * Split out of {@link #mergeInventories(List)} so the bounds handling can be
+     * tested without a server. The old loop wrote straight into the array with
+     * an unchecked index, and on the 55th item the catch block around it called
+     * mergeInventories() again with the same arguments - the same exception,
+     * forever, i.e. a StackOverflowError instead of a result.
+     *
+     * @param target   the array to fill
+     * @param contents the stacks to copy, may be null
+     * @param index    the first free slot
+     * @return the next free slot (== target.length when the array is full)
+     */
+    static int copyStacks(ItemStack[] target, ItemStack[] contents, int index) {
+        if (target == null || contents == null) {
+            return index;
+        }
+
+        for (ItemStack stack : contents) {
+            if (index >= target.length) {
+                return index;
+            }
+
+            target[index] = stack;
+            index++;
+        }
+
+        return index;
+    }
+
+    /**
      * Merge inventories into one
      *
      * @param blocks
@@ -2095,23 +2130,31 @@ public class LWC {
         ItemStack[] stacks = new ItemStack[54];
         int index = 0;
 
-        try {
-            for (Block block : blocks) {
-                if (!(block.getState() instanceof InventoryHolder)) {
-                    continue;
-                }
+        if (blocks == null) {
+            return stacks;
+        }
 
-                InventoryHolder holder = (InventoryHolder) block.getState();
-                Inventory inventory = holder.getInventory();
-
-                // Add all the items from this inventory
-                for (ItemStack stack : inventory.getContents()) {
-                    stacks[index] = stack;
-                    index++;
-                }
+        for (Block block : blocks) {
+            if (block == null || !(block.getState() instanceof InventoryHolder)) {
+                continue;
             }
-        } catch (Exception e) {
-            return mergeInventories(blocks);
+
+            InventoryHolder holder = (InventoryHolder) block.getState();
+            Inventory inventory = holder.getInventory();
+
+            // Add all of the items from this inventory.
+            //
+            // The index has to be checked against the array: this used to throw
+            // ArrayIndexOutOfBoundsException on the 55th item, and the catch
+            // block below then called the method again with the same arguments -
+            // the same exception, forever, until the stack overflowed. A double
+            // chest holds 54 slots, so one full double chest plus a hopper is
+            // enough to reach it.
+            index = copyStacks(stacks, inventory.getContents(), index);
+
+            if (index >= stacks.length) {
+                return stacks;
+            }
         }
 
         return stacks;

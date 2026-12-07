@@ -1111,8 +1111,14 @@ public class PhysDB extends Database {
             }
 
             // Attempt to parse flags
+            //
+            // This tested `rights` instead of `flags`: a row with no rights at
+            // all but with flags (the usual "/lwc flag magnet on" on a chest
+            // with no access list) threw ClassCastException on
+            // (JSONArray) flags below - caught nowhere, so the whole protection
+            // failed to load and nothing said why.
             Object flags = root.get("flags");
-            if (flags != null && (rights instanceof JSONArray)) {
+            if (flags != null && (flags instanceof JSONArray)) {
                 JSONArray array = (JSONArray) flags;
 
                 for (Object node : array) {
