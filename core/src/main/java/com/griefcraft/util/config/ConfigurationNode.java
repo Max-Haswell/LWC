@@ -105,6 +105,19 @@ public class ConfigurationNode {
      */
     @SuppressWarnings("unchecked")
     public void setProperty(String path, Object value) {
+        // getProperty() memoises two kinds of entries: the exact path, and the
+        // *intermediate* map when a deeper path is resolved. Writing a value
+        // without dropping the memoised map made the API half-apply itself:
+        // MapModule added Hoppers to optional.blacklistedBlocks, saved core.yml
+        // correctly, and the running server kept answering with the old list,
+        // because reading "optional.blacklistedBlocks" caches the whole
+        // "optional" map and later reads hand out that stale copy.
+        //
+        // Dropping the whole (small) cache after a write is simpler to reason
+        // about than working out which prefixes it invalidates, and it is what
+        // removeProperty() should have been doing as well.
+        cache.clear();
+
         if (!path.contains(".")) {
             root.put(path, value);
             return;
@@ -526,7 +539,9 @@ public class ConfigurationNode {
      */
     @SuppressWarnings("unchecked")
     public void removeProperty(String path) {
-        cache.remove(path);
+        // same reason as setProperty(): dropping only the exact path left the
+        // memoised parent map holding the entry that was just deleted
+        cache.clear();
         if (!path.contains(".")) {
             root.remove(path);
             return;

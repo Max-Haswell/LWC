@@ -203,9 +203,11 @@ public class Configuration extends ConfigurationNode {
      */
     public void load(File file) {
         try {
-            cache.clear();
             load(new FileInputStream(file));
         } catch (IOException e) {
+            // read() is never reached here, so drop the cache ourselves:
+            // otherwise the old values would survive next to an empty root
+            cache.clear();
             root = new HashMap<String, Object>();
         }
     }
@@ -242,6 +244,16 @@ public class Configuration extends ConfigurationNode {
 
     @SuppressWarnings("unchecked")
     private void read(Object input) throws ConfigurationException {
+        // Every value read through getProperty() is memoised in `cache`, and the
+        // memo is checked BEFORE the freshly loaded root. It has to be dropped
+        // whenever `root` is replaced, otherwise a reload re-reads the file and
+        // keeps answering with the values of the previous one for every key that
+        // has been read once - the change would look saved and ignored at the
+        // same time. Clearing it up front also covers the failure path below and
+        // callers of load(InputStream), which used to write `root` behind the
+        // back of the cache.
+        cache.clear();
+
         try {
             if (null == input) {
                 root = new HashMap<String, Object>();
@@ -249,6 +261,7 @@ public class Configuration extends ConfigurationNode {
                 root = (Map<String, Object>) input;
             }
         } catch (ClassCastException e) {
+            root = new HashMap<String, Object>();
             throw new ConfigurationException("Root document must be an key-value structure");
         }
     }
