@@ -1,12 +1,17 @@
 # Задание агенту HaswellCore: совместимость с LWC (1.7.10)
 
 Проверка выполнена не «на глаз»: LWC собран против API ядра (759 классов), каждый
-класс загружен в JVM с этим API, проверены 906 ссылок на `org.bukkit.*` и все
-20 обработчиков событий. **Код LWC совместим с ядром полностью — расхождений нет.**
+из **247** классов LWC загружен в JVM с этим API, проверены **973** ссылки на
+`org.bukkit.*` и все **26** обработчиков событий. **Код LWC совместим с ядром
+полностью — расхождений нет.**
+
+С 4.5.17 добавлена защита **сущностей** (рамки, картины, вагонетки с сундуком),
+она опирается на события ядра; проверено по патчам, что ядро их действительно
+публикует — см. раздел «События для защиты сущностей».
 
 Ниже — что осталось. Сначала важное: **первый пункт прошлой ревизии этого
 документа оказался ошибкой, и его надо не выполнять, а не делать** (см. раздел
-«Снято с ядра»). Действующих пунктов к ядру — три, из них один санитарный.
+«Снято с ядра»). Действующих пунктов к ядру — два, оба необязательные.
 
 Воспроизведение (из репозитория LWC):
 
@@ -122,6 +127,11 @@ ClassNotFoundException: org.bukkit.util.config.ConfigurationNode
 tools/check-integrations.py <api-classes-dir>
 ```
 
+**Статус приоритета: снят.** Владелец LWC решил, что ради трёх плагинов 2011
+года возвращать в ядро удалённый API Bukkit ≤ 1.3 не нужно: LWC их не требует,
+замены есть (BOSEconomy → iConomy/Vault, PermissionsBukkit → PEX). Пункт оставлен
+как справка, а не как задание.
+
 ---
 
 ## 2. `BoundingBox` и `RayTraceResult` не компилируются: нет `NumberConversions.checkFinite`
@@ -210,23 +220,42 @@ LWC, классы `com.griefcraft.*` находятся через `getClassByNa
 
 ---
 
-## 4. `EntityInteractEvent` не вызывается ни для кого — жители открывают запертые двери
+## 4. `EntityInteractEvent` для дверей — проверено по патчам, правка ядру НЕ нужна
 
 **Симптом.** С `protections.allowEntityInteract: false` жители всё равно
 открывают деревянные двери под защитой LWC (upstream #958, #764).
 `LWCEntityListener.entityInteract` в плагине написан и корректен, но
 никогда не срабатывает.
 
-**Причина (в ядре).** Класс
-`bukkit/src/main/java/org/bukkit/event/entity/EntityInteractEvent.java`
-существует, но в `CraftEventFactory` нет ни одного метода, который его
-создаёт: `grep -n "EntityInteract" src/` по всему дереву ядра даёт только
-сам файл события и javadoc. Для сравнения, `callEntityBreakDoorEvent`
-(строка 729) и `callPlayerInteractEvent` (171, 178) есть. В результате
-событие не доходит до `HandlerList` и плагин физически не может на него
-отреагировать. Это не «плагин не слушает» — событие не публикуется.
+**Что установлено при повторной проверке (4.5.19).** Предыдущая ревизия этого
+документа утверждала, что событие не публикуется ниоткуда. Это верно только
+частично, и вывод был неверным:
 
-**Правка (в ядре, `src/main/java/org/bukkit/craftbukkit/v1_7_R4/`):**
+`EntityInteractEvent` (bukkit-овский, `org.bukkit.event.entity`) ядро
+**публикует** — но только там, где его публикует CraftBukkit: кнопки, нажимные
+плиты, грядки, красная пыль, tripwire (`patches/net/minecraft/block/BlockButton.java.patch`,
+`BlockPressurePlate`, `BlockPressurePlateWeighted`, `BlockFarmland`,
+`BlockRedstoneOre`, `BlockTripWire`). Именно это нужно `LWCEntityListener.entityInteract`.
+
+Двери же в CraftBukkit (и в ядре) открываются **без** этого события, и это не
+пропуск: в `BlockDoor.java.patch` единственный плагинный вызов — `BlockRedstoneEvent`,
+а `EntityAIOpenDoor` — ванильная логика жителя без единого события. То есть
+буквальная формулировка «в CraftEventFactory нет метода» была неверна
+(`callEntityBreakDoorEvent` и `callPlayerInteractEvent` есть, а `EntityInteractEvent`
+создаётся прямо в патчах блоков), но суть претензии верна: **анимация открытия
+двери жителем не проходит через Bukkit ни в одном форке**. Это поведение
+upstream CraftBukkit, а не дефект ядра.
+
+**Почему правку НЕ делаем.** Отменять открытие двери на стороне сервера
+бесполезно: житель повторяет попытку каждый тик, а отменённое открытие в
+ванильной логике означает «дверь не открылась» и он пробует снова — это либо
+вечный цикл, либо рассинхрон с клиентом. Правильное место для такой защиты —
+AI жителя (`EntityAIOpenDoor`) или настройка ядра «жители не открывают двери
+игроков», что к LWC отношения не имеет. LWC со своей стороны уже делает всё,
+что может: защищает дверь и не даёт её сломать (`EntityBreakDoorEvent`, работает).
+
+Ниже — что понадобилось бы, если владелец ядра всё же захочет это закрыть
+(оставлено как справка):
 
 1. `CraftEventFactory` — новый метод по образцу существующих:
    ```java
@@ -253,16 +282,38 @@ LWC, классы `com.griefcraft.*` находятся через `getClassByNa
 
 ---
 
+## События для защиты сущностей — проверено, правки ядру НЕ нужны
+
+Защита сущностей (LWC 4.5.18) держится на шести событиях. Проверено по патчам
+ядра (`patches/`), что каждое **действительно публикуется**, а не только
+объявлено в API:
+
+| Событие | Где публикует ядро | Что закрывает в LWC |
+|---|---|---|
+| `HangingBreakEvent` / `HangingBreakByEntityEvent` | `patches/net/minecraft/entity/EntityHanging.java.patch` (рука, взрыв, физика, `OBSTRUCTION`) | снятие рамки и картины |
+| `PlayerInteractEntityEvent` | `patches/net/minecraft/network/NetHandlerPlayServer.java.patch` (`C02PacketUseEntity.INTERACT`) | вытаскивание и поворот предмета в рамке |
+| `VehicleDamageEvent` | `patches/net/minecraft/entity/item/EntityMinecart.java.patch` | урон вагонетке |
+| `VehicleDestroyEvent` | там же | разрушение вагонетки |
+| `VehicleEnterEvent` | `patches/net/minecraft/entity/Entity.java.patch` (`mountEntity`) | посадка в защищённую вагонетку |
+| `InventoryOpenEvent` | `CraftEventFactory.callInventoryOpenEvent` → `EntityPlayerMP.func_71007_a` | открытие сундука в вагонетке |
+
+Отдельно: рамка как сущность получает и `handleNonLivingEntityDamageEvent`
+(`EntityItemFrame.java.patch`), то есть удар по рамке не проходит мимо плагинов.
+
+**Следствие для ядра:** ничего менять не нужно. Если когда-нибудь
+`EntityHanging`/`EntityMinecartContainer` будут переписаны, эти вызовы нельзя
+терять — на них теперь опирается не только LWC, но и любой плагин защиты.
+
 ## Что менять в ядре НЕ нужно (проверено)
 
 | Проверка | Результат |
 |---|---|
 | 60 импортируемых классов `org.bukkit.*` | все есть в ядре |
-| 26 классов событий | все есть, включая `InventoryMoveItemEvent` (`event.inventory`) и `StructureGrowEvent` (`event.world`) |
-| 20 `@EventHandler` из LWC | все привязаны к существующим событиям |
+| 33 класса событий (было 26, +7 на защиту сущностей) | все есть, включая `InventoryMoveItemEvent` (`event.inventory`) и `StructureGrowEvent` (`event.world`) |
+| 26 `@EventHandler` из LWC | все 26 привязаны к существующим событиям, 0 нераспознанных (`tools/check-runtime.py`) |
 | 26 `Material.*` (`HOPPER`, `TRAPPED_CHEST`, `ENDER_CHEST`) | все есть |
-| 915 ссылок методов/полей `org.bukkit.*` | 0 расхождений |
-| Рантайм-загрузка всех 239 классов LWC | 0 ошибок |
+| 973 ссылки методов/полей `org.bukkit.*` | 0 расхождений |
+| Рантайм-загрузка всех 247 классов LWC | 246 загружаются; 1 — модуль Towny, и только из-за самого Towny (см. «Снято с ядра») |
 | `getBukkitVersion()` = `1.7.10-R0.1-SNAPSHOT` | LWC видит API 7 и отключает 1.8-only правки |
 | UTF-8 локали и конфиги | читаются/пишутся явным UTF-8, от `file.encoding` не зависят |
 | `JavaPlugin` набор `final`-методов | совпадает с upstream 1.7.9-R0.2 — правки не нужны (см. «Снято с ядра») |
