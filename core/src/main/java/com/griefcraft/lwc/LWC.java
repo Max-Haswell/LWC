@@ -37,7 +37,6 @@ import com.griefcraft.integration.currency.NoCurrency;
 import com.griefcraft.integration.currency.VaultCurrency;
 import com.griefcraft.integration.currency.iConomy5Currency;
 import com.griefcraft.integration.currency.iConomy6Currency;
-import com.griefcraft.integration.permissions.BukkitPermissions;
 import com.griefcraft.integration.permissions.PEXPermissions;
 import com.griefcraft.integration.permissions.SuperPermsPermissions;
 import com.griefcraft.integration.permissions.VaultPermissions;
@@ -1801,10 +1800,15 @@ public class LWC {
         // Permissions init
         permissions = new SuperPermsPermissions();
 
+        // LWC is `load: startup` (it must see blocks placed before the world is
+        // fully up), so onEnable() runs BEFORE permission plugins exist. A class
+        // that keeps a reference to the other plugin captured at construction
+        // time therefore kept `null` forever: with PermissionsBukkit installed,
+        // LWC never saw a single group, so group limits and group AC entries
+        // silently did nothing. Only classes that look the provider up on every
+        // call are safe to pick here; Vault re-registers itself on /lwc reload.
         if (resolvePlugin("Vault") != null) {
             permissions = new VaultPermissions();
-        } else if (resolvePlugin("PermissionsBukkit") != null) {
-            permissions = new BukkitPermissions();
         } else if (resolvePlugin("PermissionsEx") != null) {
             permissions = new PEXPermissions();
         } else if (resolvePlugin("bPermissions") != null) {
