@@ -980,6 +980,32 @@ public class LWC {
     }
 
     /**
+     * The Bukkit player behind a command sender, if there is one.
+     * <p/>
+     * {@link com.griefcraft.model.LWCPlayer} wraps a player but implements
+     * CommandSender, not Player. Every permission helper below answers "yes"
+     * for a sender that is not a Player (that is how the console is handled), so
+     * handing one the wrapped object turned every check into "allowed": a normal
+     * player could remove restricted flags (/lwc flag magnet on) and any
+     * protection from /lwc -r, because isAdmin(lwcPlayer) and the permission
+     * check both answered true. Unwrap it here.
+     *
+     * @param sender
+     * @return the player, or null for the console and other senders
+     */
+    public Player getBukkitPlayer(CommandSender sender) {
+        if (sender instanceof Player) {
+            return (Player) sender;
+        }
+
+        if (sender instanceof com.griefcraft.model.LWCPlayer) {
+            return ((com.griefcraft.model.LWCPlayer) sender).getBukkitPlayer();
+        }
+
+        return null;
+    }
+
+    /**
      * Check if a player can do admin functions on LWC
      *
      * @param player the player to check
@@ -1585,7 +1611,10 @@ public class LWC {
      * @return
      */
     public boolean isAdmin(CommandSender sender) {
-        return !(sender instanceof Player) || isAdmin((Player) sender);
+        Player player = getBukkitPlayer(sender);
+
+        // console (and anything else that is not a player) defaults to *YES*
+        return player == null || isAdmin(player);
     }
 
     /**
@@ -1597,11 +1626,13 @@ public class LWC {
      * @return
      */
     public boolean hasPermission(CommandSender sender, String node, String... fallback) {
-        if (!(sender instanceof Player)) {
+        // a wrapped player has to be unwrapped first, see getBukkitPlayer():
+        // treating it as "not a player" granted every node to it
+        Player player = getBukkitPlayer(sender);
+
+        if (player == null) {
             return true;
         }
-
-        Player player = (Player) sender;
 
         // An explicitly denied node must win. Before this, a permission plugin
         // entry of "-lwc.create.donation" was overruled by the lwc.protect

@@ -149,7 +149,10 @@ public class BaseFlagModule extends JavaModule {
         }
 
         // ensure it is not a restricted flag
-        if (match.isRestricted() && !lwc.isAdmin(player)) {
+        // player here is the LWCPlayer wrapper: isAdmin(Player) does not accept it
+        // and isAdmin(CommandSender) reads any non-Player sender as console (i.e.
+        // admin), so a normal player could turn restricted flags on
+        if (match.isRestricted() && !lwc.isAdmin(player.getBukkitPlayer())) {
             lwc.sendLocale(player, "protection.accessdenied");
             return;
         }

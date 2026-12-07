@@ -1,3 +1,15 @@
+### 4.5.49
+# 4.5.49
+20-й проход: права, выданные упакованному игроку (`LWCPlayer`). Найден 1 крупный дефект (обход прав) и 1 мелкий, оба исправлены. Изменений в ядре не требуется.
+
+* **FIX** (критично, обход прав): `com.griefcraft.model.LWCPlayer` реализует `CommandSender`, но **не** `Player` — а все проверки прав в `LWC` начинаются с «не Player ⇒ разрешено» (так задумано для консоли). Модули же передают туда именно обёртку (`lwc.isAdmin(player)`, где `player` — `LWCPlayer`), поэтому **у любого обычного игрока каждая такая проверка отвечала «да»**:
+  * `/lwc flag magnet on` — проверка «запрещённый флаг только админу» проходила, обычный игрок включал restricted-флаги;
+  * `/lwc -r` по чужому сундуку — `hasAdminPermission(player, "lwc.admin.remove")` отвечал «да» (это третья ветка `hasAdminPermission` в `FreeModule`), защита удалялась чужой рукой.
+  Худший вариант — `sendLocale`/`hasPermission(LWCPlayer, "lwc.destroy.*")`, где обёртка идёт первым аргументом. Добавлен `LWC.getBukkitPlayer(CommandSender)`, который разворачивает `LWCPlayer` в настоящего `Player` (для консоли — `null`), и через него теперь работают `isAdmin(CommandSender)` и `hasPermission(CommandSender, …)`; `BaseFlagModule` вызывает `isAdmin(...)` уже с развёрнутым игроком. Обхода больше нет
+* **FIX**: `isAdmin(CommandSender)`/`hasPermission(CommandSender, …)` для обёртки возвращали `true` ещё и в `BaseModeModule` (`/lwc mode <выключенный режим>` был доступен всем) и `sendFullHelp` показывал всем раздел «/lwc admin»
+* **Тесты** (4 новых, всего 187/187): `WrappedSenderPermissionTest` — `getBukkitPlayer` возвращает `Player`, перегрузки для `CommandSender` и `Player` на месте, и (по исходнику) обе проверки прав действительно идут через разворачивание
+* **Проверено**: `-Xlint:all` — 192 предупреждения (новых нет); `verify-haswellcore.sh` — 251 класс, 981 ссылка, 27 обработчиков, 0 несвязанных
+
 ### 4.5.48
 # 4.5.48
 19-й проход: `/lwc setup limits g:<группа>` и приоритет блочных прав в `LimitsModule`. Найдено 3 дефекта, все исправлены. Изменений в ядре не требуется.
