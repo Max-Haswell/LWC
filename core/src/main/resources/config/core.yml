@@ -39,7 +39,9 @@ core:
     # no supported permission plugin is found, e.g group.vip matches the player's group as vip
     groupPrefix: 'group.'
 
-    # If you will be notified of LWC updates
+    # If true, on startup LWC checks its GitHub releases page for a newer build
+    # and prints a notice to the console. The check is fail-safe: if the server
+    # has no internet access it is skipped silently.
     updateNotifier: true
 
 # "Fun" options
@@ -74,7 +76,9 @@ optional:
 # Database information for LWC
 database:
 
-    # The database adapter to use, for example sqlite (default) or mysql
+    # The database adapter to use: sqlite (default), mysql or mariadb.
+    # MariaDB is fully supported - it uses the same driver and protocol as MySQL,
+    # so existing "mysql" setups keep working unchanged.
     adapter: sqlite
 
     # This is strictly for SQLite only and should be left alone. When changing to MySQL and this is left intact,

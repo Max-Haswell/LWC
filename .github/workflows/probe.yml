@@ -1,0 +1,27 @@
+name: probe
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - name: Build
+        run: |
+          set +e
+          mvn -B -Dmaven.javadoc.skip=true clean package > build.log 2>&1
+          code=$?
+          echo "mvn exit=$code"
+          grep -E "^\[ERROR\]|error:|Could not (find|resolve)" build.log | head -20 | while IFS= read -r line; do
+            echo "::error title=maven::$(printf '%s' "$line" | tr -d '%' | cut -c1-400)"
+          done
+          if [ $code -eq 0 ]; then
+            ls -la core/target/*.jar
+            unzip -l core/target/LWC-v*.jar | grep -E "org/sqlite/JDBC.class|com/mysql/cj/jdbc/Driver.class|org/xerial|META-INF/services/java.sql.Driver" | head -5
+          fi
+          exit $code

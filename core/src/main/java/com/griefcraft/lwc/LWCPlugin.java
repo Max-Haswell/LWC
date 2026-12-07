@@ -282,14 +282,8 @@ public class LWCPlugin extends JavaPlugin {
      * Load shared libraries and other misc things
      */
     private void preload() {
+        // Database drivers are bundled in the jar, so nothing is downloaded at startup.
         updater = new Updater();
-
-        // Set the SQLite native library path
-        String nativeLibraryFolder = updater.getOSSpecificFolder();
-
-        if (nativeLibraryFolder != null) {
-            System.setProperty("org.sqlite.lib.path", nativeLibraryFolder);
-        }
     }
 
     /**

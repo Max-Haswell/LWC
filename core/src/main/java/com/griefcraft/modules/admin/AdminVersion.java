@@ -61,16 +61,16 @@ public class AdminVersion extends JavaModule {
         event.setCancelled(true);
 
         Updater updater = lwc.getPlugin().getUpdater();
-        // force a reload of the latest versions
         String pluginColor = Colors.Green;
         Version currVersion = LWCInfo.FULL_VERSION;
         Version latestVersion = updater.getLatestVersion();
+        String latest = latestVersion == null ? "unknown (update check unavailable)" : latestVersion.toString();
 
-        if (latestVersion.newerThan(currVersion)) {
+        if (latestVersion != null && latestVersion.newerThan(currVersion)) {
             pluginColor = Colors.Red;
         }
 
-        lwc.sendLocale(sender, "protection.admin.version.finalize", "plugin_color", pluginColor, "plugin_version", lwc.getPlugin().getDescription().getVersion(), "latest_plugin", latestVersion);
+        lwc.sendLocale(sender, "protection.admin.version.finalize", "plugin_color", pluginColor, "plugin_version", lwc.getPlugin().getDescription().getVersion(), "latest_plugin", latest);
     }
 
 }

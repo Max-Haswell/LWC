@@ -30,279 +30,200 @@ package com.griefcraft.util;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCInfo;
-import com.griefcraft.sql.Database;
 
 import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.MalformedURLException;
+import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLConnection;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
+/**
+ * Checks whether a newer LWC release exists.
+ * <p/>
+ * LWC no longer downloads (or checks for) any libraries: the SQLite and MySQL
+ * drivers are bundled in the jar, so the plugin never depends on a third party
+ * file host being reachable. The only network call left is the optional update
+ * check against LWC's own GitHub releases, and it is fully fail-safe: any
+ * problem (offline server, blocked DNS, rate limit) is logged once and the
+ * plugin carries on.
+ */
 public class Updater {
 
     /**
-     * URL to the base update site
+     * Release feed: the repository the plugin is published from
      */
-    public final static String UPDATE_SITE = "http://update.griefcraft.com";
+    public final static String REPOSITORY = "Max-Haswell/LWC";
 
     /**
-     * Location of the plugin on the website
+     * Page where new releases are published
      */
-    public final static String PLUGIN_LOCATION = "/lwc/";
+    public final static String RELEASES_URL = "https://github.com/" + REPOSITORY + "/releases";
 
     /**
-     * The folder where libraries are stored
+     * Where the latest release is looked up (public, no token needed)
      */
-    public final static String DEST_LIBRARY_FOLDER = "plugins/LWC/lib/";
+    public final static String LATEST_RELEASE_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
 
     /**
-     * The queue of files that need to be downloaded
+     * Network timeout for the update check, in milliseconds
      */
-    private final Queue<UpdaterFile> fileQueue = new ConcurrentLinkedQueue<UpdaterFile>();
+    private final static int TIMEOUT = 5000;
 
+    /**
+     * If the update check has already been done in this server session
+     */
+    private boolean checked = false;
+
+    /**
+     * Start the update check asynchronously, if enabled.
+     */
     public void init() {
-        // verify we have local files (e.g sqlite.jar, etc)
-        verifyFiles();
-        downloadFiles();
-
         final LWC lwc = LWC.getInstance();
-        if (lwc.getConfiguration().getBoolean("core.updateNotifier", true)) {
-            lwc.getPlugin().getServer().getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
-                public void run() {
-                    Version latest = getLatestVersion();
 
-                    if (latest != null && latest.newerThan(LWCInfo.FULL_VERSION)) {
-                        lwc.log("An update is available. You are on version \"" + LWCInfo.FULL_VERSION.toString() + "\". The latest version is: \"" + latest.toString() + "\"");
-                        lwc.log("LWC updates can be found on the Bukkit Dev page at: http://dev.bukkit.org/server-mods/lwc/");
-                    }
-                }
-            });
+        if (!lwc.getConfiguration().getBoolean("core.updateNotifier", true)) {
+            return;
         }
-    }
 
-    /**
-     * Verify all required files exist
-     */
-    private void verifyFiles() {
-        // SQLite libraries
-        if (Database.DefaultType == Database.Type.SQLite) {
-            // sqlite.jar
-            this.verifyFile(new UpdaterFile(DEST_LIBRARY_FOLDER + "sqlite.jar", UPDATE_SITE + "/shared/lib/sqlite.jar"));
-
-            String nativeLibraryPath = getFullNativeLibraryPath();
-
-            if (nativeLibraryPath != null) {
-                // Native library
-                this.verifyFile(new UpdaterFile(getFullNativeLibraryPath(), UPDATE_SITE + "/shared/lib/" + nativeLibraryPath.replaceAll(DEST_LIBRARY_FOLDER, "")));
-            } else {
-                // XXX backwards compat:- nuke any old Linux binaries so that SQLite does not load them and then crash the JVM
-                File file = new File(DEST_LIBRARY_FOLDER + "native/Linux/amd64/libsqlitejdbc.so");
-
-                if (file.exists()) {
-                    file.delete();
-                }
+        lwc.getPlugin().getServer().getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
+            public void run() {
+                checkForUpdate(lwc);
             }
-        }
+        });
     }
 
     /**
-     * Verify a file and if it does not exist, download it
+     * Check for a newer release and log the result to the console.
      *
-     * @param updaterFile
-     * @return true if the file was queued to be downloaded
+     * @param lwc
      */
-    private boolean verifyFile(UpdaterFile updaterFile) {
-        if (updaterFile == null) {
-            return false;
+    private synchronized void checkForUpdate(LWC lwc) {
+        if (checked) {
+            return;
         }
 
-        File file = new File(updaterFile.getLocalLocation());
+        checked = true;
 
-        // Does it exist on the FS?
-        if (file.exists()) {
-            // So it does!
-            return false;
+        Version local = LWCInfo.FULL_VERSION;
+
+        if (local == null) {
+            return;
         }
 
-        // It does not exist ..
-        fileQueue.offer(updaterFile);
-        return true;
-    }
+        Version latest = getLatestVersion();
 
-    /**
-     * @return the full path to the native library for sqlite. null if none exists
-     */
-    public String getFullNativeLibraryPath() {
-        String osFolder = getOSSpecificFolder();
-        String osFileName = getOSSpecificFileName();
-
-        if (osFolder == null || osFileName == null) {
-            return null;
+        if (latest == null) {
+            // fail silently: an offline server or a blocked network is not an error
+            lwc.log("Could not check for updates (network unavailable). This is not an error.");
+            return;
         }
 
-        return osFolder + osFileName;
-    }
-
-    /**
-     * @return the os/arch specific file name for sqlite's native library. null if none exists
-     */
-    public String getOSSpecificFileName() {
-        String osname = System.getProperty("os.name").toLowerCase();
-
-        if (osname.contains("windows")) {
-            return "sqlitejdbc.dll";
-        } else if (osname.contains("mac")) {
-            return "libsqlitejdbc.jnilib";
-        } else if (osname.contains("bsd")) {
-            return null;
-        } else { /* We assume linux */
-            return "libsqlitejdbc.so";
+        if (latest.newerThan(local)) {
+            lwc.log("A new LWC release is available: v" + latest + " (you are running v" + local + ").");
+            lwc.log("Download it here: " + RELEASES_URL);
+        } else {
+            lwc.log("LWC is up to date (v" + local + ").");
         }
     }
 
     /**
-     * @return the os/arch specific folder location for SQLite's native library. null if none exists
-     */
-    public String getOSSpecificFolder() {
-        String osname = System.getProperty("os.name").toLowerCase();
-        String arch = System.getProperty("os.arch").toLowerCase();
-
-        if (osname.contains("windows")) {
-            return DEST_LIBRARY_FOLDER + "native/Windows/" + arch + "/";
-        } else if (osname.contains("mac")) {
-            return DEST_LIBRARY_FOLDER + "native/Mac/" + arch + "/";
-        } else if (osname.contains("bsd")) {
-            return null;
-        } else { /* We assume linux */
-            return DEST_LIBRARY_FOLDER + "native/Linux/" + arch + "/";
-        }
-    }
-
-    /**
-     * Load the latest version
+     * Load the latest published version from the GitHub releases of this project.
+     *
+     * @return the latest version, or null if it could not be resolved
      */
     public Version getLatestVersion() {
-        // by default, use the LATEST file
+        HttpURLConnection connection = null;
+        InputStream inputStream = null;
+        BufferedReader reader = null;
+
         try {
-            URL url = new URL(UPDATE_SITE + PLUGIN_LOCATION + "branch/stable/LATEST");
-            BufferedReader reader = new BufferedReader(new InputStreamReader(url.openStream()));
+            URL url = new URL(LATEST_RELEASE_API);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(TIMEOUT);
+            connection.setReadTimeout(TIMEOUT);
+            connection.setRequestProperty("User-Agent", "LWC/" + LWCInfo.FULL_VERSION);
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
 
-            // read in the first line
-            String line = reader.readLine();
-            reader.close();
+            int code = connection.getResponseCode();
 
-            // parse it and we are done
-            return new Version(line);
-        } catch (MalformedURLException e) {
-            exceptionCaught(e);
-        } catch (IOException e) {
-            exceptionCaught(e);
-        }
+            if (code != HttpURLConnection.HTTP_OK) {
+                // GitHub answers 404 when there are no releases (yet); not an error for us
+                return null;
+            }
 
-        return null;
-    }
+            inputStream = connection.getInputStream();
+            reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"));
 
-    /**
-     * Download all the files in the queue
-     */
-    public void downloadFiles() {
-        synchronized (fileQueue) {
-            UpdaterFile updaterFile = null;
-            LWC lwc = LWC.getInstance();
+            StringBuilder body = new StringBuilder();
+            String line;
 
-            while ((updaterFile = fileQueue.poll()) != null) {
-                try {
-                    File local = new File(updaterFile.getLocalLocation());
-                    String remote = updaterFile.getRemoteLocation();
+            while ((line = reader.readLine()) != null) {
+                body.append(line);
+            }
 
-                    lwc.log("Downloading file " + local.getName());
+            String tag = parseTagName(body.toString());
 
-                    // check for LWC folder
-                    File folder = new File("plugins/LWC/");
-                    if (!folder.exists()) {
-                        folder.mkdir();
-                    }
+            if (tag == null) {
+                return null;
+            }
 
-                    // check native folders
-                    String nativeLibraryFolder = getOSSpecificFolder();
-
-                    if (nativeLibraryFolder != null) {
-                        folder = new File(nativeLibraryFolder);
-                        if (!folder.exists()) {
-                            folder.mkdirs();
-                        }
-                    }
-
-                    if (local.exists()) {
-                        local.delete();
-                    }
-
-                    // create the local file
-                    local.createNewFile();
-
-                    // open the file
-                    OutputStream outputStream = new FileOutputStream(local);
-
-                    // Connect to the server
-                    URL url = new URL(remote);
-                    URLConnection connection = url.openConnection();
-
-                    InputStream inputStream = connection.getInputStream();
-
-                    // hopefully, the content length provided isn't -1
-                    int contentLength = connection.getContentLength();
-
-                    // Keep a running tally
-                    int bytesTransffered = 0;
-                    long lastUpdate = 0L;
-
-                    // begin transferring
-                    byte[] buffer = new byte[1024];
-                    int read;
-
-                    while ((read = inputStream.read(buffer)) > 0) {
-                        outputStream.write(buffer, 0, read);
-                        bytesTransffered += read;
-
-                        if (contentLength > 0) {
-                            if (System.currentTimeMillis() - lastUpdate > 500L) {
-                                int percentTransferred = (int) (((float) bytesTransffered / contentLength) * 100);
-                                lastUpdate = System.currentTimeMillis();
-
-                                // omit 100% ..
-                                if (percentTransferred != 100) {
-                                    lwc.log(percentTransferred + "%");
-                                }
-                            }
-                        }
-                    }
-
-                    // ok!
-                    outputStream.close();
-                    inputStream.close();
-                } catch (IOException e) {
-                    exceptionCaught(e);
+            return new Version(tag);
+        } catch (Exception e) {
+            // Never let the update check break plugin startup
+            return null;
+        } finally {
+            try {
+                if (reader != null) {
+                    reader.close();
                 }
+            } catch (IOException ignored) {
+            }
+
+            if (connection != null) {
+                connection.disconnect();
             }
         }
     }
 
     /**
-     * Called when an exception is caught
+     * Extract "tag_name" from a GitHub release JSON document.
+     * <p/>
+     * A tiny hand rolled parser is used on purpose: LWC must not pull in a JSON
+     * library just for one field.
      *
-     * @param e
+     * @param json
+     * @return the tag, e.g. "v4.5.4", or null
      */
-    private void exceptionCaught(Exception e) {
-        LWC lwc = LWC.getInstance();
-        lwc.log("[LWC] The updater ran into a minor issue: " + e.getMessage());
-        lwc.log("[LWC] This can probably be ignored.");
+    private static String parseTagName(String json) {
+        String key = "\"tag_name\"";
+        int keyIndex = json.indexOf(key);
+
+        if (keyIndex < 0) {
+            return null;
+        }
+
+        int colon = json.indexOf(':', keyIndex + key.length());
+        int start = colon < 0 ? -1 : json.indexOf('"', colon + 1);
+
+        if (start < 0) {
+            return null;
+        }
+
+        int end = json.indexOf('"', start + 1);
+
+        if (end < 0) {
+            return null;
+        }
+
+        String tag = json.substring(start + 1, end).trim();
+
+        // tags look like v4.5.4; Version only understands the numeric part
+        if (tag.startsWith("v") || tag.startsWith("V")) {
+            tag = tag.substring(1);
+        }
+
+        return tag.isEmpty() ? null : tag;
     }
 
 }
