@@ -1305,6 +1305,15 @@ public class LWC {
         }
 
         Player player = (Player) sender;
+
+        // An explicitly denied node must win. Before this, a permission plugin
+        // entry of "-lwc.create.donation" was overruled by the lwc.protect
+        // fallback (default: true) and players could still create donation
+        // chests (issue #703). Only fall back when the node is not set at all.
+        if (isPermissionExplicitlySet(player, node)) {
+            return hasPermission(player, node);
+        }
+
         boolean hasNode = hasPermission(player, node);
 
         if (!hasNode) {
@@ -1316,6 +1325,29 @@ public class LWC {
         }
 
         return hasNode;
+    }
+
+    /**
+     * Check whether a permission node has an explicit value (granted or denied)
+     * for the given player rather than the plugin.yml default.
+     *
+     * @param player
+     * @param node
+     * @return
+     */
+    private boolean isPermissionExplicitlySet(Player player, String node) {
+        if (node == null) {
+            return false;
+        }
+
+        try {
+            return player.isPermissionSet(node.toLowerCase());
+        } catch (NoSuchMethodError e) {
+            // very old server without per-node lookups: behave as before
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
@@ -1744,14 +1776,24 @@ public class LWC {
             Protection.Type protectionType = Protection.Type.matchType(arguments[0]);
 
             if (protectionType != null) {
-                protection.setType(protectionType);
-                protection.save();
+                // If it's being passworded, we need to set the password. Do it
+                // before save() so the queued update already carries the hash,
+                // and refuse an empty one: "/cmodify password" used to encrypt
+                // an empty string and leave a protection nobody could unlock.
+                String password = StringUtil.join(arguments, 1);
 
-                // If it's being passworded, we need to set the password
+                if (protectionType == Protection.Type.PASSWORD && password.trim().length() == 0) {
+                    sendSimpleUsage(sender, "/cmodify password <Password>");
+                    return;
+                }
+
+                protection.setType(protectionType);
+
                 if (protectionType == Protection.Type.PASSWORD) {
-                    String password = StringUtil.join(arguments, 1);
                     protection.setPassword(encrypt(password));
                 }
+
+                protection.save();
 
                 sendLocale(sender, "protection.typechanged", "type", plugin.getMessageParser().parseMessage(protectionType.toString().toLowerCase()));
                 return;

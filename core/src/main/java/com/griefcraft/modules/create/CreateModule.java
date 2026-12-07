@@ -196,7 +196,10 @@ public class CreateModule extends JavaModule {
         try {
             switch (Protection.Type.matchType(type)) {
                 case PASSWORD:
-                    if (args.length < 2) {
+                    // args.length alone is not enough: "/lwc -c password" arrives
+                    // as a single argument and the joined data is then an empty
+                    // string, which used to set a password nobody could type
+                    if (args.length < 2 || data == null || data.trim().length() == 0) {
                         lwc.sendSimpleUsage(player, "/lwc -c password <Password>");
                         return;
                     }
