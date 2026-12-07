@@ -1,0 +1,30 @@
+name: probe
+on:
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - name: Build and inspect jar
+        run: |
+          mvn -B -q -Dmaven.javadoc.skip=true clean package
+          jar=$(ls core/target/LWC-v*.jar)
+          echo "jar: $jar"
+          echo "--- SQLite driver (class + native libs) ---"
+          unzip -l "$jar" | grep -E "org/sqlite/JDBC.class|org/sqlite/native/Linux/x86_64/libsqlitejdbc.so|org/sqlite/native/Windows/x86_64/sqlitejdbc.dll|org/sqlite/native/Mac/x86_64/libsqlitejdbc.jnilib" | awk '{print $4, $1}'
+          echo "--- MySQL/MariaDB driver ---"
+          unzip -l "$jar" | grep -E "com/mysql/cj/jdbc/Driver.class|META-INF/services/java.sql.Driver"
+          echo "--- Manifest ---"
+          unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -i "Implementation-Version"
+          echo "--- plugin.yml ---"
+          unzip -p "$jar" plugin.yml | head -4
+          echo "--- dead host references left? ---"
+          unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -c "griefcraft.com" || true
+          echo "--- update feed in bytecode ---"
+          unzip -p "$jar" com/griefcraft/util/Updater.class | strings | grep -E "api.github.com|Max-Haswell" | head -3
