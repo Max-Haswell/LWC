@@ -166,7 +166,18 @@ public class Backup {
             rprotection.setX(inputStream.readInt());
             rprotection.setY(inputStream.readShort());
             rprotection.setZ(inputStream.readInt());
-            rprotection.setData(inputStream.readUTF());
+            // the length is a full int now, see writeRestorable(): a long ACL
+            // does not fit into writeUTF()'s 16-bit length
+            int dataLength = inputStream.readInt();
+
+            if (dataLength < 0) {
+                throw new IOException("Corrupt backup: negative data length " + dataLength);
+            }
+
+            byte[] dataBytes = new byte[dataLength];
+
+            inputStream.readFully(dataBytes);
+            rprotection.setData(new String(dataBytes, "UTF-8"));
             rprotection.setCreated(inputStream.readLong());
             rprotection.setUpdated(inputStream.readLong());
 
@@ -230,7 +241,17 @@ public class Backup {
             outputStream.writeInt(rprotection.getX());
             outputStream.writeShort(rprotection.getY());
             outputStream.writeInt(rprotection.getZ());
-            outputStream.writeUTF(rprotection.getData());
+            // writeUTF() stores an unsigned 16-bit length, and the data column
+            // is the JSON with every right and flag. A protection with a long
+            // access list (hundreds of UUIDs, which a large faction chest has)
+            // threw "encoded string too long: N bytes" here - from inside
+            // writeRestorable(), while the backup was already being written, so
+            // the file was left truncated. Store the length ourselves instead:
+            // the format is ours, and both sides changed together.
+            byte[] dataBytes = rprotection.getData() == null ? new byte[0] : rprotection.getData().getBytes("UTF-8");
+
+            outputStream.writeInt(dataBytes.length);
+            outputStream.write(dataBytes);
             outputStream.writeLong(rprotection.getCreated());
             outputStream.writeLong(rprotection.getUpdated());
         } else if (restorable.getType() == 1) { // Block, TODO DID I SAY TO DO THE ENUM YET??
@@ -265,9 +286,14 @@ public class Backup {
      * @throws IOException
      */
     protected void readHeader() throws IOException {
+        // readFully() instead of read(): a stream read is allowed to return
+        // only part of the array, and the version/length checks in
+        // BackupManager then ran against whatever happened to be there (or
+        // against zeroes after a short frame), i.e. a valid backup could look
+        // like a version mismatch
         revision = inputStream.readShort();
         created = inputStream.readLong();
-        inputStream.read(new byte[10]); // reserved space
+        inputStream.readFully(new byte[10]); // reserved space
     }
 
     /**
