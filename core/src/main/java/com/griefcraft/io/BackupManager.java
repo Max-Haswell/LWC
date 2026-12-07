@@ -165,6 +165,15 @@ public class BackupManager {
             // Read in the backup's header
             backup.readHeader();
 
+            // A file from a newer build uses a layout this one cannot read; the
+            // old code did not look at the revision at all and would decode
+            // garbage, i.e. restore nonsense or nothing, with no explanation.
+            if (backup.getRevision() > Backup.CURRENT_REVISION) {
+                System.out.println("[BackupManager] Refusing to restore: the backup is revision " + backup.getRevision()
+                        + ", this build understands up to " + Backup.CURRENT_REVISION + ". Update LWC and try again.");
+                return Result.FAILURE;
+            }
+
             // begin restoring :)
             Restorable restorable;
             int count = 0;

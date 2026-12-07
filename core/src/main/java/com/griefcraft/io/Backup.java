@@ -44,9 +44,14 @@ import java.util.zip.GZIPOutputStream;
 public class Backup {
 
     /**
-     * The backup file's current revision
+     * The backup file's current revision.
+     * <p/>
+     * 1: the protection data was written with writeUTF(), i.e. at most 65535
+     * bytes (see {@link #writeRestorable(Restorable)}).<br/>
+     * 2: the data length is a full int, so a protection with a long access list
+     * can be backed up at all.
      */
-    public static final int CURRENT_REVISION = 1;
+    public static final int CURRENT_REVISION = 2;
 
     /**
      * The operations the backup is allowed to perform
@@ -166,18 +171,25 @@ public class Backup {
             rprotection.setX(inputStream.readInt());
             rprotection.setY(inputStream.readShort());
             rprotection.setZ(inputStream.readInt());
-            // the length is a full int now, see writeRestorable(): a long ACL
-            // does not fit into writeUTF()'s 16-bit length
-            int dataLength = inputStream.readInt();
+            // Revision 1 stored the data with writeUTF() (16-bit length, so a
+            // protection with a long access list could not be written at all);
+            // revision 2 writes an int length and the raw UTF-8 bytes. Backups
+            // made by an older build must still restore, so the layout follows
+            // the revision in the header instead of assuming the current one.
+            if (revision <= 1) {
+                rprotection.setData(inputStream.readUTF());
+            } else {
+                int dataLength = inputStream.readInt();
 
-            if (dataLength < 0) {
-                throw new IOException("Corrupt backup: negative data length " + dataLength);
+                if (dataLength < 0) {
+                    throw new IOException("Corrupt backup: negative data length " + dataLength);
+                }
+
+                byte[] dataBytes = new byte[dataLength];
+
+                inputStream.readFully(dataBytes);
+                rprotection.setData(new String(dataBytes, "UTF-8"));
             }
-
-            byte[] dataBytes = new byte[dataLength];
-
-            inputStream.readFully(dataBytes);
-            rprotection.setData(new String(dataBytes, "UTF-8"));
             rprotection.setCreated(inputStream.readLong());
             rprotection.setUpdated(inputStream.readLong());
 
@@ -278,6 +290,13 @@ public class Backup {
         }
 
         outputStream.flush();
+    }
+
+    /**
+     * @return the revision stored in the header (only meaningful after readHeader())
+     */
+    public int getRevision() {
+        return revision;
     }
 
     /**
