@@ -594,3 +594,11 @@ echo "    классов LWC: $(find "$WORK/lwc-classes" -name '*.class' | wc -l
 
 echo "==> Байткод-проверка ссылок"
 "$ROOT/tools/check-api-compat.py" "$WORK/lwc-classes" "$WORK/api-classes"
+
+# Компиляция доказывает, что символы совпали. Этот шаг проверяет, что каждый
+# класс LWC действительно ЗАГРУЖАЕТСЯ с этим API: сигнатуры, обобщённые типы
+# и аннотации разрешаются. Отсутствие необязательного плагина (WorldGuard,
+# Towny и т.п.) не считается ошибкой — так же, как на живом сервере.
+echo "==> Рантайм-загрузка классов LWC"
+JAVA_HOME="$JAVA_HOME" JDT_JAR="$JDT_JAR" CHECK_RUNTIME_CP="$STUBS" \
+    "$ROOT/tools/check-runtime.py" "$WORK/lwc-classes" "$WORK/api-classes"
