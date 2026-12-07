@@ -165,6 +165,15 @@ public class ProtectionFinder {
             return new Matcher[0];
         }
 
+        // A block from a mod has no Material at all. If it looks like a door,
+        // match it as one; otherwise the door matcher simply will not match and
+        // the block is protected on its own, as before (#879).
+        if (material == null) {
+            return new Matcher[] {
+                    new DoorMatcher()
+            };
+        }
+
         // Double chests
         if (DoubleChestMatcher.PROTECTABLES_CHESTS.contains(material)) {
             return new Matcher[] {

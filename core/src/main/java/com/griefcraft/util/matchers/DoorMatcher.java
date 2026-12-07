@@ -77,9 +77,135 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
             BlockFace.EAST, BlockFace.WEST, BlockFace.NORTH, BlockFace.SOUTH
     };
 
+    /**
+     * Data bit set on the top half of a door
+     */
+    public static final byte TOP_HALF_BIT = 0x8;
+
+    /**
+     * Data bit set on a door that is currently open
+     */
+    public static final byte OPEN_BIT = 0x4;
+
+    /**
+     * Data bits holding the direction a door faces
+     */
+    public static final byte FACING_MASK = 0x3;
+
+    /**
+     * Is this block half of a door that comes from a mod?
+     * <p/>
+     * A block from a mod has no <code>Material</code> (Bukkit only knows the
+     * vanilla blocks), so it can never be in {@link #PROTECTABLES_DOORS} and
+     * LWC used to protect only the half that was clicked (#879). Doors in
+     * Minecraft are two blocks tall, the top half carries bit <code>0x8</code>,
+     * and that is a property of <code>BlockDoor</code> itself, not of the
+     * material - so it holds for every mod that reuses the vanilla door class.
+     * <p/>
+     * The check is deliberately strict: a null material (so it cannot be a
+     * vanilla block) <b>and</b> two stacked blocks of the same id where the top
+     * one has <code>0x8</code>. Mods with their own door logic and their own
+     * data layout cannot be covered without their own API, and this way we
+     * never guess wrong about a vanilla block.
+     *
+     * @param block the block to check
+     * @return TRUE if the block is one half of a modded door
+     */
+    public static boolean isModdedDoor(Block block) {
+        if (block == null || block.getType() != null) {
+            return false;
+        }
+
+        int typeId = block.getTypeId();
+
+        if (typeId <= 0) {
+            return false;
+        }
+
+        // the top half carries 0x8, the bottom half does not
+        if ((block.getData() & TOP_HALF_BIT) != 0) {
+            if (block.getY() <= 0) {
+                return false;
+            }
+
+            Block below = block.getRelative(BlockFace.DOWN);
+            return below.getTypeId() == typeId;
+        }
+
+        if (block.getY() >= 255) {
+            return false;
+        }
+
+        Block above = block.getRelative(BlockFace.UP);
+        return isDoorPair(typeId, above.getTypeId(), above.getData());
+    }
+
+    /**
+     * Get the bottom half of a (possibly modded) door block
+     *
+     * @param block either half of the door
+     * @return the bottom half, or null if the block is not a door
+     */
+    public static Block getBottomHalf(Block block) {
+        if (block == null) {
+            return null;
+        }
+
+        if ((block.getData() & TOP_HALF_BIT) != 0 && block.getY() > 0) {
+            return block.getRelative(BlockFace.DOWN);
+        }
+
+        return block;
+    }
+
+    /**
+     * Do these two vertically stacked blocks form a door?
+     * <p/>
+     * Pure helper around {@link #isModdedDoor(Block)} so the rule can be tested
+     * without a server: same block id, and the upper one carries bit 0x8.
+     *
+     * @param lowerId   id of the lower block
+     * @param upperId   id of the upper block
+     * @param upperData data of the upper block
+     * @return TRUE if they are the two halves of one door
+     */
+    public static boolean isDoorPair(int lowerId, int upperId, byte upperData) {
+        return lowerId > 0 && lowerId == upperId && (upperData & TOP_HALF_BIT) != 0;
+    }
+
+    /**
+     * Could these two bottom-level blocks be the two halves of a double door?
+     * <p/>
+     * Same id, both at the bottom level (bit 0x8 clear), facing the same way.
+     * The open bit 0x4 is ignored: one half may already be open.
+     *
+     * @param id        id of the clicked block
+     * @param data      data of the clicked block
+     * @param otherId   id of the neighbour
+     * @param otherData data of the neighbour
+     * @return TRUE if the neighbour may be the other half of a double door
+     */
+    public static boolean isDoubleDoorPartner(int id, byte data, int otherId, byte otherData) {
+        return id > 0 && id == otherId
+                && (data & TOP_HALF_BIT) == 0
+                && (otherData & TOP_HALF_BIT) == 0
+                && (data & FACING_MASK) == (otherData & FACING_MASK);
+    }
+
     public boolean matches(ProtectionFinder finder) {
         BlockState baseBlockState = finder.getBaseBlock();
         Block block = baseBlockState.getBlock();
+
+        // Doors from mods have no Material, so none of the sets below can match
+        // them; match them by id and the 0x8 door bit instead (#879).
+        if (baseBlockState.getType() == null && isModdedDoor(block)) {
+            Block bottomHalf = getBottomHalf(block);
+
+            finder.addBlock(bottomHalf);
+            finder.addBlock(bottomHalf.getRelative(BlockFace.UP));
+            findPressurePlate(finder, bottomHalf);
+            return true;
+        }
 
         // Get the block above the base block
         Block aboveBaseBlock = block.getRelative(BlockFace.UP);

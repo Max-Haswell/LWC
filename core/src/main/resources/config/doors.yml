@@ -14,3 +14,9 @@ doors:
     
     # The amount of seconds after opening a door for it to close. No effect if openAndClose name is not being used.
     interval: 3
+
+    # Doors added by mods have no Material, so LWC cannot tell a wooden door
+    # (the mod itself opens it when clicked) from an iron one (LWC has to change
+    # the block state). If your mod's doors open on their own when clicked,
+    # leave this true; if they do not react to a click at all, set it to false.
+    moddedDoorsOpenWhenClicked: true

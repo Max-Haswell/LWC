@@ -118,16 +118,23 @@ public class DoorsModule extends JavaModule {
         Block block = event.getEvent().getClickedBlock(); // The block they actually clicked :)
         Player player = event.getPlayer();
 
+        // Doors from mods are not in any of the sets below, because Bukkit has
+        // no Material for them; they are recognised by the vanilla door data
+        // bit instead (#879).
+        boolean moddedDoor = block.getType() == null && DoorMatcher.isModdedDoor(block);
+
         // Check if the block is even something that should be opened
-        if (!isValid(block.getType())) {
+        if (!moddedDoor && !isValid(block.getType())) {
             return;
         }
 
         // Are we looking at the top half?
         // If we are, we need to get the bottom half instead
-        if (!WallMatcher.PROTECTABLES_TRAP_DOORS.contains(block.getType()) && (block.getData() & 0x8) == 0x8) {
+        if (!moddedDoor && !WallMatcher.PROTECTABLES_TRAP_DOORS.contains(block.getType()) && (block.getData() & 0x8) == 0x8) {
             // Inspect the bottom half instead, fool!
             block = block.getRelative(BlockFace.DOWN);
+        } else if (moddedDoor) {
+            block = DoorMatcher.getBottomHalf(block);
         }
 
         // Should we look for double doors?
@@ -149,7 +156,19 @@ public class DoorsModule extends JavaModule {
         }
 
         // toggle the other side of the door open
-        boolean opensWhenClicked = (DoorMatcher.WOODEN_DOORS.contains(block.getType()) || DoorMatcher.FENCE_GATES.contains(block.getType()) || block.getType() == Material.TRAP_DOOR);
+        // A modded door has no Material, so we cannot tell a wooden door (the
+        // mod opens it itself when clicked) from an iron one (LWC has to set
+        // the state). That is a property of the mod, so it is a config option.
+        boolean opensWhenClicked;
+
+        if (moddedDoor) {
+            opensWhenClicked = configuration.getBoolean("doors.moddedDoorsOpenWhenClicked", true);
+        } else {
+            opensWhenClicked = DoorMatcher.WOODEN_DOORS.contains(block.getType())
+                    || DoorMatcher.FENCE_GATES.contains(block.getType())
+                    || block.getType() == Material.TRAP_DOOR;
+        }
+
         changeDoorStates(true, (opensWhenClicked ? null : block) /* opens when clicked */, doubleDoorBlock);
 
         if (action == Action.OPEN_AND_CLOSE || protection.hasFlag(Flag.Type.AUTOCLOSE)) {
@@ -209,8 +228,9 @@ public class DoorsModule extends JavaModule {
             // Play the door open/close sound
             door.getWorld().playEffect(door.getLocation(), Effect.DOOR_TOGGLE, 0);
 
-            // Only change the block above it if it is something we can open or close
-            if (isValid(topHalf.getType())) {
+            // Only change the block above it if it is something we can open or close.
+            // A modded door always has its top half directly above (#879).
+            if (door.getType() == null ? topHalf.getTypeId() == door.getTypeId() : isValid(topHalf.getType())) {
                 topHalf.setData((byte) (topHalf.getData() ^ 0x4));
             }
         }
@@ -223,7 +243,29 @@ public class DoorsModule extends JavaModule {
      * @return
      */
     private Block getDoubleDoor(Block block) {
-        if (!isValid(block.getType())) {
+        boolean moddedDoor = block.getType() == null && DoorMatcher.isModdedDoor(block);
+
+        if (!moddedDoor && !isValid(block.getType())) {
+            return null;
+        }
+
+        // A modded door has no Material to look for, so match the neighbouring
+        // block by id and the door data bits instead.
+        if (moddedDoor) {
+            int typeId = block.getTypeId();
+            byte data = block.getData();
+
+            for (BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
+                Block relative = block.getRelative(face);
+
+                // The other door of a pair: same block, both at the bottom
+                // level, facing the same way. Only a door next to another door
+                // can form a double door.
+                if (DoorMatcher.isDoubleDoorPartner(typeId, data, relative.getTypeId(), relative.getData())) {
+                    return relative;
+                }
+            }
+
             return null;
         }
 
