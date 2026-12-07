@@ -210,6 +210,49 @@ LWC, классы `com.griefcraft.*` находятся через `getClassByNa
 
 ---
 
+## 4. `EntityInteractEvent` не вызывается ни для кого — жители открывают запертые двери
+
+**Симптом.** С `protections.allowEntityInteract: false` жители всё равно
+открывают деревянные двери под защитой LWC (upstream #958, #764).
+`LWCEntityListener.entityInteract` в плагине написан и корректен, но
+никогда не срабатывает.
+
+**Причина (в ядре).** Класс
+`bukkit/src/main/java/org/bukkit/event/entity/EntityInteractEvent.java`
+существует, но в `CraftEventFactory` нет ни одного метода, который его
+создаёт: `grep -n "EntityInteract" src/` по всему дереву ядра даёт только
+сам файл события и javadoc. Для сравнения, `callEntityBreakDoorEvent`
+(строка 729) и `callPlayerInteractEvent` (171, 178) есть. В результате
+событие не доходит до `HandlerList` и плагин физически не может на него
+отреагировать. Это не «плагин не слушает» — событие не публикуется.
+
+**Правка (в ядре, `src/main/java/org/bukkit/craftbukkit/v1_7_R4/`):**
+
+1. `CraftEventFactory` — новый метод по образцу существующих:
+   ```java
+   public static EntityInteractEvent callEntityInteractEvent(
+           net.minecraft.entity.Entity entity,
+           net.minecraft.world.World world, int x, int y, int z) {
+       EntityInteractEvent event = new EntityInteractEvent(
+               entity.getBukkitEntity(), world.getWorld().getBlockAt(x, y, z));
+       world.getServer().getPluginManager().callEvent(event);
+       return event;
+   }
+   ```
+2. Точка вызова — `EntityVillager` (в 1.7.10 логика дверей у жителя лежит
+   в `func_70999_a` / обработке `EntityAIOpenDoor`, а также в ветке
+   `BlockDoor.onBlockActivated`): перед открытием двери вызвать
+   `callEntityInteractEvent` и при `event.isCancelled()` не открывать.
+   То же для `EntityZombie`-ветки, где дверь ломается, если хочется
+   закрыть и её (сейчас это отдельный `EntityBreakDoorEvent`, он работает).
+
+**Проверка.** Тестовый плагин, слушающий `EntityInteractEvent` с
+`@EventHandler`, пишет в лог каждое открытие двери жителем; с
+`protections.allowEntityInteract: false` LWC отменяет событие и дверь
+остаётся закрытой. Без правки ядра в лог не попадает ничего.
+
+---
+
 ## Что менять в ядре НЕ нужно (проверено)
 
 | Проверка | Результат |
@@ -218,7 +261,7 @@ LWC, классы `com.griefcraft.*` находятся через `getClassByNa
 | 26 классов событий | все есть, включая `InventoryMoveItemEvent` (`event.inventory`) и `StructureGrowEvent` (`event.world`) |
 | 20 `@EventHandler` из LWC | все привязаны к существующим событиям |
 | 26 `Material.*` (`HOPPER`, `TRAPPED_CHEST`, `ENDER_CHEST`) | все есть |
-| 906 ссылок методов/полей `org.bukkit.*` | 0 расхождений |
+| 915 ссылок методов/полей `org.bukkit.*` | 0 расхождений |
 | Рантайм-загрузка всех 239 классов LWC | 0 ошибок |
 | `getBukkitVersion()` = `1.7.10-R0.1-SNAPSHOT` | LWC видит API 7 и отключает 1.8-only правки |
 | UTF-8 локали и конфиги | читаются/пишутся явным UTF-8, от `file.encoding` не зависят |
