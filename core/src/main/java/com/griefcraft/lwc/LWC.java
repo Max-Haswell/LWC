@@ -135,10 +135,12 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class LWC {
@@ -203,10 +205,16 @@ public class LWC {
      */
     private final Map<String, String> protectionConfigurationCache = new HashMap<String, String>();
 
+    /**
+     * Worlds (lower case names) where LWC is switched off entirely
+     */
+    private final Set<String> excludedWorlds = new HashSet<String>();
+
     public LWC(LWCPlugin plugin) {
         this.plugin = plugin;
         LWC.instance = this;
         configuration = Configuration.load("core.yml");
+        loadExcludedWorlds();
         protectionCache = new ProtectionCache(this);
         backupManager = new BackupManager();
         moduleLoader = new ModuleLoader(this);
@@ -228,7 +236,16 @@ public class LWC {
      * @return
      */
     public static String materialToString(int id) {
-        return materialToString(Material.getMaterial(id));
+        Material material = Material.getMaterial(id);
+
+        if (material == null) {
+            // modded block: there is no vanilla name, but the id is what the
+            // server owner puts in core.yml, so show that instead of an empty
+            // string (#653: "/cinfo begins to not work" on modded servers)
+            return "ID " + id;
+        }
+
+        return materialToString(material);
     }
 
     /**
@@ -256,6 +273,56 @@ public class LWC {
     }
 
     /**
+     * Keys that are looked up in <code>protections.blocks.&lt;key&gt;.&lt;node&gt;</code>
+     * for a block, in the order they are tried.
+     * <p/>
+     * A block added by a mod has no <code>Material</code> (CraftBlock#getType()
+     * returns null above the vanilla id range), so its numeric id is the only
+     * key it can ever match. Keeping the id in the list unconditionally is what
+     * makes such a block configurable, which is what #676, #748, #847 and #559
+     * were asking for.
+     *
+     * @param material the material, or null for a modded block
+     * @param blockId  the numeric block id
+     * @param data     the data value, or -1 to omit the <code>id:data</code> keys
+     * @return the keys to try, most specific first
+     */
+    public static List<String> configurationNames(Material material, int blockId, int data) {
+        List<String> names = new ArrayList<String>();
+        String materialName = normalizeMaterialName(material);
+
+        // the name, if the block has one
+        if (materialName != null) {
+            names.add(materialName);
+
+            if (data >= 0) {
+                names.add(materialName + ":" + data);
+            }
+        }
+
+        // the id always works, and for a modded block it is the only option
+        names.add(blockId + "");
+
+        if (data >= 0) {
+            names.add(blockId + ":" + data);
+        }
+
+        if (materialName != null) {
+            String materialString = material.toString().toLowerCase();
+
+            if (!materialName.equals(materialString)) {
+                names.add(materialString);
+            }
+        }
+
+        // the wildcards go last so a specific entry can override them
+        names.add("*");
+        names.add(blockId + ":*");
+
+        return names;
+    }
+
+    /**
      * Normalize a name to a more readable & usable form.
      * <p/>
      * E.g sign_post/wall_sign = Sign, furnace/burning_furnace = Furnace,
@@ -265,6 +332,11 @@ public class LWC {
      * @return
      */
     public static String normalizeMaterialName(Material material) {
+        if (material == null) {
+            // block added by a mod: there is no name to normalise
+            return null;
+        }
+
         String name = StringUtils.replace(material.toString().toLowerCase(), "block", "");
 
         // some name normalizations. The value is compared in lower case, so the
@@ -946,7 +1018,10 @@ public class LWC {
      * @return
      */
     public static String materialToString(Block block) {
-        return materialToString(block.getType());
+        Material material = block.getType();
+
+        // same as above: a block from a mod has no Material at all
+        return material != null ? materialToString(material) : materialToString(block.getTypeId());
     }
 
     /**
@@ -1406,13 +1481,50 @@ public class LWC {
      * @return
      */
     public boolean isProtectable(Block block) {
-        Material material = block.getType();
-
-        if (material == null) {
+        // No early return for a null Material: a block from a mod has none, and
+        // bailing out here made it impossible to protect such a block even
+        // after it was added to core.yml by id (#676, #748, #847, #559). The
+        // configuration decides, and it can be matched by numeric id.
+        if (isWorldExcluded(block.getWorld())) {
             return false;
         }
 
         return Boolean.parseBoolean(resolveProtectionConfiguration(block, "enabled"));
+    }
+
+    /**
+     * Read <code>protections.disabledWorlds</code> into {@link #excludedWorlds}.
+     */
+    private void loadExcludedWorlds() {
+        excludedWorlds.clear();
+
+        if (configuration == null) {
+            return;
+        }
+
+        for (String world : configuration.getStringList("protections.disabledWorlds", new ArrayList<String>())) {
+            if (world != null && !world.trim().isEmpty()) {
+                excludedWorlds.add(world.trim().toLowerCase());
+            }
+        }
+    }
+
+    /**
+     * Check whether LWC is switched off for the given world.
+     * <p/>
+     * Five separate reports asked for a way to keep LWC on for one world and
+     * off for another (#407, #472, #815, #931, #949); world permissions were
+     * the only workaround and they need a permissions plugin per world.
+     *
+     * @param world
+     * @return true if protections cannot be created or enforced in this world
+     */
+    public boolean isWorldExcluded(World world) {
+        if (world == null) {
+            return false;
+        }
+
+        return excludedWorlds.contains(world.getName().toLowerCase());
     }
 
     /**
@@ -1422,12 +1534,7 @@ public class LWC {
      * @return
      */
     public boolean isProtectable(BlockState state) {
-        Material material = state.getType();
-
-        if (material == null) {
-            return false;
-        }
-
+        // see isProtectable(Block): modded blocks have no Material
         return Boolean.parseBoolean(resolveProtectionConfiguration(state, "enabled"));
     }
 
@@ -1439,29 +1546,20 @@ public class LWC {
      * @return
      */
     public String resolveProtectionConfiguration(Block block, String node) {
+        // A block added by a mod has no Material: CraftBlock#getType() is
+        // Material.getMaterial(id), which is null above the vanilla range. The
+        // dereference below is what produced "An internal error occurred" on
+        // modded servers (#762, #535). Fall back to the numeric id, which is
+        // all such a block has, so it can still be configured by id in core.yml.
         Material material = block.getType();
-        String cacheKey = block.getData() + "-" + material.toString() + "-" + node;
+        int blockId = material != null ? material.getId() : block.getTypeId();
+        String cacheKey = block.getData() + "-" + blockId + "-" + node;
+
         if (protectionConfigurationCache.containsKey(cacheKey)) {
             return protectionConfigurationCache.get(cacheKey);
         }
 
-        List<String> names = new ArrayList<String>();
-
-        String materialName = normalizeMaterialName(material);
-
-        // add the name & the block id
-        names.add(materialName);
-        names.add(material.getId() + "");
-        names.add(material.getId() + ":" + block.getData());
-        names.add(materialName + ":" + block.getData());
-
-        if (!materialName.equals(material.toString().toLowerCase())) {
-            names.add(material.toString().toLowerCase());
-        }
-
-        // Add the wildcards last so it can be overriden
-        names.add("*");
-        names.add(material.getId() + ":*");
+        List<String> names = configurationNames(material, blockId, block.getData());
 
         String value = configuration.getString("protections." + node);
 
@@ -1485,29 +1583,17 @@ public class LWC {
      * @return
      */
     public String resolveProtectionConfiguration(BlockState state, String node) {
+        // See resolveProtectionConfiguration(Block, String): a modded block has
+        // no Material and only its numeric id is available.
         Material material = state.getType();
-        String cacheKey = state.getRawData() + "-" + material.toString() + "-" + node;
+        int blockId = material != null ? material.getId() : state.getTypeId();
+        String cacheKey = state.getRawData() + "-" + blockId + "-" + node;
+
         if (protectionConfigurationCache.containsKey(cacheKey)) {
             return protectionConfigurationCache.get(cacheKey);
         }
 
-        List<String> names = new ArrayList<String>();
-
-        String materialName = normalizeMaterialName(material);
-
-        // add the name & the block id
-        names.add(materialName);
-        names.add(material.getId() + "");
-        names.add(material.getId() + ":" + state.getRawData());
-        names.add(materialName + ":" + state.getRawData());
-
-        if (!materialName.equals(material.toString().toLowerCase())) {
-            names.add(material.toString().toLowerCase());
-        }
-
-        // Add the wildcards last so it can be overriden
-        names.add("*");
-        names.add(material.getId() + ":*");
+        List<String> names = configurationNames(material, blockId, state.getRawData());
 
         String value = configuration.getString("protections." + node);
 
@@ -1531,26 +1617,16 @@ public class LWC {
      * @return
      */
     public String resolveProtectionConfiguration(Material material, String node) {
+        if (material == null) {
+            return configuration.getString("protections." + node);
+        }
+
         String cacheKey = "00-" + material.toString() + "-" + node;
         if (protectionConfigurationCache.containsKey(cacheKey)) {
             return protectionConfigurationCache.get(cacheKey);
         }
 
-        List<String> names = new ArrayList<String>();
-
-        String materialName = normalizeMaterialName(material);
-
-        // add the name & the block id
-        names.add(materialName);
-        names.add(material.getId() + "");
-
-        if (!materialName.equals(material.toString().toLowerCase())) {
-            names.add(material.toString().toLowerCase());
-        }
-
-        // Add the wildcards last so it can be overriden
-        names.add("*");
-        names.add(material.getId() + ":*");
+        List<String> names = configurationNames(material, material.getId(), -1);
 
         String value = configuration.getString("protections." + node);
 
@@ -1923,6 +1999,8 @@ public class LWC {
         plugin.loadLocales();
         protectionConfigurationCache.clear();
         Configuration.reload();
+        configuration = Configuration.load("core.yml");
+        loadExcludedWorlds();
         moduleLoader.dispatchEvent(new LWCReloadEvent());
     }
 

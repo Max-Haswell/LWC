@@ -598,6 +598,16 @@ public class Protection {
         int storedBlockId = getBlockId();
         Block block = getBlock();
 
+        // A block placed by a mod has no Material, and switching on null threw
+        // a NullPointerException for every lookup in range. Worse, the caller
+        // treats a false result as a corrupted protection and deletes it, so on
+        // a modded server a protected block could silently lose its protection
+        // (#559, #596). Compare the numeric ids instead: that is all such a
+        // block has anyway.
+        if (block.getType() == null) {
+            return storedBlockId == block.getTypeId();
+        }
+
         switch (block.getType()) {
             case FURNACE:
             case BURNING_FURNACE:

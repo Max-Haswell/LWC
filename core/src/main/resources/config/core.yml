@@ -71,6 +71,12 @@ optional:
     # If protections limits will be enabled (defaults to unlimited protections)
     useProtectionLimits: true
 
+    # Worlds in which LWC does nothing at all: no protection is created, and
+    # existing protections are not enforced there. Names are case-insensitive.
+    # Useful for a creative/plot world where locking containers makes no sense
+    # (requests #407, #472, #815, #931, #949).
+    disabledWorlds: []
+
     # If true, a player with the lwc.noprotect permission is never given an
     # automatic protection when placing a block. Grant that node to the players
     # or groups who want to lock containers by hand instead of everything they
@@ -216,6 +222,19 @@ protections:
             enabled: true
         dark_oak_fence_gate:
             enabled: true
+
+        # Blocks added by mods have no name, only a numeric id, so they are
+        # listed by id. The key may be "id" or "id:data" to cover a single
+        # subtype (see #559: a mod had several blocks sharing one id).
+        #
+        # Example:
+        #   6306:
+        #       enabled: true
+        #       autoRegister: private
+        #   4091:3:
+        #       enabled: true
+        #
+        # Nothing here is needed for vanilla blocks; this is only a template.
 
 modes:
     droptransfer:
