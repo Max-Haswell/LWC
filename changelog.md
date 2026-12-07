@@ -1,3 +1,9 @@
+### 4.5.2
+# 4.5.2
+* **FIX**: `StringUtil.capitalizeFirstLetter` threw `ArrayIndexOutOfBoundsException` for strings ending with a space (hit by flag/type names)
+* **NEW**: GitHub Releases are built and published automatically (`Release` workflow): `LWC-release-<version>.jar` + economy module
+* **FIX**: the project builds again — dead Maven repositories (`md-5`, `mcstats`, `kitteh`) replaced, dead `bPermissions`/MCStats dependencies removed, locale files no longer processed by resource filtering
+
 ### 4.5.1
 # 4.5.1
 * **NEW**: LWC is now built as a **release** version only (`-SNAPSHOT` is rejected by the build)
