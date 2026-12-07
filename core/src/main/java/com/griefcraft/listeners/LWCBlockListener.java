@@ -536,16 +536,33 @@ public class LWCBlockListener implements Listener {
      * Load and process the configuration
      */
     public void loadAndProcessConfig() {
+        blacklistedBlocks.clear();
+
         List<String> ids = LWC.getInstance().getConfiguration().getStringList("optional.blacklistedBlocks", new ArrayList<String>());
 
         for (String sId : ids) {
+            if (sId == null || sId.trim().isEmpty()) {
+                continue;
+            }
+
             String[] idParts = sId.trim().split(":");
 
-            int id = Integer.parseInt(idParts[0].trim());
+            int id;
             int data = 0;
 
-            if (idParts.length > 1) {
-                data = Integer.parseInt(idParts[1].trim());
+            // A typo in core.yml ("166c", "" or "166:abc") used to throw out of
+            // this constructor. The listener is built from onEnable(), so one bad
+            // entry in a list the server owner edits by hand disabled the whole
+            // plugin with "Error occurred while enabling LWC".
+            try {
+                id = Integer.parseInt(idParts[0].trim());
+
+                if (idParts.length > 1) {
+                    data = Integer.parseInt(idParts[1].trim());
+                }
+            } catch (NumberFormatException e) {
+                LWC.getInstance().log("Ignoring optional.blacklistedBlocks entry \"" + sId + "\": not a block id");
+                continue;
             }
 
             if (data == 0) {

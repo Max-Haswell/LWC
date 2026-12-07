@@ -30,6 +30,7 @@ package com.griefcraft.modules.limits;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.scripting.JavaModule;
+import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegisterEvent;
 import com.griefcraft.util.config.Configuration;
 import org.apache.commons.lang.StringUtils;
@@ -489,7 +490,22 @@ public class LimitsModule extends JavaModule {
             return UNLIMITED;
         }
 
-        return Integer.parseInt(input);
+        try {
+            return Integer.parseInt(input.trim());
+        } catch (NumberFormatException e) {
+            // one bad value in limits.yml used to throw out of the protection
+            // registration handler, where ModuleLoader rethrows it as a
+            // ModuleException and the player sees an internal error
+            LWC.getInstance().log("Ignoring limits.yml value \"" + input + "\": expected a number or \"unlimited\"");
+            return -1;
+        }
+    }
+
+    @Override
+    public void onReload(LWCReloadEvent event) {
+        // read again on reload: it was read once, when the module was built
+        enabled = LWC.getInstance().getConfiguration().getBoolean("optional.useProtectionLimits", true);
+        protCountCache.clear();
     }
 
     /**

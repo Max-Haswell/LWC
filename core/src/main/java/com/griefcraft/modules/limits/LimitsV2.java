@@ -191,6 +191,11 @@ public class LimitsV2 extends JavaModule {
 
     @Override
     public void onReload(LWCReloadEvent event) {
+        // optional.useProtectionLimits is read once, in the constructor, so a
+        // server owner who turned limits off and ran /lwc admin reload kept the
+        // question "was it on when the server started" instead of the new setting
+        enabled = LWC.getInstance().getConfiguration().getBoolean("optional.useProtectionLimits", true);
+
         if (enabled) {
             reload();
         }
@@ -597,15 +602,36 @@ public class LimitsV2 extends JavaModule {
         List<Limit> limits = new LinkedList<Limit>();
         List<String> keys = configuration.getKeys(node);
 
+        // A section that is not in limitsv2.yml at all gives no keys. Because
+        // this runs from the constructor, the NullPointerException that followed
+        // went all the way up to onEnable() and the plugin never started.
+        if (keys == null) {
+            return limits;
+        }
+
         for (String key : keys) {
             String value = configuration.getString(node + "." + key);
+
+            // "type: custom" is a setting of the section, not a limit, and a
+            // misspelled limit ("5x", "") used to throw NumberFormatException
+            // out of the constructor - i.e. one typo in an editable config file
+            // stopped the whole plugin from enabling.
+            if (key.equalsIgnoreCase("type") || value == null) {
+                continue;
+            }
 
             int limit;
 
             if (value.equalsIgnoreCase("unlimited")) {
                 limit = UNLIMITED;
             } else {
-                limit = Integer.parseInt(value);
+                try {
+                    limit = Integer.parseInt(value.trim());
+                } catch (NumberFormatException e) {
+                    LWC.getInstance().log("Ignoring limitsv2.yml entry " + node + "." + key
+                            + "=\"" + value + "\": expected a number or \"unlimited\"");
+                    continue;
+                }
             }
 
             // Match default
