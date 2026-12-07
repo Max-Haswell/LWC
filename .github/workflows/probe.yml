@@ -5,4 +5,30 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: echo ok
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: repo reachability
+        run: |
+          for u in \
+            https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.7.10-R0.1-SNAPSHOT/maven-metadata.xml \
+            https://repo.papermc.io/repository/maven-public/ \
+            https://jitpack.io/com/github/MilkBowl/VaultAPI/1.7/VaultAPI-1.7.pom \
+            https://repo1.maven.org/maven2/junit/junit/4.10/junit-4.10.pom \
+            http://repo.md-5.net/content/repositories/snapshots/ \
+            http://repo.mcstats.org/content/repositories/public/ \
+            http://repo.kitteh.org/content/groups/public/ ; do
+            printf '%s -> %s\n' "$u" "$(curl -sSL -m 20 -o /dev/null -w '%{http_code}' "$u" || echo ERR)"
+          done
+      - name: dependency:get probes
+        run: |
+          set +e
+          mvn -B -q dependency:get -Dartifact=org.spigotmc:spigot-api:1.7.10-R0.1-SNAPSHOT -DremoteRepositories=spigot::default::https://hub.spigotmc.org/nexus/content/repositories/snapshots/ 2>&1 | tail -5
+          echo "spigot-api exit: $?"
+          mvn -B -q dependency:get -Dartifact=com.github.MilkBowl:VaultAPI:1.7 -DremoteRepositories=jitpack::default::https://jitpack.io 2>&1 | tail -5
+          echo "vault exit: $?"
+      - name: source/target check
+        run: |
+          cd core && mvn -B -Dmaven.javadoc.skip=true -DskipTests package 2>&1 | tail -60
