@@ -1,3 +1,20 @@
+### 4.5.41
+# 4.5.41
+12-й проход по всему плагину: проверка утечек JDBC/сетевых ресурсов во всех 170 классах, `args[0]` во всех командах, `clear()`/`removeProtection()` кэша, доступ к миру защиты. Найдено 10 дефектов, все исправлены. Изменений в ядре не требуется.
+
+* **FIX** (главный): **`/lwc admin query` не закрывал `Statement` вообще, а `/lwc admin cleanup` — при ошибке UPDATE.** Первое: каждая команда оставляла открытый statement на основном соединении; второе — `statement.close()` стоял после цикла, и исключение из `executeUpdate` (таймаут, потеря соединения) проходило мимо него. Теперь оба закрываются в `finally`
+* **FIX**: стриминговые курсоры закрывались только на «счастливом» пути — `LWC.fastRemoveProtections` (`/lwc admin purge`), `AdminCleanup`, `BackupManager.createBackup`. С `setFetchSize(Integer.MIN_VALUE)` MySQL отдаёт строки по одной и **не выполняет следующий запрос**, пока result set открыт: ошибка в середине обхода оставляла соединение в этом состоянии. Плюс в purge курсор теперь закрывается **до** DELETE, а не после
+* **FIX**: `PhysDB.doUpdate301` и `doUpdate400_2` (миграции) читали и не закрывали `ResultSet`/`Statement` — миграция прав LWC3 падала на первой же кривой строке и оставляла курсор на соединении, с которым дальше делают `DROP TABLE`
+* **FIX**: `/lwc mode` без аргумента падал `ArrayIndexOutOfBoundsException` из `StringUtil.hasFlag(args, ...)`: `DropTransferModule`, `PersistModule` и `NoSpamModule` читали `args[0]` **до** проверки длины. Теперь проверка есть и в `hasFlag`, и в модулях
+* **FIX**: кэш защит: `clear()` не чистил `byEntity` (после `/lwc admin cleanup` и `purge` удалённая защита сущности продолжала отвечать «это защищено»), а `removeProtection()` не удалял ключ из `byCacheKey` — блок продолжал резолвиться в только что удалённую защиту
+* **FIX**: `Protection.getBukkitWorld()` на защите без мира делал `getWorlds().get(0)` — при пустом списке миров (выключение/перезагрузка) это `IndexOutOfBoundsException` из обычного геттера
+* **FIX**: строка защиты, которую не удалось прочитать, даёт `null` из `resolveProtection()` — `fastRemoveProtections` (purge) и `AdminCleanup` разыменовывали его: purge обрывался на середине (ловится только `SQLException`), cleanup падал целиком
+* **FIX**: `PhysDB.resolveHistory()` делал `getString("metadata").split(",")` — в колонке может быть `NULL` (строка старше колонки, правка руками), и NPE вылетал из всего запроса, `/lwc history` не показывал ничего. То же в `HistoryModule` на `history.getPlayer().equalsIgnoreCase(...)`
+* **FIX**: `DoorsModule.loadAction()` — `getString("doors.action")` на урезанном/старом `doors.yml` даёт `null`, и `equalsIgnoreCase` валил `load()`: плагин не стартовал из-за необязательной настройки двери. Ничего не поделать — `toggle`
+* **FIX**: `NameFetcher`/`UUIDFetcher` не закрывали поток ответа и не вызывали `disconnect()` — каждый запрос имени/UUID оставлял сокет до сборки мусора; `Backup` при битом gzip-заголовке оставлял открытым файловый поток (на Windows файл потом не удалить/не заменить)
+* **Тесты** (7 новых, всего 143/143): `CommandArgumentsTest` — пустой и `null` список аргументов, флаг с дефисом и без, регистр; `DoorsActionTest` — отсутствующий `doors.action` не бросает, `openAndClose` в любом регистре, остальное → `toggle`
+* **Проверено**: `-Xlint:all` — 192 предупреждения (было 193: минус одно в `DoorsModule` после выноса логики в `resolveAction`, новых нет); `verify-haswellcore.sh` — 250 классов, 975 ссылок, 27 обработчиков, 0 несвязанных
+
 ### 4.5.40
 # 4.5.40
 Сплошной прогон по всему плагину (автоматический поиск по всем 170 файлам, а не по отдельным). Найдено 9 дефектов, все исправлены. Изменений в ядре не требуется.

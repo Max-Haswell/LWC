@@ -52,7 +52,7 @@ public class DoorsModule extends JavaModule {
     /**
      * The course of action for opening doors
      */
-    private enum Action {
+    enum Action {
 
         /**
          * The door should automatically open and then close
@@ -333,13 +333,26 @@ public class DoorsModule extends JavaModule {
      * Load the action from the configuration
      */
     private void loadAction() {
-        String strAction = configuration.getString("doors.action");
+        this.action = resolveAction(configuration.getString("doors.action", "toggle"));
+    }
 
-        if (strAction.equalsIgnoreCase("openAndClose")) {
-            this.action = Action.OPEN_AND_CLOSE;
-        } else {
-            this.action = Action.TOGGLE;
+    /**
+     * Resolve the configured action, defaulting to toggling the door.
+     * <p/>
+     * {@code getString()} answers null when the key is missing from doors.yml
+     * (an admin trimmed the file, or it was written by an older LWC) and the
+     * former {@code strAction.equalsIgnoreCase(...)} threw out of load(), i.e.
+     * the whole plugin refused to start because of an optional door setting.
+     *
+     * @param strAction the value read from the configuration, may be null
+     * @return the action to use, never null
+     */
+    static Action resolveAction(String strAction) {
+        if (strAction != null && strAction.equalsIgnoreCase("openAndClose")) {
+            return Action.OPEN_AND_CLOSE;
         }
+
+        return Action.TOGGLE;
     }
 
 }

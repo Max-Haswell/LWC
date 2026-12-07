@@ -43,6 +43,21 @@ import java.sql.Statement;
 
 public class AdminQuery extends JavaModule {
 
+    /**
+     * Close a statement if there is one, ignoring failures.
+     *
+     * @param statement the statement, may be null
+     */
+    private static void closeQuietly(Statement statement) {
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                System.out.println("Exception caught closing query statement: " + e.getMessage());
+            }
+        }
+    }
+
     @Override
     public void onCommand(LWCCommandEvent event) {
         if (event.isCancelled()) {
@@ -68,13 +83,16 @@ public class AdminQuery extends JavaModule {
         if (args[0].equals("query")) {
             String query = StringUtil.join(args, 1);
 
+            Statement statement = null;
+
             try {
-                Statement statement = lwc.getPhysicalDatabase().getConnection().createStatement();
+                statement = lwc.getPhysicalDatabase().getConnection().createStatement();
                 statement.executeUpdate(query);
-                statement.close();
                 sender.sendMessage(Colors.Green + "Done.");
             } catch (SQLException e) {
                 sender.sendMessage(Colors.Red + "Err: " + e.getMessage());
+            } finally {
+                closeQuietly(statement);
             }
         }
 
@@ -90,9 +108,11 @@ public class AdminQuery extends JavaModule {
             }
 
             // execute the query
+            Statement statement = null;
+
             try {
                 PhysDB database = lwc.getPhysicalDatabase();
-                Statement statement = database.getConnection().createStatement();
+                statement = database.getConnection().createStatement();
 
                 // choose the statement
                 if (args[0].startsWith("update")) {
@@ -110,17 +130,32 @@ public class AdminQuery extends JavaModule {
                     sender.sendMessage(Colors.Green + "Affected rows: " + affected);
                     database.precache();
                 } else if (args[0].startsWith("select")) {
-                    ResultSet set = statement.executeQuery("SELECT * FROM " + database.getPrefix() + "protections WHERE " + where);
+                    ResultSet set = null;
 
-                    while (set.next()) {
-                        Protection protection = database.resolveProtection(set);
-                        sender.sendMessage(protection.toString());
+                    try {
+                        set = statement.executeQuery("SELECT * FROM " + database.getPrefix() + "protections WHERE " + where);
+
+                        while (set.next()) {
+                            Protection protection = database.resolveProtection(set);
+                            sender.sendMessage(protection.toString());
+                        }
+                    } finally {
+                        if (set != null) {
+                            try {
+                                set.close();
+                            } catch (SQLException e) {
+                                sender.sendMessage(Colors.Red + "Err: " + e.getMessage());
+                            }
+                        }
                     }
-
-                    set.close();
                 }
             } catch (SQLException e) {
                 sender.sendMessage(Colors.Red + "Err: " + e.getMessage());
+            } finally {
+                // the statement was never closed here at all, and a failed
+                // executeUpdate skipped the close in the branch above: every
+                // /lwc admin query leaked one statement on the main connection
+                closeQuietly(statement);
             }
         }
 

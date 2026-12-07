@@ -41,6 +41,7 @@ import org.bukkit.scheduler.BukkitScheduler;
 import java.io.File;
 import java.io.IOException;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -332,6 +333,8 @@ public class BackupManager {
                     // left open: every /lwc admin backup created one, and a server
                     // that backs up on a schedule ran out of MySQL connections.
                     PhysDB database = null;
+                    Statement resultStatement = null;
+                    ResultSet result = null;
 
                     try {
                         System.out.println("Processing backup request now in a separate thread");
@@ -353,14 +356,14 @@ public class BackupManager {
                         database.load();
 
                         // TODO separate stream logic to somewhere else :)
-                        Statement resultStatement = database.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+                        resultStatement = database.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
 
                         if (lwc.getPhysicalDatabase().getType() == Database.Type.MySQL) {
                             resultStatement.setFetchSize(Integer.MIN_VALUE);
                         }
 
                         String prefix = lwc.getPhysicalDatabase().getPrefix();
-                        ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
+                        result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
                         int count = 0;
 
                         while (result.next()) {
@@ -416,6 +419,25 @@ public class BackupManager {
                         // restore of it silently restores a truncated set.
                         deletePartialBackup(backupFile);
                     } finally {
+                        // Only closed on the happy path before: a query that blew
+                        // up mid-stream left both open until dispose() collected
+                        // them, which some drivers do not do at all.
+                        if (result != null) {
+                            try {
+                                result.close();
+                            } catch (SQLException e) {
+                                System.out.println("[Backup] Could not close the result set: " + e.getMessage());
+                            }
+                        }
+
+                        if (resultStatement != null) {
+                            try {
+                                resultStatement.close();
+                            } catch (SQLException e) {
+                                System.out.println("[Backup] Could not close the statement: " + e.getMessage());
+                            }
+                        }
+
                         // a failure halfway through used to leave the file open,
                         // and on Windows that also blocks deleting or replacing it
                         try {

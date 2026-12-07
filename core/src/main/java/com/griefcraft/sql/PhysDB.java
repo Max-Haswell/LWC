@@ -1674,7 +1674,11 @@ public class PhysDB extends Database {
         String player = set.getString("player");
         int type_ord = set.getInt("type");
         int status_ord = set.getInt("status");
-        String[] metadata = set.getString("metadata").split(",");
+        // the metadata column is nullable: a row without any metadata (written
+        // before it was added, or by hand) used to throw a NullPointerException
+        // out of the whole query, so /lwc history showed nothing at all
+        String rawMetadata = set.getString("metadata");
+        String[] metadata = rawMetadata == null || rawMetadata.isEmpty() ? new String[0] : rawMetadata.split(",");
         long timestamp = set.getLong("timestamp");
 
         // A history row can outlive the enum it was written with (the type and
@@ -2224,8 +2228,10 @@ public class PhysDB extends Database {
 
         // start going through the database
         PreparedStatement statement = prepare("SELECT * FROM limits");
+        ResultSet result = null;
+
         try {
-            ResultSet result = statement.executeQuery();
+            result = statement.executeQuery();
 
             while (result.next()) {
                 int type = result.getInt("type");
@@ -2255,6 +2261,14 @@ public class PhysDB extends Database {
         } catch (SQLException e) {
             printException(e);
             return;
+        } finally {
+            // this runs once, at startup, on the live connection
+            if (result != null) {
+                try {
+                    result.close();
+                } catch (SQLException e) {
+                }
+            }
         }
 
         limits.save();
@@ -2342,55 +2356,74 @@ public class PhysDB extends Database {
             log("Migrating LWC3 rights to LWC4 format");
 
             // it exists ..!
-            Statement stmt = connection.createStatement();
-            ResultSet set = stmt.executeQuery("SELECT * FROM " + prefix + "rights");
+            Statement stmt = null;
+            ResultSet set = null;
 
-            // keep a mini-cache of protections, max size of 100k should be OK!
-            LRUCache<Integer, Protection> cache = new LRUCache<Integer, Protection>(1000 * 100);
+            try {
+                stmt = connection.createStatement();
+                set = stmt.executeQuery("SELECT * FROM " + prefix + "rights");
 
-            while (set.next()) {
-                // load the data we will be using
-                int protectionId = set.getInt("chest");
-                String entity = set.getString("entity");
-                int access = set.getInt("rights");
-                int type = set.getInt("type");
+                // keep a mini-cache of protections, max size of 100k should be OK!
+                LRUCache<Integer, Protection> cache = new LRUCache<Integer, Protection>(1000 * 100);
 
-                // begin loading the protection
-                Protection protection = null;
+                while (set.next()) {
+                    // load the data we will be using
+                    int protectionId = set.getInt("chest");
+                    String entity = set.getString("entity");
+                    int access = set.getInt("rights");
+                    int type = set.getInt("type");
 
-                // check cache
-                if (cache.containsKey(protectionId)) {
-                    protection = cache.get(protectionId);
-                } else {
-                    // else, load it...
-                    protection = loadProtection(protectionId);
+                    // begin loading the protection
+                    Protection protection = null;
+
+                    // check cache
+                    if (cache.containsKey(protectionId)) {
+                        protection = cache.get(protectionId);
+                    } else {
+                        // else, load it...
+                        protection = loadProtection(protectionId);
+
+                        if (protection == null) {
+                            continue;
+                        }
+
+                        cache.put(protectionId, protection);
+                    }
 
                     if (protection == null) {
                         continue;
                     }
 
-                    cache.put(protectionId, protection);
+                    // create the permission
+                    Permission permission = new Permission(entity, Permission.typeAt(type), Permission.accessAt(access));
+
+                    // add it to the protection and queue it for saving!
+                    protection.addPermission(permission);
                 }
 
-                if (protection == null) {
-                    continue;
+                // Save all of the protections
+                for (Protection protection : cache.values()) {
+                    protection.saveNow();
+                }
+            } finally {
+                // Both used to be closed on the happy path only, and reading a
+                // row that threw (bad rights value, etc.) skipped past that: the
+                // migration then left a live cursor on the connection it was
+                // about to drop tables with.
+                if (set != null) {
+                    try {
+                        set.close();
+                    } catch (SQLException e) {
+                    }
                 }
 
-                // create the permission
-                Permission permission = new Permission(entity, Permission.typeAt(type), Permission.accessAt(access));
-
-                // add it to the protection and queue it for saving!
-                protection.addPermission(permission);
+                if (stmt != null) {
+                    try {
+                        stmt.close();
+                    } catch (SQLException e) {
+                    }
+                }
             }
-
-            // Save all of the protections
-            for (Protection protection : cache.values()) {
-                protection.saveNow();
-            }
-
-            // Good!
-            set.close();
-            stmt.close();
 
             // drop the rights table
             dropTable(prefix + "rights");

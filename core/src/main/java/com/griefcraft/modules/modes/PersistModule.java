@@ -51,6 +51,12 @@ public class PersistModule extends JavaModule {
         CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
+        // /lwc mode with no argument reached args[0] here and threw
+        // ArrayIndexOutOfBoundsException out of the event dispatch
+        if (args.length == 0) {
+            return;
+        }
+
         LWCPlayer player = lwc.wrapPlayer(sender);
         String mode = args[0].toLowerCase();
 

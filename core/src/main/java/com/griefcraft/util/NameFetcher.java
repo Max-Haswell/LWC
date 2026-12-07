@@ -10,6 +10,7 @@ import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.HashMap;
@@ -31,7 +32,24 @@ public class NameFetcher implements Callable<Map<UUID, String>> {
         Map<UUID, String> uuidStringMap = new HashMap<UUID, String>();
         for (UUID uuid : uuids) {
             HttpURLConnection connection = (HttpURLConnection) new URL(PROFILE_URL + uuid.toString().replace("-", "")).openConnection();
-            JSONObject response = (JSONObject) jsonParser.parse(new InputStreamReader(connection.getInputStream()));
+            Object parsed;
+
+            // The stream was never closed and the connection never released:
+            // a lookup for a large number of players kept one socket per name
+            // open until the garbage collector got around to it.
+            try {
+                Reader reader = new InputStreamReader(connection.getInputStream(), "UTF-8");
+
+                try {
+                    parsed = jsonParser.parse(reader);
+                } finally {
+                    reader.close();
+                }
+            } finally {
+                connection.disconnect();
+            }
+
+            JSONObject response = (JSONObject) parsed;
             String name = (String) response.get("name");
             if (name == null) {
                 continue;

@@ -115,10 +115,25 @@ public class Backup {
         // create the stream we need
         if (operationMode == OperationMode.READ) {
             FileInputStream fis = new FileInputStream(file);
-            inputStream = new DataInputStream(compression ? new GZIPInputStream(fis) : fis);
+
+            // A corrupt gzip header makes the constructor below throw, and the
+            // plain file stream was then never closed: restoring a truncated
+            // backup locked the file on Windows.
+            try {
+                inputStream = new DataInputStream(compression ? new GZIPInputStream(fis) : fis);
+            } catch (IOException e) {
+                fis.close();
+                throw e;
+            }
         } else if (operationMode == OperationMode.WRITE) {
             FileOutputStream fos = new FileOutputStream(file);
-            outputStream = new DataOutputStream(compression ? new GZIPOutputStream(fos) : fos);
+
+            try {
+                outputStream = new DataOutputStream(compression ? new GZIPOutputStream(fos) : fos);
+            } catch (IOException e) {
+                fos.close();
+                throw e;
+            }
         }
     }
 

@@ -137,6 +137,13 @@ public class StringUtil {
      * @return
      */
     public static boolean hasFlag(String[] args, String checkFlag) {
+        // an empty argument list used to throw here: /lwc mode with no argument
+        // went through every command module before reaching the one that
+        // prints the usage
+        if (args == null || args.length == 0) {
+            return false;
+        }
+
         String flag = args[0].toLowerCase();
         return flag.equals(checkFlag) || flag.equals("-" + checkFlag);
     }

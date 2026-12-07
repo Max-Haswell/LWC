@@ -187,6 +187,12 @@ public class ProtectionCache {
         byId.clear();
         byKnownBlock.clear();
         byKnownNulls.clear();
+
+        // entity protections were left behind: /lwc admin cleanup and /lwc admin
+        // purge rebuild the cache through this method, and an entity protection
+        // they deleted kept answering "this frame is protected" until the entry
+        // was evicted, i.e. until the garbage collector happened to run
+        byEntity.clear();
     }
 
     /**
@@ -234,8 +240,10 @@ public class ProtectionCache {
         if (protection.getProtectionFinder() != null) {
             Block protectedBlock = protection.getBlock();
 
+            // the world of the protection may be gone (removed world, or none
+            // loaded yet), in which case getBlock() answers null
             for (BlockState state : protection.getProtectionFinder().getBlocks()) {
-                if (!protectedBlock.equals(state.getBlock())) {
+                if (protectedBlock != null && !protectedBlock.equals(state.getBlock())) {
                     String cacheKey = cacheKey(state.getLocation());
 
                     if (cacheKey != null) {
@@ -256,6 +264,15 @@ public class ProtectionCache {
 
         references.remove(protection);
         byId.remove(protection.getId());
+
+        // the key the cache answers lookups with was never removed, so the
+        // block kept resolving to the protection that was just deleted until
+        // the weak entry was collected
+        String protectionKey = protection.getCacheKey();
+
+        if (protectionKey != null) {
+            byCacheKey.remove(protectionKey);
+        }
 
         if (protection.isEntityProtection()) {
             byEntity.remove(protection.getEntity());

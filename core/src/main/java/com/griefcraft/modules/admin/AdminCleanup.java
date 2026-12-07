@@ -195,27 +195,36 @@ public class AdminCleanup extends JavaModule {
             // create the statement to use
             Statement statement = lwc.getPhysicalDatabase().getConnection().createStatement();
 
-            while (iter.hasNext()) {
-                int protectionId = iter.next();
+            try {
+                while (iter.hasNext()) {
+                    int protectionId = iter.next();
 
-                if (count % 100000 == 0) {
-                    builder.append("DELETE FROM ").append(prefix).append("protections WHERE id IN (").append(protectionId);
-                } else {
-                    builder.append(",").append(protectionId);
+                    if (count % 100000 == 0) {
+                        builder.append("DELETE FROM ").append(prefix).append("protections WHERE id IN (").append(protectionId);
+                    } else {
+                        builder.append(",").append(protectionId);
+                    }
+
+                    if (count % 100000 == 99999 || count == (total - 1)) {
+                        builder.append(")");
+                        statement.executeUpdate(builder.toString());
+                        builder.setLength(0);
+
+                        sender.sendMessage(Colors.Green + "REMOVED " + (count + 1) + " / " + total);
+                    }
+
+                    count++;
                 }
-
-                if (count % 100000 == 99999 || count == (total - 1)) {
-                    builder.append(")");
-                    statement.executeUpdate(builder.toString());
-                    builder.setLength(0);
-
-                    sender.sendMessage(Colors.Green + "REMOVED " + (count + 1) + " / " + total);
+            } finally {
+                // it used to be closed after the loop only: a failed UPDATE
+                // (server-side timeout, lost connection) threw out of here with
+                // the statement still open
+                try {
+                    statement.close();
+                } catch (SQLException e) {
+                    System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
                 }
-
-                count++;
             }
-
-            statement.close();
         }
 
         public void run() {
@@ -226,6 +235,8 @@ public class AdminCleanup extends JavaModule {
             // its own connection for the streaming read; it has to be closed, or
             // every /lwc admin cleanup leaves one behind until the server stops
             PhysDB database = null;
+            Statement resultStatement = null;
+            ResultSet result = null;
 
             try {
                 sender.sendMessage(Colors.Red + "Processing cleanup request now in a separate thread");
@@ -243,7 +254,7 @@ public class AdminCleanup extends JavaModule {
                 database.connect();
                 database.load();
 
-                Statement resultStatement = database.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+                resultStatement = database.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
 
                 if (lwc.getPhysicalDatabase().getType() == Database.Type.MySQL) {
                     resultStatement.setFetchSize(Integer.MIN_VALUE);
@@ -254,11 +265,18 @@ public class AdminCleanup extends JavaModule {
                 // (blockId 0, no block behind it) looks like a stale block
                 // protection and admin cleanup deletes it. resolveProtection
                 // reads the column by name and treats "not there" as null.
-                ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
+                result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
                 int checked = 0;
 
                 while (result.next()) {
                     final Protection tprotection = database.resolveProtection(result);
+
+                    // an unreadable row (SQLException inside resolveProtection)
+                    // answers null; adding it made checkBatch() dereference it
+                    // and the exception aborted the whole cleanup
+                    if (tprotection == null) {
+                        continue;
+                    }
 
                     protections.add(tprotection);
 
@@ -289,10 +307,6 @@ public class AdminCleanup extends JavaModule {
                     protections.clear();
                 }
 
-                // close the sql statements
-                result.close();
-                resultStatement.close();
-
                 // the last batch is usually smaller than BATCH_SIZE(300
                 // protections = one full batch + 50); it has to be checked as
                 // well, otherwise those protections are never looked at
@@ -300,6 +314,30 @@ public class AdminCleanup extends JavaModule {
                     removed += checkBatch(lwc, sender, silent, protections, toRemove);
                     checked += protections.size();
                     protections.clear();
+                }
+
+                // Stop streaming before touching the database from this thread:
+                // with setFetchSize(Integer.MIN_VALUE) the driver is still
+                // walking the rows, and the deletes below run on the main
+                // connection while this one keeps the cursor open.
+                if (result != null) {
+                    try {
+                        result.close();
+                    } catch (SQLException e) {
+                        System.out.println("Exception caught closing cleanup result set: " + e.getMessage());
+                    }
+
+                    result = null;
+                }
+
+                if (resultStatement != null) {
+                    try {
+                        resultStatement.close();
+                    } catch (SQLException e) {
+                        System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
+                    }
+
+                    resultStatement = null;
                 }
 
                 // flush all of the queries
@@ -320,6 +358,26 @@ public class AdminCleanup extends JavaModule {
             } catch (Exception e) { // database.connect() throws Exception
                 System.out.println("Exception caught during cleanup: " + e.getMessage());
             } finally {
+                // closed here instead of on the happy path: a world lookup that
+                // threw left the streaming cursor open on this connection, and
+                // MySQL refuses to serve the next query on a connection that is
+                // still streaming
+                if (result != null) {
+                    try {
+                        result.close();
+                    } catch (SQLException e) {
+                        System.out.println("Exception caught closing cleanup result set: " + e.getMessage());
+                    }
+                }
+
+                if (resultStatement != null) {
+                    try {
+                        resultStatement.close();
+                    } catch (SQLException e) {
+                        System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
+                    }
+                }
+
                 if (database != null) {
                     database.dispose();
                 }

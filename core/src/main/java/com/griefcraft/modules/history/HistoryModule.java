@@ -310,8 +310,11 @@ public class HistoryModule extends JavaModule {
         // Can they access it?
         if (!lwc.isAdmin(sender)) {
             if (sender instanceof Player) {
-                // verify they actually OWN the history object
-                if (!history.getPlayer().equalsIgnoreCase(((Player) sender).getName())) {
+                // verify they actually OWN the history object; a row without a
+                // player (deleted account, hand-edited row) belongs to nobody
+                String historyPlayer = history.getPlayer();
+
+                if (historyPlayer == null || !historyPlayer.equalsIgnoreCase(((Player) sender).getName())) {
                     // Make them think no results were found
                     lwc.sendLocale(sender, "lwc.noresults");
                     return;

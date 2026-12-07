@@ -988,7 +988,16 @@ public class Protection {
      */
     public World getBukkitWorld() {
         if (world == null || world.isEmpty()) {
-            return Bukkit.getServer().getWorlds().get(0);
+            // the "default" world only exists while the server has worlds
+            // loaded: during shutdown / a reload of LWC the list is empty and
+            // get(0) threw IndexOutOfBoundsException out of a plain getter
+            List<World> worlds = Bukkit.getServer().getWorlds();
+
+            if (worlds == null || worlds.isEmpty()) {
+                return null;
+            }
+
+            return worlds.get(0);
         }
 
         return Bukkit.getServer().getWorld(world);

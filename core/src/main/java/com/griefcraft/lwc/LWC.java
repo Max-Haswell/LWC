@@ -1209,18 +1209,29 @@ public class LWC {
 
         sender.sendMessage("Loading protections via STREAM mode");
 
+        Statement resultStatement = null;
+        ResultSet result = null;
+
         try {
-            Statement resultStatement = physicalDatabase.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+            resultStatement = physicalDatabase.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
 
             if (physicalDatabase.getType() == Database.Type.MySQL) {
                 resultStatement.setFetchSize(Integer.MIN_VALUE);
             }
 
             String prefix = physicalDatabase.getPrefix();
-            ResultSet result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections" + where);
+            result = resultStatement.executeQuery("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections" + where);
 
             while (result.next()) {
                 Protection protection = physicalDatabase.resolveProtection(result);
+
+                // resolveProtection() answers null for a row it cannot read;
+                // dereferencing it threw out of the purge loop (only
+                // SQLException is caught below) and left the purge half done
+                if (protection == null) {
+                    continue;
+                }
+
                 World world = protection.getBukkitWorld();
 
                 // An entity protection has no block to remove and no block to
@@ -1261,9 +1272,13 @@ public class LWC {
                 completed++;
             }
 
-            // Close the streaming statement
-            result.close();
-            resultStatement.close();
+            // Close the streaming cursor *before* the deletes: with
+            // setFetchSize(Integer.MIN_VALUE) MySQL streams row by row on this
+            // connection and refuses to execute another statement while the
+            // result set is still open.
+            closeQuietly(result, resultStatement);
+            result = null;
+            resultStatement = null;
 
             // flush all of the queries
             fullRemoveProtections(sender, toRemove);
@@ -1273,9 +1288,42 @@ public class LWC {
             }
         } catch (SQLException e) {
             e.printStackTrace();
+        } finally {
+            // The purge used to close these on the happy path only. A failure
+            // half-way through a streaming SELECT left the cursor open on the
+            // main connection, so the next purge could find MySQL still
+            // streaming a result set.
+            closeQuietly(result, resultStatement);
         }
 
         return completed;
+    }
+
+    /**
+     * Close a streaming result set and its statement, ignoring failures.
+     * <p/>
+     * Both may be null: they are cleared after being closed on the normal path
+     * so that the finally block does not close them twice.
+     *
+     * @param result    the result set, may be null
+     * @param statement the statement, may be null
+     */
+    private static void closeQuietly(ResultSet result, Statement statement) {
+        if (result != null) {
+            try {
+                result.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
     }
 
     /**
