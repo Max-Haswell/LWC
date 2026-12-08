@@ -28,43 +28,60 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theBodyHasNoHeadingsButKeepsTheInstallSteps() {
-        // the page renders its own title and lists the jar under "Assets"
-        // directly below the text, so the two markdown headings that used to
-        // wrap the body were repeating the page. The installation steps
-        // themselves are the useful part and must stay - dropping them left a
-        // release page with a table and no word about what to do with the jar.
+    public void theBodyIsSplitByTwoHeadings() {
+        // the release page is two halves - what changed and how to install it -
+        // and GitHub draws a rule above every "##" heading, which is what
+        // separates them. Without the headings the table and the numbered list
+        // ran together as one block of text.
         String workflow = source(".github/workflows/release.yml");
 
-        assertFalse("the release body carries a markdown heading again", workflow.contains("## "));
-        assertFalse("the change-table heading is back", workflow.contains("Внесённые изменения"));
-        assertFalse("the installation heading is back", workflow.contains("## Установка"));
+        assertTrue("the change half has no heading: " + workflow,
+                workflow.contains("echo \"## Внесённые изменения\""));
+        assertTrue("the install half has no heading: " + workflow,
+                workflow.contains("echo \"## Установка\""));
 
-        assertTrue("the change table still has to be generated",
-                workflow.contains("tools/release-notes.sh \"$version\""));
+        // a heading belongs above its own half, not below it
+        int changes = workflow.indexOf("## Внесённые изменения");
+        int table = workflow.indexOf("tools/release-notes.sh \"$version\"");
+        int install = workflow.indexOf("## Установка");
+        int steps = workflow.indexOf("1. Скачайте");
+
+        assertTrue("the change heading has to stand above the table", changes < table);
+        assertTrue("the install heading has to stand above the steps", table < install);
+        assertTrue(install < steps);
+    }
+
+    @Test
+    public void theInstallStepsAreAllThere() {
+        String workflow = source(".github/workflows/release.yml");
 
         // the escaped backticks of the generated markdown, as the shell sees them
         String plugins = "\\`plugins/\\`";
 
-        // the steps, in order, still in the generated body
-        assertTrue("the release body no longer says how to install the jar: " + workflow,
+        assertTrue("the release body no longer says where the jar goes: " + workflow,
                 workflow.contains("Положите файл в папку " + plugins));
         assertTrue(workflow.contains("Скачайте " + plugins.replace("plugins/", "LWC-v${version}.jar")));
         assertTrue(workflow.contains("Перезапустите сервер."));
 
-        // a heading would be one of the steps losing its "1." prefix
+        // numbered, or GitHub renders them as one paragraph of prose
         assertTrue(workflow.contains("1. Скачайте"));
         assertTrue(workflow.contains("2. Положите"));
         assertTrue(workflow.contains("3. Перезапустите"));
+    }
 
-        // the block has to look like a block: a bold label on its own line, then
-        // the numbered list. A plain list of three lines under the table reads
-        // as if it belonged to the change table's last row
-        assertTrue("the installation list has no bold label of its own: " + workflow,
-                workflow.contains("echo \"**Установка**\""));
-        assertTrue("the label has to be its own line, separated from the table",
-                workflow.contains("echo \"**Установка**\"") &&
-                        workflow.indexOf("**Установка**") < workflow.indexOf("1. Скачайте"));
+    @Test
+    public void theChangeTableHasNoTypeColumn() {
+        // three columns squeezed the description - the only column a reader is
+        // after - into a few words per line, and the category ("Исправлено",
+        // "Добавлено") only repeated the wording of the item itself
+        String script = read("tools/release-notes.sh");
+
+        assertTrue("the table lost its description column: " + script,
+                script.contains("| # | Описание изменения | Коммит |"));
+        assertFalse("the type column is back in the table header", script.contains("| Тип |"));
+
+        // and the rows have to match the header, or the table renders as text
+        assertTrue(script.contains("\"| %d | %s | %s |\" % (index, clean(item), link)"));
     }
 
     @Test
@@ -72,7 +89,7 @@ public class ReleaseNotesTest {
         String script = read("tools/release-notes.sh");
 
         assertTrue("the change table has no commit column: " + script,
-                script.contains("| # | Тип | Описание изменения | Коммит |"));
+                script.contains("| # | Описание изменения | Коммит |"));
         assertTrue("the commit link has to point at the repository",
                 script.contains("/commit/"));
         assertTrue(script.contains("github.com"));
@@ -116,8 +133,8 @@ public class ReleaseNotesTest {
         // just without the commit column
         String script = read("tools/release-notes.sh");
 
-        assertTrue("without the commit there has to be a three-column fallback: " + script,
-                script.contains("| # | Тип | Описание изменения |"));
+        assertTrue("without the commit there has to be a two-column fallback: " + script,
+                script.contains("| # | Описание изменения |"));
         assertTrue(script.contains("if commit:"));
     }
 

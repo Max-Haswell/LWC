@@ -60,20 +60,9 @@ if section is not None:
         if line.startswith("* "):
             items.append(line[2:].strip())
 
-def kind(item):
-    """Короткая категория изменения для колонки таблицы."""
-    upper = item.upper()
-    for tag, label in (
-        ("**NEW**", "Добавлено"),
-        ("**FIX**", "Исправлено"),
-        ("**OPT**", "Оптимизация"),
-        ("**BUG**", "Исправлено"),
-        ("**REMOVE**", "Удалено"),
-        ("**BREAKING**", "Несовместимо"),
-    ):
-        if tag in upper:
-            return label
-    return "Изменено"
+# Колонки "Тип" нет: категория ("добавлено"/"исправлено"/...) — это то, что
+# читатель и так видит из формулировки, а третий столбец отжимал самый широкий
+# - описание - до нескольких слов в строке.
 
 def clean(item):
     # убираем **TAG** / **NEW**/core: из текста, оставляя читаемое описание
@@ -121,13 +110,13 @@ commit = release_commit()
 
 if commit:
     link = "[`%s`](https://github.com/%s/commit/%s)" % (commit[:7], repo, commit)
-    rows = ["| # | Тип | Описание изменения | Коммит |", "|---|-----|--------------------|--------|"]
+    rows = ["| # | Описание изменения | Коммит |", "|---|--------------------|--------|"]
     for index, item in enumerate(items, 1):
-        rows.append("| %d | %s | %s | %s |" % (index, kind(item), clean(item), link))
+        rows.append("| %d | %s | %s |" % (index, clean(item), link))
 else:
-    rows = ["| # | Тип | Описание изменения |", "|---|-----|--------------------|"]
+    rows = ["| # | Описание изменения |", "|---|--------------------|"]
     for index, item in enumerate(items, 1):
-        rows.append("| %d | %s | %s |" % (index, kind(item), clean(item)))
+        rows.append("| %d | %s |" % (index, clean(item)))
 
 print("\n".join(rows))
 PY
