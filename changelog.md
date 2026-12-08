@@ -1,3 +1,21 @@
+### 4.5.84
+# 4.5.84
+Аудит кода: убраны падения, которые срабатывали на реальных путях — «нет базы», «нет валюты», «нет локали», счётчики из разных потоков.
+
+* **FIX** (`cache/MethodCounter.java`): счётчики `/lwc admin report` были обычным `HashMap` с неатомарным `get()`+`put()`. Их дёргают главный поток, поток сброса и асинхронные задачи (restore, purge), поэтому часть вызовов терялась, а отчёт, запущенный во время записи, мог упасть с `ConcurrentModificationException` прямо в `sortByValue()`. Теперь `ConcurrentHashMap` + короткий `synchronized` на изменение, а сортируется копия. `null`-имя метода больше не создаёт запись и не бросает
+* **FIX** (`util/Statistics.java`): счётчик запросов был `static int` с `queries++` — то же самое, часть запросов терялась, и раздел «Queries» занижал нагрузку. Стал `AtomicLong`, добавлен `getQueryCount()`
+* **FIX** (`util/Statistics.java`): `/lwc admin report` падал NPE, если `getPermissions()`/`getCurrency()` ещё не назначены или если `getPhysicalDatabase()` равен `null` (после `/lwc admin reload database`). Теперь пишет `none` / `not connected`
+* **FIX** (`modules/history/HistoryModule.java`): обе строки `/lwc history` звали `lwc.getCurrency().getMoneyName()` без проверки. Добавлен `moneyName(LWC)`, который отвечает пустой строкой вместо исключения
+* **FIX** (`lwc/LWC.java`): поля `permissions` и `currency` инициализированы (`SuperPermsPermissions` и `NoCurrency`) вместо `null` — окно между конструктором и `load()` больше не превращает любой вызов в NPE
+* **FIX** (`util/ProtectionFinder.java`): `fullMatchBlocks()` на поисковике без базового блока клал в список `null`, а `getProtectionMatchers()` читал `baseBlock.getType()`. Добавлены проверки и публичный `setBaseBlock()`; `reset()` по-прежнему не вызывается — он бы стёр защиту, которую вызывающий ещё использует
+* **FIX** (`modules/admin/AdminRebuild.java`): `/lwc admin rebuild confirm` падал NPE без базы и мог упасть посередине долгой перестройки, если база исчезла. Теперь сообщение и корректная остановка
+* **FIX** (`modules/admin/{AdminFind,AdminRemove,AdminView,AdminForceOwner,AdminQuery}.java`): пять команд админа обращались к `getPhysicalDatabase()` без проверки (у `query` проверка была только в ветке «where»). Теперь отвечают «LWC is not connected to a database right now»
+* **FIX** (`modules/setup/DatabaseSetupModule.java`): `/lwc setup database <type>` первым делом читал `getPhysicalDatabase().getType()` — на сервере с упавшим подключением это NPE из единственной команды, которая могла бы помочь
+* **FIX** (`modules/free/FreeModule.java`): отложенный на `/lwc confirm` callback удаления всех защит падал NPE, если база успела исчезнуть
+* **FIX** (`lwc/LWCPlugin.java`): `loadLocales()` читает `core.locale` в `try` — ошибка конфигурации больше не оставляет плагин без сообщений
+
+**Тесты:** новые `MethodCounterConcurrencyTest` (8 потоков × 2000 на счётчик, отчёт во время записи, `null`-имя), `StatisticsQueryCounterTest` (8 × 5000 запросов), `ProtectionFinderEmptyTest`, `HistoryMoneyNameTest`.
+
 ### 4.5.83
 # 4.5.83
 Из раздела «Установка» в описании релиза убран четвёртый пункт.

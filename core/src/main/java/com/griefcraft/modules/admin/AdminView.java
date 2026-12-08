@@ -4,6 +4,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.util.Colors;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
@@ -71,6 +72,12 @@ public class AdminView extends JavaModule {
             // "/lwc admin view foo" used to throw out of the command handler and
             // the player saw an internal error instead of a hint
             lwc.sendLocale(sender, "protection.admin.remove.invalidid");
+            return;
+        }
+
+        // null during a reload and after a failed startup
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
             return;
         }
 

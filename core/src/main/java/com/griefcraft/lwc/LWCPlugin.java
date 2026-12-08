@@ -277,7 +277,20 @@ public class LWCPlugin extends JavaPlugin {
      */
     public void loadLocales() {
         LWCResourceBundle locale;
-        String localization = getCurrentLocale();
+        // read before the jar is opened: getCurrentLocale() goes through the
+        // configuration, and the caller reads that same setting right after
+        // this method returns. A locale that cannot be read (a config file
+        // that was just deleted, a null configuration during a reload) used to
+        // throw out of onEnable() before the built-in English bundle was even
+        // opened, so LWC had no messages at all.
+        String localization;
+
+        try {
+            localization = getCurrentLocale();
+        } catch (RuntimeException e) {
+            log("Could not read core.locale, using the built-in English messages: " + e.getMessage());
+            localization = "en";
+        }
 
         // located in plugins/LWC/locale/, values in that overrides the ones in the default :-)
         ResourceBundle optionalBundle = null;

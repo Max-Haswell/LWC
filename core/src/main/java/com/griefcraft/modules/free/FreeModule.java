@@ -174,6 +174,15 @@ public class FreeModule extends JavaModule {
             // our callback (remove all of their protections :p)
             Runnable callback = new Runnable() {
                 public void run() {
+                    // The callback runs when the player types /lwc confirm, which
+                    // can be minutes later: by then "/lwc admin reload database"
+                    // may have disposed the handle, and the dereference below
+                    // threw an NPE instead of telling them nothing was removed.
+                    if (lwc.getPhysicalDatabase() == null) {
+                        lwc.sendLocale(player, "protection.internalerror", "id", "free");
+                        return;
+                    }
+
                     // Get all of the player's protections
                     for (Protection protection : lwc.getPhysicalDatabase().loadProtectionsByPlayer(player.getName())) {
                         // Remove the protection

@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
@@ -92,6 +93,13 @@ public class AdminFind extends JavaModule {
         }
 
         int start = (page - 1) * perPage;
+
+        // null during a reload and after a startup whose connection failed:
+        // the listing threw an NPE instead of saying there is no database
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
 
         List<Protection> protections = lwc.getPhysicalDatabase().loadProtectionsByPlayer(player, start, perPage);
         int results = lwc.getPhysicalDatabase().getProtectionCount(player);

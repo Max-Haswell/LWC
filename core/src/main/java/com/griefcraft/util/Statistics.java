@@ -44,13 +44,20 @@ import org.bukkit.plugin.Plugin;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class Statistics {
 
     /**
-     * Number of queries executed on the database
+     * Number of queries executed on the database.
+     * <p/>
+     * Every query bumps this, and queries run on the main thread, on the flush
+     * thread and on the async tasks at the same time. A plain {@code int} with
+     * {@code queries++} is three bytecodes (read, add, write) and loses counts
+     * when two threads interleave - the report then understated the database
+     * load, which is the one number it exists to show.
      */
-    private static int queries = 0;
+    private static final AtomicLong queries = new AtomicLong(0);
 
     /**
      * Time when LWC was started
@@ -61,7 +68,14 @@ public class Statistics {
      * Add a query
      */
     public static void addQuery() {
-        queries++;
+        queries.incrementAndGet();
+    }
+
+    /**
+     * @return how many queries have been executed since the server started
+     */
+    static long getQueryCount() {
+        return queries.get();
     }
 
     /**
@@ -129,8 +143,13 @@ public class Statistics {
         sender.sendMessage("  Running time: " + Colors.Green + TimeUtil.timeToString(getTimeRunningSeconds()));
         sender.sendMessage("  Players: " + Colors.Green + Bukkit.getServer().getOnlinePlayers().size() + "/" + Bukkit.getServer().getMaxPlayers());
         sender.sendMessage("  Item entities: " + Colors.Green + getEntityCount(Item.class) + "/" + getEntityCount(null));
-        sender.sendMessage("  Permissions API: " + Colors.Green + lwc.getPermissions().getClass().getSimpleName());
-        sender.sendMessage("  Currency API: " + Colors.Green + lwc.getCurrency().getClass().getSimpleName());
+        // Both handlers are plain fields, assigned in load(): a report triggered
+        // from a failed start (or a half-disabled plugin) used to throw a bare
+        // NullPointerException out of /lwc admin report instead of printing.
+        sender.sendMessage("  Permissions API: " + Colors.Green
+                + (lwc.getPermissions() == null ? "none" : lwc.getPermissions().getClass().getSimpleName()));
+        sender.sendMessage("  Currency API: " + Colors.Green
+                + (lwc.getCurrency() == null ? "none" : lwc.getCurrency().getClass().getSimpleName()));
         sender.sendMessage(" ");
         sender.sendMessage(Colors.Red + " ==== Modules ====");
 
@@ -149,8 +168,14 @@ public class Statistics {
 
         sender.sendMessage(Colors.Red + " ==== Database ====");
         sender.sendMessage("  Engine: " + Colors.Green + Database.DefaultType);
-        sender.sendMessage("  Protections: " + Colors.Green + formatNumber(lwc.getPhysicalDatabase().getProtectionCount()));
-        sender.sendMessage("  Queries: " + Colors.Green + formatNumber(queries) + " | " + String.format("%.2f", getAverage(queries)) + " / second");
+        // The handle is null after "/lwc admin reload database" disposed it, and
+        // after a startup whose connection failed: the report threw an NPE on
+        // its own database section instead of saying there is no database.
+        sender.sendMessage("  Protections: " + Colors.Green + (lwc.getPhysicalDatabase() == null
+                ? "not connected" : formatNumber(lwc.getPhysicalDatabase().getProtectionCount())));
+        long queryCount = getQueryCount();
+
+        sender.sendMessage("  Queries: " + Colors.Green + formatNumber(queryCount) + " | " + String.format("%.2f", getAverage(queryCount)) + " / second");
         sender.sendMessage(" ");
 
         sender.sendMessage(Colors.Red + " ==== Cache ==== ");

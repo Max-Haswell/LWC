@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
 
 public class AdminRemove extends JavaModule {
@@ -68,6 +69,12 @@ public class AdminRemove extends JavaModule {
             protectionId = Integer.parseInt(args[1]);
         } catch (Exception e) {
             lwc.sendLocale(sender, "protection.admin.remove.invalidid");
+            return;
+        }
+
+        // null during a reload and after a failed startup
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
             return;
         }
 

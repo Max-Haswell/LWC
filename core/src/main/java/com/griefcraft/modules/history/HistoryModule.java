@@ -271,6 +271,29 @@ public class HistoryModule extends JavaModule {
     }
 
     /**
+     * The name of the server's currency, for the message placeholders.
+     * <p/>
+     * Both history lines used to call {@code lwc.getCurrency().getMoneyName()}
+     * directly. The handler is initialised to {@code NoCurrency} now, but this
+     * module is also driven by the public API (an event can be dispatched by
+     * another plugin with any LWC instance, and the getter is documented as
+     * nullable), so the lookup is kept in one place that answers an empty name
+     * instead of dereferencing whatever it is handed.
+     *
+     * @param lwc the plugin instance
+     * @return the currency name, never null
+     */
+    static String moneyName(LWC lwc) {
+        if (lwc == null || lwc.getCurrency() == null) {
+            return "";
+        }
+
+        String name = lwc.getCurrency().getMoneyName();
+
+        return name == null ? "" : name;
+    }
+
+    /**
      * Send history details to a player
      *
      * @param sender
@@ -290,7 +313,7 @@ public class HistoryModule extends JavaModule {
                 "status", history.getStatus(), "type", history.getType(),
                 "protection", (protection == null ? "n/a" : protection),
                 "creator", history.getString("creator"),
-                "currencyname", lwc.getCurrency().getMoneyName());
+                "currencyname", moneyName(lwc));
         if (history.hasKey("destroyer")) {
             lwc.sendLocale(sender, "lwc.history.details.destroyer", "player", history.getString("destroyer"));
         }
@@ -300,7 +323,7 @@ public class HistoryModule extends JavaModule {
 
         // If it had an economy charge, show it
         if (history.hasKey("charge")) {
-            lwc.sendLocale(sender, "lwc.history.details.econcharge", "charge", history.getDouble("charge"), "moneyname", lwc.getCurrency().getMoneyName(),
+            lwc.sendLocale(sender, "lwc.history.details.econcharge", "charge", history.getDouble("charge"), "moneyname", moneyName(lwc),
                     "discount",
                     // Rest your eyes and avoid the line two lines below
                     // Its format: Yes|No (ID)  -- (ID) is only shown if Yes is shown.

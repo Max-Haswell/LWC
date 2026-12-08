@@ -88,6 +88,15 @@ public class AdminRebuild extends JavaModule {
         LWC lwc = LWC.getInstance();
         sender.sendMessage("Now rebuilding the LWC database.");
 
+        // The rebuild reads and writes the database, and it is run by hand:
+        // "/lwc admin reload database" disposes the handle and a failed startup
+        // leaves none, and the dereference below threw an NPE out of the
+        // command instead of saying that there is nothing to rebuild.
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage("LWC is not connected to a database right now; nothing to rebuild.");
+            return;
+        }
+
         // Get all of the currently active history objects
         lwc.getProtectionCache().clear();
         List<History> fullHistory = lwc.getPhysicalDatabase().loadHistory(History.Status.ACTIVE);
@@ -142,6 +151,14 @@ public class AdminRebuild extends JavaModule {
                 failed ++;
                 iter.remove();
                 continue;
+            }
+
+            // the handle can be gone in the middle of a long rebuild (a reload
+            // from another admin, a lost connection) - stop with a message
+            // instead of losing the rest to an NPE
+            if (lwc.getPhysicalDatabase() == null) {
+                sender.sendMessage("LWC lost its database connection; the rebuild stops here.");
+                break;
             }
 
             // Create the protection!

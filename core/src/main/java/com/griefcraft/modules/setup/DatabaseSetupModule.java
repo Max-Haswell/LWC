@@ -34,6 +34,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.Database;
 import com.griefcraft.sql.PhysDB;
+import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
 
 public class DatabaseSetupModule extends JavaModule {
@@ -76,7 +77,18 @@ public class DatabaseSetupModule extends JavaModule {
             return;
         }
 
-        Database.Type previousType = lwc.getPhysicalDatabase().getType();
+        // The handle is null when the startup connection failed: the first
+        // thing "/lwc setup database <type>" did then was to dereference it,
+        // so the one command that could have fixed a broken setup threw an NPE
+        // instead. Without a live handle there is no source engine to convert
+        // from, so the engine is only switched by the reload below.
+        Database.Type previousType = lwc.getPhysicalDatabase() == null
+                ? null : lwc.getPhysicalDatabase().getType();
+
+        if (previousType == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now; fix the connection first.");
+            return;
+        }
 
         Database.DefaultType = databaseType;
 

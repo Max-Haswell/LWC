@@ -138,7 +138,20 @@ public class ProtectionFinder {
      */
     public void fullMatchBlocks() {
 
-        // Reset the blocks
+        // A finder that was never used to match a block has no base block at
+        // all: adding it put a literal null into the list, and the matchers then
+        // dereferenced it (getProtectionMatchers() reads baseBlock.getType()).
+        // The callers that reach here with a live finder - ProtectionCache when
+        // it re-adds a protection, the block-place monitor - always have one, so
+        // there is simply nothing to match without it.
+        if (baseBlock == null) {
+            return;
+        }
+
+        // Reset the block set. Deliberately not reset(): that also drops the
+        // base block and the matched protection, both of which the caller still
+        // needs - fullMatchBlocks() re-derives only the *block set* of the
+        // protection that was already found.
         blocks.clear();
 
         // Add the base block
@@ -159,6 +172,13 @@ public class ProtectionFinder {
      * @return
      */
     public Matcher[] getProtectionMatchers() {
+        // baseBlock is null for a finder that has not matched anything yet; an
+        // empty matcher list is the honest answer and keeps the dereference out
+        // of a plain getter
+        if (baseBlock == null) {
+            return new Matcher[0];
+        }
+
         Material material = baseBlock.getType();
 
         if (material == Material.HOPPER) {
@@ -354,6 +374,20 @@ public class ProtectionFinder {
      */
     public BlockState getBaseBlock() {
         return baseBlock;
+    }
+
+    /**
+     * Set the block every matcher works from.
+     * <p/>
+     * For a caller that already knows the block a protection belongs to and
+     * only wants the block set re-derived. {@link #matchBlocks(BlockState)}
+     * does the same as part of a full search, but that also runs a database
+     * lookup first - which is not what a re-match wants.
+     *
+     * @param baseBlock the block to match from, may be null
+     */
+    public void setBaseBlock(BlockState baseBlock) {
+        this.baseBlock = baseBlock;
     }
 
     /**

@@ -195,14 +195,26 @@ public class LWC {
     private DatabaseThread databaseThread;
 
     /**
-     * The permissions handler
+     * The permissions handler.
+     * <p/>
+     * SuperPerms is the interface Bukkit itself provides, so it is always a
+     * usable answer - and never null. It used to be null until load() reached
+     * the permissions section, which is a window several methods run in (the
+     * wrapped-player helpers, /lwc admin report, a module that asks for the
+     * groups while LWC is still starting).
      */
-    private IPermissions permissions;
+    private IPermissions permissions = new SuperPermsPermissions();
 
     /**
-     * The currency handler
+     * The currency handler.
+     * <p/>
+     * Initialised to "no currency" rather than left null: the modules that read
+     * it ({@code /lwc history}, the economy module, {@code /lwc admin report})
+     * can run while {@link #load()} has not reached the currency section yet,
+     * and every one of them dereferenced the null it used to get. The real
+     * handler is still chosen in load().
      */
-    private ICurrency currency;
+    private ICurrency currency = new NoCurrency();
 
     /**
      * Protection configuration cache

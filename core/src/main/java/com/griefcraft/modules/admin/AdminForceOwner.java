@@ -36,6 +36,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCBlockInteractEvent;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
+import com.griefcraft.util.Colors;
 import com.griefcraft.util.UUIDRegistry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -128,8 +129,16 @@ public class AdminForceOwner extends JavaModule {
 
         // did they provide an ID?
         if (args.length > 2) {
+            // the id form reads and writes the database; the mode form below
+            // only arms the player, so the check has to sit inside this branch
             try {
                 int protectionId = Integer.parseInt(args[2]);
+
+                // null during a reload and after a failed startup
+                if (lwc.getPhysicalDatabase() == null) {
+                    sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+                    return;
+                }
 
                 Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
 

@@ -2,18 +2,27 @@ package com.griefcraft.cache;
 
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 public class MethodCounter {
 
     /**
-     * A map of the counts
+     * A map of the counts.
+     * <p/>
+     * Concurrent on purpose. The counters are bumped from the cache, which is
+     * touched from the main thread, from the flush thread and from async tasks
+     * (backup restore, purge); a plain HashMap lost counts on concurrent
+     * get()+put() - two increments read the same value and one was dropped -
+     * and a report running at the same time as an increment could throw
+     * ConcurrentModificationException out of {@link #sortByValue()} and take
+     * {@code /lwc admin report} down with it.
      */
-    private final Map<String, Integer> counts = new HashMap<String, Integer>();
+    private final ConcurrentMap<String, Integer> counts = new ConcurrentHashMap<String, Integer>();
 
     /**
      * Increment a method in the counts
@@ -25,8 +34,7 @@ public class MethodCounter {
         // protection lookup, every hopper move - and the old code did
         // containsKey() + get() + put(), creating an Integer box on every call
         // (#667, #618, #734). A single get and put is enough.
-        Integer current = counts.get(method);
-        counts.put(method, current == null ? 1 : current + 1);
+        deltaMethod(method, 1);
     }
 
     /**
@@ -45,6 +53,10 @@ public class MethodCounter {
      * @return
      */
     public int get(String method) {
+        if (method == null) {
+            return 0;
+        }
+
         Integer value = counts.get(method);
         return value == null ? 0 : value;
     }
@@ -55,7 +67,9 @@ public class MethodCounter {
      * @return
      */
     public Map<String, Integer> sortByValue() {
-        return Collections.unmodifiableMap(sortByComparator(counts, false));
+        // sort a copy, not the live map: the report walks the result while
+        // other threads may still be counting
+        return Collections.unmodifiableMap(sortByComparator(new LinkedHashMap<String, Integer>(counts), false));
     }
 
     /**
@@ -65,8 +79,21 @@ public class MethodCounter {
      * @param delta
      */
     private void deltaMethod(String method, int delta) {
-        Integer current = counts.get(method);
-        counts.put(method, current == null ? delta : current + delta);
+        if (method == null) {
+            return;
+        }
+
+        // a single get() + put() is not atomic: two threads that read the same
+        // current value both write current + delta and one of the two changes
+        // disappears. The counter is a diagnostic, not data, but a
+        // "/lwc admin report" that silently under-reports the hot paths is
+        // worse than none. The synchronised block is short enough to stay off
+        // the profile, and the map is a ConcurrentHashMap so reads from
+        // get()/sortByValue() never see a half-written bucket.
+        synchronized (counts) {
+            Integer current = counts.get(method);
+            counts.put(method, current == null ? delta : current + delta);
+        }
     }
 
     /**

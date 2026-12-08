@@ -86,7 +86,18 @@ public class AdminQuery extends JavaModule {
             Statement statement = null;
 
             try {
-                statement = lwc.getPhysicalDatabase().getConnection().createStatement();
+                // The handle is null during a reload and after a failed startup.
+                // The specific-query branch below has had this check for a
+                // while, the raw one did not: "/lwc admin query <sql>" threw an
+                // NPE instead of saying the database is gone.
+                PhysDB database = lwc.getPhysicalDatabase();
+
+                if (database == null || database.getConnection() == null) {
+                    sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+                    return;
+                }
+
+                statement = database.getConnection().createStatement();
                 statement.executeUpdate(query);
                 sender.sendMessage(Colors.Green + "Done.");
             } catch (SQLException e) {
