@@ -88,7 +88,30 @@ public class PhysDB extends Database {
      * Decrement the known protection counter
      */
     public void decrementProtectionCount() {
-        protectionCount --;
+        decrementProtectionCount(1);
+    }
+
+    /**
+     * Decrement the known protection counter by several rows.
+     * <p/>
+     * The counter never goes below zero. It used to be a plain
+     * {@code protectionCount--} per id of a bulk removal, whether or not that id
+     * still had a row: a second admin command over an overlapping list, or a
+     * cleanup that had already deleted some of the ids, pushed the counter
+     * negative. {@link #hasAllProtectionsCached()} then compared the cache size
+     * against a negative number, answered "yes, everything is cached" while the
+     * cache was empty - and {@code loadProtection()} returns null without asking
+     * the database in that state, so every locked block the cache had dropped
+     * reported "no protection" and could be opened.
+     *
+     * @param amount how many protections were removed
+     */
+    public void decrementProtectionCount(int amount) {
+        if (amount <= 0) {
+            return;
+        }
+
+        protectionCount = Math.max(0, protectionCount - amount);
     }
 
     /**
@@ -141,6 +164,13 @@ public class PhysDB extends Database {
      * @return
      */
     public boolean hasAllProtectionsCached() {
+        if (protectionCount < 0) {
+            // never claim completeness on a counter we cannot trust: answering
+            // "everything is cached" is what makes loadProtection() skip the
+            // database and report a locked block as unprotected
+            return false;
+        }
+
         ProtectionCache cache = LWC.getInstance().getProtectionCache();
 
         return cache.size() >= protectionCount;
@@ -2313,7 +2343,7 @@ public class PhysDB extends Database {
             int affected = statement.executeUpdate();
 
             if (affected >= 1) {
-                protectionCount -= affected;
+                decrementProtectionCount(affected);
             }
         } catch (SQLException e) {
             printException(e);

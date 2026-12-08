@@ -1524,19 +1524,31 @@ public class LWC {
                     deleteHistoryQuery.append(",").append(protectionId);
                 }
 
-                if (count % 10000 == 9999 || count == (total - 1)) {
+                count++;
+
+                // per BATCH, not per id: the batch is what the DELETE removes,
+                // and ids that were already gone (an overlapping /lwc admin
+                // command, a second purge of the same list) keep the count
+                // honest. The counter used to be decremented once per id before
+                // the row was even deleted - it went negative on a repeated
+                // command, and a negative count made hasAllProtectionsCached()
+                // answer "everything is cached" with an empty cache, so locked
+                // blocks reported no protection at all.
+                if (count % 10000 == 0 || count == total) {
                     deleteProtectionsQuery.append(")");
                     deleteHistoryQuery.append(")");
-                    statement.executeUpdate(deleteProtectionsQuery.toString());
+
+                    int removed = statement.executeUpdate(deleteProtectionsQuery.toString());
                     statement.executeUpdate(deleteHistoryQuery.toString());
                     deleteProtectionsQuery.setLength(0);
                     deleteHistoryQuery.setLength(0);
 
-                    sender.sendMessage(Colors.Green + "REMOVED " + (count + 1) + " / " + total);
-                }
+                    if (removed > 0) {
+                        physicalDatabase.decrementProtectionCount(removed);
+                    }
 
-                count++;
-                physicalDatabase.decrementProtectionCount();
+                    sender.sendMessage(Colors.Green + "REMOVED " + count + " / " + total);
+                }
             }
         } finally {
             // the statement was closed only on the happy path: a failing DELETE
