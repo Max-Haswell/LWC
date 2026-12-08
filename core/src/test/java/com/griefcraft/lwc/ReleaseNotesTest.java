@@ -28,19 +28,34 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theBodyIsOnlyTheChangeTable() {
-        // the page has its own "Releases" heading and lists the jar under
-        // "Assets" directly below the text, so a "## Внесённые изменения"
-        // heading and a "## Установка" block with "download ... below" were
-        // saying the same thing twice
+    public void theBodyHasNoHeadingsButKeepsTheInstallSteps() {
+        // the page renders its own title and lists the jar under "Assets"
+        // directly below the text, so the two markdown headings that used to
+        // wrap the body were repeating the page. The installation steps
+        // themselves are the useful part and must stay - dropping them left a
+        // release page with a table and no word about what to do with the jar.
         String workflow = source(".github/workflows/release.yml");
 
-        assertFalse("the release body repeats the page heading again", workflow.contains("## Внесённые изменения"));
-        assertFalse("the release body carries an installation block again", workflow.contains("## Установка"));
-        assertFalse("the body tells the reader to download the jar \"below\" again",
-                workflow.contains("скачайте \\`LWC-v${version}.jar\\` ниже"));
+        assertFalse("the release body carries a markdown heading again", workflow.contains("## "));
+        assertFalse("the change-table heading is back", workflow.contains("Внесённые изменения"));
+        assertFalse("the installation heading is back", workflow.contains("## Установка"));
 
-        assertTrue("the change table still has to be generated", workflow.contains("tools/release-notes.sh \"$version\""));
+        assertTrue("the change table still has to be generated",
+                workflow.contains("tools/release-notes.sh \"$version\""));
+
+        // the escaped backticks of the generated markdown, as the shell sees them
+        String plugins = "\\`plugins/\\`";
+
+        // the three steps, in order, still in the generated body
+        assertTrue("the release body no longer says how to install the jar: " + workflow,
+                workflow.contains("Положите файл в папку " + plugins));
+        assertTrue(workflow.contains("Скачайте " + plugins.replace("plugins/", "LWC-v${version}.jar")));
+        assertTrue(workflow.contains("Перезапустите сервер."));
+
+        // a heading would be one of the three steps losing its "1." prefix
+        assertTrue(workflow.contains("1. Скачайте"));
+        assertTrue(workflow.contains("2. Положите"));
+        assertTrue(workflow.contains("3. Перезапустите"));
     }
 
     @Test

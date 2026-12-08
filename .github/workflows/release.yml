@@ -58,19 +58,24 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            # The release page has a "Releases" heading of its own, and the jar
-            # is listed under "Assets" right below the text. The two headings
-            # that used to wrap this table - the changes one and the install one
-            # - therefore only repeated what the page already shows, and the
-            # install block told the reader to download the file that is a few
-            # lines further down. The body is the change table and nothing else,
-            # so no literal heading may appear in this file (ReleaseNotesTest
-            # checks the workflow, comments included).
+            # The body carries no markdown headings: the page renders its own
+            # title above the text and lists the jar under "Assets" right below
+            # it, so a heading over the change table was only repeating the page
+            # (ReleaseNotesTest checks the workflow, comments included, so the
+            # removed headings are not spelled out here).
+            #
+            # The installation steps stay: they are the part a server owner
+            # actually has to do, and three numbered lines can be followed
+            # without looking for the file name further down the page.
             #
             # The trailing build-SHA footer is deliberately gone as well: the
             # release page ties the release to its commit, and the change table
             # already carries a clickable commit per row.
             tools/release-notes.sh "$version"
+            echo
+            echo "1. Скачайте \`LWC-v${version}.jar\` из раздела **Assets** ниже."
+            echo "2. Положите файл в папку \`plugins/\` вашего сервера."
+            echo "3. Перезапустите сервер."
           } > release/notes.md
           cat release/notes.md
 
