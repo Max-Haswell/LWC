@@ -79,7 +79,6 @@ jobs:
             echo "1. Скачайте \`LWC-v${version}.jar\`."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."
             echo "3. Удалите предыдущую версию LWC если она имеется."
-            echo "4. Перезапустите сервер."
           } > release/notes.md
           cat release/notes.md
 

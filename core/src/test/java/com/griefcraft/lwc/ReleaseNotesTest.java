@@ -105,18 +105,17 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theInstallStepsAreTheFourOnTheReleasePage() {
-        // the four lines the release page shows, in this order. Downloading the
-        // jar, dropping it into plugins/, removing the build that is already
+    public void theInstallStepsAreTheThreeOnTheReleasePage() {
+        // the three lines the release page shows, in this order: download the
+        // jar, drop it into plugins/, and remove the build that is already
         // there - the step people skip, and then wonder why the server still
-        // runs the old version - and a restart.
+        // runs the old version.
         String workflow = source(".github/workflows/release.yml");
 
         String[] steps = {
                 "1. Скачайте \\`LWC-v${version}.jar\\`.",
                 "2. Положите файл в папку \\`plugins/\\` вашего сервера.",
                 "3. Удалите предыдущую версию LWC если она имеется.",
-                "4. Перезапустите сервер.",
         };
 
         int previous = 0;
@@ -128,9 +127,9 @@ public class ReleaseNotesTest {
             previous = at;
         }
 
-        // a fifth step is a change of the layout, not a wording fix
-        assertFalse("the install list grew past the four lines of the page",
-                workflow.contains("5. "));
+        // a fourth step is a change of the layout, not a wording fix
+        assertFalse("the install list grew past the three lines of the page",
+                workflow.contains("4. "));
     }
 
     @Test
