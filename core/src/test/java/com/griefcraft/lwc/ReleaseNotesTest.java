@@ -58,25 +58,41 @@ public class ReleaseNotesTest {
 
     @Test
     public void aRuleSeparatesTheTableFromTheInstallation() {
-        // GitHub draws no line of its own between a table and the next heading:
-        // without an explicit rule the "## Установка" heading sat directly under
-        // the table and read as its last row
+        // GitHub draws no line of its own between a table and the next title:
+        // without an explicit rule the install title sat directly under the
+        // table and read as its last row
         String workflow = source(".github/workflows/release.yml");
+        String[] lines = workflow.split("\n");
 
-        assertTrue("the release body has no horizontal rule before the install half: " + workflow,
-                workflow.contains("echo \"---\""));
+        int table = -1;
+        int rule = -1;
 
-        int rule = workflow.indexOf("echo \"---\"");
-        int table = workflow.indexOf("tools/release-notes.sh \"$version\"");
-        int install = workflow.indexOf("## Установка");
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].contains("tools/release-notes.sh \"$version\"")) {
+                table = i;
+            } else if (table >= 0 && rule < 0 && lines[i].contains("echo \"---\"")) {
+                // after the table: the comments above the step mention it too
+                rule = i;
+            }
+        }
 
-        assertTrue("the rule belongs under the table", table < rule);
-        assertTrue("the rule belongs above the install heading", rule < install);
+        assertTrue("the release body has no horizontal rule after the table: " + workflow, rule > table);
 
-        // and it must be its own paragraph, or markdown renders it as a "---" line
-        assertTrue("the rule needs a blank line on each side", workflow.contains("echo \"---\""));
-        assertFalse("a setext underline would turn the table into a heading",
-                workflow.contains("echo \"===\""));
+        int install = -1;
+        for (int i = rule; i < lines.length; i++) {
+            if (lines[i].contains("echo \"**Установка**\"")) {
+                install = i;
+            }
+        }
+
+        assertTrue("the rule belongs above the install title", rule < install);
+
+        // markdown only treats it as a rule when it stands alone, so the line
+        // before it and the line after it have to emit an empty line
+        assertTrue("the rule needs a blank line above it: " + lines[rule - 1].trim(),
+                lines[rule - 1].trim().equals("echo"));
+        assertTrue("the rule needs a blank line below it: " + lines[rule + 1].trim(),
+                lines[rule + 1].trim().equals("echo"));
     }
 
     @Test
