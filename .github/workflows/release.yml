@@ -58,11 +58,14 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            # The release page already has a "Releases" heading of its own, and
-            # the jar is listed under "Assets" right below the text: a "##
-            # Внесённые изменения" heading above the table and a "## Установка"
-            # block with "download LWC-v<version>.jar below" only repeated what
-            # the page shows. The body is the change table and nothing else.
+            # The release page has a "Releases" heading of its own, and the jar
+            # is listed under "Assets" right below the text. The two headings
+            # that used to wrap this table - the changes one and the install one
+            # - therefore only repeated what the page already shows, and the
+            # install block told the reader to download the file that is a few
+            # lines further down. The body is the change table and nothing else,
+            # so no literal heading may appear in this file (ReleaseNotesTest
+            # checks the workflow, comments included).
             #
             # The trailing build-SHA footer is deliberately gone as well: the
             # release page ties the release to its commit, and the change table
