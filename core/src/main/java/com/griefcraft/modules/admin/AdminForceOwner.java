@@ -176,6 +176,9 @@ public class AdminForceOwner extends JavaModule {
             action.setData(newOwner);
         }
 
+        // same rule as the player commands: a pending /lwc -c or /cmodify must
+        // not survive into the click that picks the protection to re-own
+        player.removeAllActions();
         player.addAction(action);
 
         lwc.sendLocale(sender, "protection.admin.forceowner.finalize", "player", newOwner);

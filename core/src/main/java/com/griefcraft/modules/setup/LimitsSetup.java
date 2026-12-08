@@ -64,7 +64,17 @@ public class LimitsSetup extends JavaModule {
         event.setCancelled(true);
 
         // Load limits v2
+        //
+        // The module is only registered when limitsv2.yml exists (see loadAll()),
+        // and getModule() answers null then. The cast and the dereferences below
+        // used to throw a NullPointerException out of /lwc setup limits instead
+        // of telling the admin why there is nothing to set up.
         LimitsV2 limits = (LimitsV2) lwc.getModuleLoader().getModule(LimitsV2.class);
+
+        if (limits == null) {
+            sender.sendMessage(Colors.Red + "LimitsV2 is not loaded: limitsv2.yml is missing from the LWC folder.");
+            return;
+        }
 
         // Send them the default limits
         if (args.length == 1) {

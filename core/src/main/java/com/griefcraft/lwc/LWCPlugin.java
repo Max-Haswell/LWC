@@ -49,6 +49,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.Locale;
 import java.util.MissingResourceException;
@@ -293,7 +294,15 @@ public class LWCPlugin extends JavaPlugin {
             file = new JarFile(getFile());
 
             // Attempt to load the default locale
-            defaultBundle = new PropertyResourceBundle(new InputStreamReader(file.getInputStream(file.getJarEntry("lang/lwc_en.properties")), "UTF-8"));
+            //
+            // getJarEntry() answers null for an entry the jar does not have, and
+            // getInputStream(null) then throws NullPointerException - which is
+            // not an IOException and not a MissingResourceException, so it
+            // escaped onEnable() as a bare NPE. A repackaged or shaded jar, or a
+            // build that lost the lang/ folder, therefore failed to start with
+            // no explanation at all. Report it as a missing resource instead, so
+            // the handler below says what is wrong.
+            defaultBundle = new PropertyResourceBundle(new InputStreamReader(openLocaleEntry(file, "lang/lwc_en.properties"), "UTF-8"));
             locale = new LWCResourceBundle(defaultBundle);
 
             try {
@@ -307,7 +316,7 @@ public class LWCPlugin extends JavaPlugin {
 
             // and now check if a bundled locale the same as the server's locale exists
             try {
-                optionalBundle = new PropertyResourceBundle(new InputStreamReader(file.getInputStream(file.getJarEntry("lang/lwc_" + localization + ".properties")), "UTF-8"));
+                optionalBundle = new PropertyResourceBundle(new InputStreamReader(openLocaleEntry(file, "lang/lwc_" + localization + ".properties"), "UTF-8"));
             } catch (MissingResourceException e) {
             } catch (NullPointerException e) {
                 // file wasn't found :p - that's ok
@@ -339,6 +348,33 @@ public class LWCPlugin extends JavaPlugin {
 
         // create the message parser
         messageParser = new SimpleMessageParser(locale);
+    }
+
+    /**
+     * Open a locale file from the plugin jar.
+     * <p/>
+     * A missing entry has to surface as {@link MissingResourceException}, which
+     * the caller already handles, and not as a NullPointerException out of
+     * {@code getInputStream(null)}.
+     *
+     * @param file the plugin jar
+     * @param path the entry path
+     * @return the stream of that entry
+     * @throws MissingResourceException when the jar does not contain it
+     */
+    private static InputStream openLocaleEntry(JarFile file, String path) {
+        java.util.zip.ZipEntry entry = file.getJarEntry(path);
+
+        if (entry == null) {
+            throw new MissingResourceException("Missing locale file in the LWC jar: " + path, LWCPlugin.class.getName(), path);
+        }
+
+        try {
+            return file.getInputStream(entry);
+        } catch (IOException e) {
+            throw new MissingResourceException("Could not read " + path + " from the LWC jar: " + e.getMessage(),
+                    LWCPlugin.class.getName(), path);
+        }
     }
 
     /**

@@ -108,6 +108,10 @@ public class FixModule extends JavaModule {
         action.setName("fix");
         action.setPlayer(player);
 
+        // the other command modules drop the pending actions first: without it a
+        // "/lwc -c private" that was never used stayed registered, and the click
+        // meant for /lwc fix also registered a protection
+        player.removeAllActions();
         player.addAction(action);
         lwc.sendLocale(player, "lwc.fix.clickblock");
         event.setCancelled(true);

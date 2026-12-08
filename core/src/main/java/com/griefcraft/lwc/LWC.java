@@ -205,7 +205,12 @@ public class LWC {
     /**
      * Protection configuration cache
      */
-    private final Map<String, String> protectionConfigurationCache = new HashMap<String, String>();
+    // Read and written from the main thread and from the async admin cleanup
+    // task, which asks isProtectable() for every protection it walks. A plain
+    // HashMap corrupted by concurrent access answers null (or loops in resize),
+    // and the caller then treats a block as unconfigurable - the cleanup deletes
+    // protections it cannot classify.
+    private final Map<String, String> protectionConfigurationCache = new java.util.concurrent.ConcurrentHashMap<String, String>();
 
     /**
      * Worlds (lower case names) where LWC is switched off entirely
@@ -609,16 +614,7 @@ public class LWC {
                 // was stored": DropTransferModule removed the dropped item and
                 // the remaining stacks were destroyed.
                 if (doubleChestBlock != null) {
-                    // the other half may have been replaced by something that is
-                    // not a container since the protection was made; the cast
-                    // used to throw ClassCastException out of a drop transfer
-                    BlockState otherState = doubleChestBlock.getState();
-
-                    if (otherState instanceof InventoryHolder) {
-                        ItemStack[] leftovers = remaining.values()
-                                .toArray(new ItemStack[remaining.size()]);
-                        remaining = ((InventoryHolder) otherState).getInventory().addItem(leftovers);
-                    }
+                    remaining = depositIntoOtherHalf(doubleChestBlock, remaining);
                 }
 
                 // recheck remaining in the event of double chest being used
@@ -636,6 +632,38 @@ public class LWC {
         // dropped item, so the stack was simply deleted. Report the whole stack
         // as remaining instead, so the caller gives it back to the player.
         return unstoredItems(itemStack);
+    }
+
+    /**
+     * Offer every leftover stack of the first half of a double chest to the
+     * other half.
+     * <p/>
+     * Split out of {@link #depositItems(Block, ItemStack)} so the rule can be
+     * checked without a server, and because it is where the stacks used to be
+     * lost: only the first entry of <code>remaining</code> was passed on.
+     *
+     * @param otherHalf the other half of the chest
+     * @param remaining the leftovers of the first half
+     * @return what the other half could not take
+     */
+    static Map<Integer, ItemStack> depositIntoOtherHalf(Block otherHalf, Map<Integer, ItemStack> remaining) {
+        if (otherHalf == null || remaining == null || remaining.isEmpty()) {
+            return remaining;
+        }
+
+        // the other half may have been replaced by something that is not a
+        // container since the protection was made; the cast used to throw
+        // ClassCastException out of a drop transfer
+        BlockState otherState = otherHalf.getState();
+
+        if (!(otherState instanceof InventoryHolder)) {
+            // not a container any more: everything is still left over
+            return remaining;
+        }
+
+        ItemStack[] leftovers = remaining.values().toArray(new ItemStack[remaining.size()]);
+
+        return ((InventoryHolder) otherState).getInventory().addItem(leftovers);
     }
 
     /**

@@ -70,8 +70,14 @@ public class WorldGuard extends JavaModule {
     public void load(LWC lwc) {
         Plugin plugin = lwc.getPlugin().getServer().getPluginManager().getPlugin("WorldGuard");
 
-        if (plugin != null) {
+        // same rule as Towny: getPlugin() answers whatever the plugin manager
+        // holds under that name. A shaded or renamed build makes the cast throw
+        // a ClassCastException out of the module loading, which aborts the whole
+        // module list - every module after this one silently stops loading.
+        if (plugin instanceof WorldGuardPlugin) {
             worldGuard = (WorldGuardPlugin) plugin;
+        } else if (plugin != null) {
+            lwc.log("WorldGuard is installed but is not the expected WorldGuardPlugin class: WorldGuard support stays off.");
         }
     }
 

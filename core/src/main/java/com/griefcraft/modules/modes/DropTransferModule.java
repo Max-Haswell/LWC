@@ -308,6 +308,10 @@ public class DropTransferModule extends JavaModule {
             temp.setName("dropTransferSelect");
             temp.setPlayer(player);
 
+            // a pending action from another command (a /lwc -c that was never
+            // used) has to be dropped, or the click that selects the chest also
+            // registers a protection
+            player.removeAllActions();
             player.addAction(temp);
             lwc.sendLocale(player, "protection.modes.dropxfer.select.finalize");
         } else if (action.equals("on")) {

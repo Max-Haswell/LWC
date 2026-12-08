@@ -120,8 +120,13 @@ public final class AuthGate {
             // A broken hook must not deny access to everyone; disable it and
             // say so once instead of spamming the console per interaction.
             log("Login plugin " + pluginName + " could not be queried (" + error + "); login check disabled.");
+            // pluginName is forgotten as well. It used to stay behind, and
+            // /lwc admin debug then reported "<plugin> (active)" next to a check
+            // that had just been switched off, because isActive() only reads
+            // `active` while getPluginName() reads this field.
             active = Boolean.FALSE;
             check = null;
+            pluginName = null;
             return true;
         }
     }

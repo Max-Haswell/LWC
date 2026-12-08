@@ -87,17 +87,20 @@ public class AdminDump extends JavaModule {
             InputStream inputStream = null;
 
             try {
-                localeFile.createNewFile();
-
-                // input stream first: if the locale is missing there is nothing to
-                // write, and returning left the already opened file truncated and
-                // the stream open
+                // the stream is opened BEFORE the file is created: createNewFile()
+                // used to run first, so a locale that is not in the jar still left
+                // an empty lwc.properties behind. The command then answered "the
+                // file already exists" on every later run, and the server kept an
+                // empty locale file that overrides the bundled messages with
+                // nothing (every message became a blank line).
                 inputStream = getClass().getResourceAsStream("/lang/lwc_" + lwc.getPlugin().getCurrentLocale() + ".properties");
 
                 if (inputStream == null) {
                     lwc.sendLocale(sender, "lwc.admin.dump.filenotfound");
                     return;
                 }
+
+                localeFile.createNewFile();
 
                 outputStream = new FileOutputStream(localeFile);
 
@@ -118,6 +121,13 @@ public class AdminDump extends JavaModule {
                 lwc.sendLocale(sender, "lwc.admin.dump.success", "file", localeFile.getAbsolutePath());
             } catch (IOException e) {
                 sender.sendMessage("Error: " + e.getMessage());
+
+                // A copy that failed half way leaves a truncated lwc.properties,
+                // and the check at the top of this branch then refuses to dump
+                // ever again. The file did not exist before this run, so drop it.
+                if (localeFile.exists() && !localeFile.delete()) {
+                    lwc.log("Could not remove the incomplete locale dump " + localeFile.getPath());
+                }
             } finally {
                 // an exception in the middle of the copy used to leak both streams
                 if (outputStream != null) {

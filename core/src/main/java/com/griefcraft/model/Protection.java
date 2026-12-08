@@ -119,7 +119,16 @@ public class Protection {
     /**
      * All of the history items associated with this protection
      */
-    private final Set<History> historyCache = new HashSet<History>();
+    // A Protection is cached and then read from several threads: the backup
+    // restore and the admin cleanup run asynchronously and walk the history of
+    // the protections they touch, while the main thread adds a History to it
+    // whenever a protection is created or destroyed. A plain HashSet resized
+    // under a reader either loses entries or throws
+    // ConcurrentModificationException, and getRelatedHistory() handed that very
+    // set out (wrapped, not copied), so the exception surfaced in the caller's
+    // loop.
+    private final Set<History> historyCache =
+            Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<History, Boolean>());
 
     /**
      * List of the permissions rights for the protection
@@ -456,8 +465,9 @@ public class Protection {
             historyCache.addAll(LWC.getInstance().getPhysicalDatabase().loadHistory(this));
         }
 
-        // now we can return an immutable cache
-        return Collections.unmodifiableSet(historyCache);
+        // a snapshot, not a view: the set is written from other threads, and a
+        // view over it would still change (or break) while the caller iterates
+        return Collections.unmodifiableSet(new HashSet<History>(historyCache));
     }
 
     /**

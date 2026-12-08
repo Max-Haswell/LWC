@@ -189,7 +189,12 @@ public class FreeModule extends JavaModule {
             Action action = new ConfirmAction(callback);
             action.setPlayer(player);
 
-            // bind it to the player
+            // Every other action of the player has to go first: "/lwc -c
+            // private" followed by "/lwc -r allprotections" used to leave the
+            // create action registered, so the next click on a block registered
+            // a new protection *and* ran the pending bulk removal. All the other
+            // command modules clear the list the same way.
+            player.removeAllActions();
             player.addAction(action);
         } else {
             lwc.sendSimpleUsage(sender, "/lwc -r <protection|allprotections|modes>");

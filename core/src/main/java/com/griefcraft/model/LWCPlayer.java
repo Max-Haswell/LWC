@@ -360,8 +360,12 @@ public class LWCPlayer implements CommandSender {
     public History createHistoryObject() {
         History history = new History();
 
-        // store the UUID, matching what protection rows and lookups use
-        history.setPlayer(UUIDRegistry.toStorageKey(player.getName()));
+        // store the UUID, matching what protection rows and lookups use. The
+        // player column is nullable and an owner-less row is what the display
+        // code already handles, so a wrapper without a player gets null here
+        // instead of a NullPointerException out of the history bookkeeping.
+        String name = getName();
+        history.setPlayer(name != null ? UUIDRegistry.toStorageKey(name) : null);
         history.setStatus(History.Status.INACTIVE);
 
         return history;
@@ -374,6 +378,12 @@ public class LWCPlayer implements CommandSender {
      * @param args
      */
     public void sendLocale(String key, Object... args) {
+        // a wrapper without a player has nobody to send to; LWC.sendLocale()
+        // dereferences the sender when it looks for an event
+        if (player == null) {
+            return;
+        }
+
         lwc.sendLocale(player, key, args);
     }
 

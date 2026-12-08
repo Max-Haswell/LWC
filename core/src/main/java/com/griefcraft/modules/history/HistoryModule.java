@@ -118,8 +118,14 @@ public class HistoryModule extends JavaModule {
         // used to get an internal error from inside the tool handler.
         int page;
 
+        // getData() is null for an action that was created without any (another
+        // plugin, or an older build): Integer.parseInt(null) throws
+        // NumberFormatException too, but only by accident, and the message said
+        // "cannot parse null" instead of using the first page
+        String pageData = action.getData();
+
         try {
-            page = Integer.parseInt(action.getData());
+            page = pageData == null ? 0 : Integer.parseInt(pageData);
         } catch (NumberFormatException e) {
             page = 0;
         }

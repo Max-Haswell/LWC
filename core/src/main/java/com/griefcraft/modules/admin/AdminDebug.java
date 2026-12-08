@@ -132,8 +132,9 @@ public class AdminDebug extends JavaModule {
         }
 
         // --- login plugin
+        boolean loginActive = com.griefcraft.util.AuthGate.isActive();
         String loginPlugin = com.griefcraft.util.AuthGate.getPluginName();
-        rows.add(new String[]{"login plugin", com.griefcraft.util.AuthGate.isActive() ? loginPlugin + " (active)" : "none"});
+        rows.add(new String[]{"login plugin", loginActive ? (loginPlugin == null ? "unknown" : loginPlugin) + " (active)" : "none"});
 
         // --- integrations
         List<String> found = new ArrayList<String>();

@@ -1260,11 +1260,64 @@ public class PhysDB extends Database {
             List<Protection> protections = resolveProtections(statement);
 
             // throw all of the protections in
+            //
+            // Adding them is not thread safe either: /lwc admin backup restore
+            // restores in an asynchronous task and then calls this method, and
+            // the cache is a plain LinkedHashMap that the main thread reads and
+            // writes on every block interaction. clearCacheSafely() above hops
+            // to the main thread, but the old code then filled the cache again
+            // from the calling thread - so the restore could corrupt the cache
+            // or throw ConcurrentModificationException inside a player's click,
+            // and the protections it "precached" were not reliably visible.
+            fillCacheSafely(lwc, cache, protections);
+        } catch (SQLException e) {
+            printException(e);
+        }
+    }
+
+    /**
+     * Add protections to the cache on the main thread.
+     * <p/>
+     * Counterpart of {@link #clearCacheSafely(LWC, ProtectionCache)}: see there
+     * for why the cache may only be touched from the server thread.
+     *
+     * @param lwc         the plugin instance
+     * @param cache       the cache to fill
+     * @param protections the protections to add
+     */
+    private static void fillCacheSafely(LWC lwc, ProtectionCache cache, final List<Protection> protections) {
+        if (protections.isEmpty()) {
+            return;
+        }
+
+        if (lwc.getPlugin().getServer().isPrimaryThread()) {
             for (Protection protection : protections) {
                 cache.addProtection(protection);
             }
-        } catch (SQLException e) {
-            printException(e);
+
+            return;
+        }
+
+        final List<Protection> toCache = new ArrayList<Protection>(protections);
+
+        try {
+            Future<?> fill = lwc.getPlugin().getServer().getScheduler().callSyncMethod(lwc.getPlugin(), new Callable<Object>() {
+                public Object call() {
+                    ProtectionCache mainCache = LWC.getInstance().getProtectionCache();
+
+                    for (Protection protection : toCache) {
+                        mainCache.addProtection(protection);
+                    }
+
+                    return null;
+                }
+            });
+
+            fill.get();
+        } catch (Exception e) {
+            // server shutting down, or the task was rejected: the cache is then
+            // simply not pre-filled, which only costs database lookups
+            System.out.println("Cannot fill the protection cache on the main thread: " + e.getMessage());
         }
     }
 

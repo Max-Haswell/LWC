@@ -72,7 +72,17 @@ public class Towny extends JavaModule {
             return;
         }
 
-        this.towny = (com.palmergames.bukkit.towny.Towny) townyPlugin;
+        // getPlugin() answers the plugin manager's entry, which is only a Towny
+        // instance when the class loaders agree. A build that ships its own
+        // com.palmergames classes (or a proxy plugin with the same name) used to
+        // turn that cast into a ClassCastException out of LWC's module loading,
+        // which aborts the whole module list - every other module then silently
+        // stopped loading as well.
+        if (townyPlugin instanceof com.palmergames.bukkit.towny.Towny) {
+            this.towny = (com.palmergames.bukkit.towny.Towny) townyPlugin;
+        } else {
+            lwc.log("Towny is installed but is not the expected Towny class: Towny support stays off.");
+        }
     }
 
     /**

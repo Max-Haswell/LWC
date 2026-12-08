@@ -114,7 +114,19 @@ public class DatabaseSetupModule extends JavaModule {
             return;
         }
 
-        if (migrator.migrate(fromDatabase, lwc.getPhysicalDatabase())) {
+        boolean migrated;
+
+        try {
+            migrated = migrator.migrate(fromDatabase, lwc.getPhysicalDatabase());
+        } finally {
+            // The connection to the old database was never closed: every
+            // "/lwc setup database <type>" left one live MySQL connection
+            // behind, and a server that converts while the old engine is MySQL
+            // could run out of connections. This is the only place that owns it.
+            fromDatabase.dispose();
+        }
+
+        if (migrated) {
             lwc.sendLocale(sender, "lwc.setup.database.success", "type", databaseType.toString());
         } else {
             // A failed conversion used to keep running on the (empty) new

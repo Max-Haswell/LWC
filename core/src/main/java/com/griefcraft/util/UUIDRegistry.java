@@ -183,7 +183,21 @@ public class UUIDRegistry {
             }
 
             if (Bukkit.getOnlineMode()) {
-                Map<String, UUID> results = new UUIDFetcher(Arrays.asList(nameLower)).call();
+                Map<String, UUID> results;
+
+                try {
+                    results = new UUIDFetcher(Arrays.asList(nameLower)).call();
+                } catch (Exception e) {
+                    // A failed round trip is not "this account does not exist":
+                    // Mojang being unreachable, rate limiting the server (429) or
+                    // a timeout used to fall into the catch below, which put the
+                    // name into the negative cache for the rest of the server's
+                    // uptime. Every later lookup for that player then answered
+                    // null, so their UUID-owned protections were reported as
+                    // "not found" by /lwc admin find, purge and the limits module
+                    // until a restart. Retry on the next lookup instead.
+                    return null;
+                }
 
                 // The returned name is the exact casing; so we need to look for it
                 // in the case-insensitive version
@@ -207,10 +221,15 @@ public class UUIDRegistry {
                 }
             }
 
+            // the account servers answered and did not know the name: this is a
+            // real negative answer, worth remembering
             unresolvedNames.add(nameLower);
             return null;
         } catch (Exception e) {
-            unresolvedNames.add(nameLower);
+            // Anything else (a broken OfflinePlayer, an unexpected runtime
+            // failure) is not proof that the account does not exist, so it is
+            // NOT remembered: caching it here made one transient failure hide
+            // the player for the rest of the server's life.
             return null;
         }
     }
