@@ -2378,13 +2378,39 @@ public class PhysDB extends Database {
      * Remove **<b>ALL</b>** all of the protections registered by LWC
      */
     public void removeAllProtections() {
+        if (connection == null) {
+            // /lwc admin clear right after a dispose(): the dereference below
+            // threw an NPE out of the command
+            log("Cannot remove all protections: the database is not connected");
+            return;
+        }
+
+        Statement statement = null;
+
         try {
-            Statement statement = connection.createStatement();
+            statement = connection.createStatement();
+
+            // Same bookkeeping as the other bulk removals: the history rows of
+            // a protection that no longer exists must not stay ACTIVE, or
+            // /lwc history keeps listing transactions for locks that are gone
+            // (and every one of them is reported as still in place).
+            statement.executeUpdate("UPDATE " + prefix + "history SET status = "
+                    + History.Status.INACTIVE.ordinal() + " WHERE status = "
+                    + History.Status.ACTIVE.ordinal());
+
             statement.executeUpdate("DELETE FROM " + prefix + "protections");
             protectionCount = 0;
-            statement.close();
         } catch (SQLException e) {
             printException(e);
+        } finally {
+            // closed on the happy path only before: a failing DELETE (a lost
+            // connection) left the statement open
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (SQLException e) {
+                }
+            }
         }
 
         // every protection is gone, so every cached count is wrong

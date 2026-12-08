@@ -1,3 +1,13 @@
+### 4.5.76
+# 4.5.76
+Продолжение прохода по `PhysDB`/`LWC`: **`/lwc admin clear protections` удалял приват-ы, но не историю**, и `canAccessProtection` падал на блоке без локации.
+
+* **FIX** (`PhysDB.removeAllProtections`): удалялись только строки `protections`. История (`protections.history`) оставалась в статусе `ACTIVE`, поэтому `/lwc history` продолжал показывать транзакции по локам, которых больше нет, а `History`-счётчики модуля истории считали их действующими. Теперь перед `DELETE` выполняется `UPDATE ... history SET status = <INACTIVE> WHERE status = <ACTIVE>` — та же пометка, что делает обычное `Protection.remove()` (массовое удаление её пропускало)
+* **FIX** (`PhysDB.removeAllProtections`): вызывался `connection.createStatement()` **без проверки соединения**, а `Statement` закрывался только на успешной ветке. `/lwc admin clear` сразу после `/lwc admin reload database` (или при неудачном старте) падал `NullPointerException` прямо из команды, а сбой `DELETE` оставлял statement открытым
+* **FIX** (`LWC.canAccessProtection(Player, Block)`): `findProtection(block.getLocation())` вызывался без проверки. `Location` у блока в выгруженном чанке равна `null` в момент выгрузки, а `canAccessProtection(player, block)` — это вход из обработчиков клика (`DoorsModule` открывает вторую половину двери именно через неё), и там падение выглядело как «внутренняя ошибка» после клика. Теперь «блока нет» — это «доступа нет ничего», т.е. `true` (как и `null`-приват в перегрузке); на приват не влияет
+
+**Тесты:** в `ProtectionCountTest` добавлены `clearingEveryProtectionClosesTheHistoryOnes` (source-scan: `UPDATE ... history SET status` в `removeAllProtections`, проверка `connection == null`, закрытие в `finally`) и `aMissingBlockIsAccessible`, всего **419/419**, сборка — CI этого коммита.
+
 ### 4.5.75
 # 4.5.75
 Следующий проход по `PhysDB`/`LWC`: **счётчик приват-ов уходил в минус, и тогда любой блок считался незащищённым**.

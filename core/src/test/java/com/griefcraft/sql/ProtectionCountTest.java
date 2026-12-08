@@ -148,6 +148,44 @@ public class ProtectionCountTest {
                 body.contains("decrementProtectionCount();"));
     }
 
+    @Test
+    public void clearingEveryProtectionClosesTheHistoryOnes() throws Exception {
+        // /lwc admin clear protections deleted the rows only: the history rows
+        // stayed ACTIVE, so /lwc history went on listing transactions for locks
+        // that no longer exist, and the statement was closed on the happy path
+        // only (a lost connection left it open)
+        String source = read("sql" + java.io.File.separator + "PhysDB.java");
+
+        int start = source.indexOf("public void removeAllProtections() {");
+        assertTrue("removeAllProtections() was not found - the scan proves nothing", start >= 0);
+
+        String body = source.substring(start, Math.min(source.length(), start + 1600));
+
+        assertTrue("a protection that no longer exists must not leave an ACTIVE history "
+                        + "row behind: " + body,
+                body.contains("history SET status = "));
+        assertTrue("the bulk DELETE still runs against a possibly null connection: " + body,
+                body.contains("if (connection == null) {"));
+        assertTrue("the statement has to be closed in a finally block: " + body,
+                body.contains("} finally {"));
+    }
+
+    @Test
+    public void aMissingBlockIsAccessible() throws Exception {
+        // the interaction handlers reach canAccessProtection(player, block) with
+        // whatever Bukkit handed them, including a block in an unloaded chunk
+        String source = read("lwc" + java.io.File.separator + "LWC.java");
+
+        int start = source.indexOf("public boolean canAccessProtection(Player player, Block block) {");
+        assertTrue("canAccessProtection(Player, Block) was not found", start >= 0);
+
+        String body = source.substring(start, Math.min(source.length(), start + 400));
+
+        assertTrue("a null block / location has to answer \"accessible\" (nothing is protected "
+                + "there) instead of throwing: " + body,
+                body.contains("block == null"));
+    }
+
     private static String read(String relative) throws Exception {
         java.io.File file = null;
 

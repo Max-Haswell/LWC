@@ -452,6 +452,12 @@ public class LWC {
      * @return
      */
     public boolean canAccessProtection(Player player, Block block) {
+        // a block in an unloaded chunk has no location to look up (and null
+        // used to be dereferenced by the interaction handlers)
+        if (block == null || block.getLocation() == null) {
+            return true;
+        }
+
         Protection protection = findProtection(block.getLocation());
 
         return protection != null && canAccessProtection(player, protection);
