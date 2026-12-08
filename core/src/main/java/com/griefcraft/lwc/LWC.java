@@ -99,6 +99,7 @@ import com.griefcraft.modules.setup.DatabaseSetupModule;
 import com.griefcraft.modules.setup.LimitsSetup;
 import com.griefcraft.modules.unlock.UnlockModule;
 import com.griefcraft.scripting.Module;
+import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.scripting.ModuleLoader;
 import com.griefcraft.scripting.event.LWCAccessEvent;
 import com.griefcraft.scripting.event.LWCReloadEvent;
@@ -2218,6 +2219,14 @@ public class LWC {
                 return;
             }
             physicalDatabase.load();
+        } catch (ModuleException e) {
+            // The schema could not be brought up to date, so the tables the
+            // rest of load() needs are not there. Carrying on used to end in
+            // "no such table: lwc_internal/protections" from precache() and a
+            // plugin that looked loaded for a second and then disabled itself.
+            // The database already logged the step that failed; stop here, with
+            // the cause instead of a stray stack trace.
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -2586,9 +2595,23 @@ public class LWC {
             // the new DatabaseThread cannot mistake "still connecting" for
             // "connection lost" and reconnect on top of this one
             physicalDatabase.markStarted();
-            physicalDatabase.connect();
+
+            if (!physicalDatabase.connect()) {
+                // connect() answers "did not work" and leaves the connection
+                // null; load() then ran its schema steps against nothing,
+                // every one of them "failed", and the reload was reported as a
+                // failed migration instead of the connection error it was.
+                plugin.getLogger().severe("The database could not be reconnected; LWC keeps running "
+                        + "without it until the next reload (see the connection error above)");
+                return;
+            }
+
             physicalDatabase.load();
             databaseThread = new DatabaseThread(this);
+        } catch (ModuleException e) {
+            // the schema could not be brought up to date: say which step, the
+            // message already names the reason logged by the database
+            plugin.getLogger().severe("The database could not be reloaded: " + e.getMessage());
         } catch (Exception e) {
             e.printStackTrace();
         }

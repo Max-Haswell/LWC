@@ -37,6 +37,7 @@ import com.griefcraft.model.Permission;
 import com.griefcraft.model.Protection;
 import com.griefcraft.modules.limits.LimitsModule;
 import com.griefcraft.scripting.Module;
+import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
 import org.bukkit.entity.Player;
@@ -375,6 +376,14 @@ public class PhysDB extends Database {
             return;
         }
 
+        // Every statement below runs on this connection. A caller that ignored
+        // connect() (the backup/cleanup helpers create their own PhysDB) used to
+        // get a NullPointerException out of the middle of a migration step, which
+        // reads like a schema problem instead of "not connected".
+        if (connection == null) {
+            throw new ModuleException("Cannot load the LWC database: it is not connected");
+        }
+
         /**
          * Updates that alter or rename a table go here
          *
@@ -387,16 +396,31 @@ public class PhysDB extends Database {
          * it succeeds, load() reports success, and every SELECT of that column
          * fails from then on - the server came up with no protections at all.
          */
+        // Is this an existing LWC database at all?
+        //
+        // The upgrades below probe for legacy tables ("limits", "protections"
+        // without the configured prefix, ...). On a FRESH install none of them
+        // exists, which is not a failure - but every probe answered "failed" and
+        // the flag then suppressed the CREATE TABLE below. A clean install with
+        // the shipped core.yml (database.prefix: 'lwc_') therefore came up with
+        // no tables at all and disabled itself with "no such table:
+        // lwc_internal". A probe only counts as a failed migration when the
+        // database already holds LWC data.
+        final boolean existing = hasExistingTables();
+
         boolean migrated = true;
 
-        migrated &= !doUpdate301();
-        migrated &= !doUpdate302();
-        migrated &= !doUpdate330();
-        migrated &= !doUpdate400_1();
-        migrated &= !doUpdate400_4();
-        migrated &= !doUpdate400_4();
-        migrated &= !doUpdate400_5();
-        migrated &= !doUpdate400_6();
+        // Nothing to upgrade on a database without LWC tables: every probe below
+        // would fail (no table to ALTER), which is not a rejected migration.
+        if (existing) {
+            migrated &= !doUpdate301();
+            migrated &= !doUpdate302();
+            migrated &= !doUpdate330();
+            migrated &= !doUpdate400_1();
+            migrated &= !doUpdate400_4();
+            migrated &= !doUpdate400_5();
+            migrated &= !doUpdate400_6();
+        }
 
         Column column;
 
@@ -533,6 +557,13 @@ public class PhysDB extends Database {
             log("A database migration failed, so the schema is left as it is "
                     + "(no CREATE TABLE). Fix the database connection and restart: "
                     + "creating the tables now would hide the missing migration.");
+
+            // ... and say so. Everything below this point (loadDatabaseVersion,
+            // performDatabaseUpdates, the precache) reads tables that were just
+            // not created, so on a fresh install the plugin used to carry on and
+            // disable itself with "no such table: lwc_internal".
+            throw new ModuleException("The LWC database could not be migrated; "
+                    + "see the log for the step that failed");
         } else {
             protections.execute();
             history.execute();
@@ -2385,26 +2416,147 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Does this database already hold LWC tables (under the configured prefix)?
+     * <p/>
+     * Used to tell "there is nothing to migrate, create the schema" apart from
+     * "an upgrade step was rejected". A fresh install has no tables at all, and
+     * every migration probe then fails - which must not be read as a failed
+     * migration, or the CREATE TABLE below never runs and the plugin disables
+     * itself with "no such table: lwc_internal".
+     * <p/>
+     * Only trusted when the connection is alive: if it is not, the answer is
+     * "existing", i.e. nothing is created on a database we cannot talk to.
+     *
+     * @return TRUE if a table with the configured prefix already exists
+     */
+    private boolean hasExistingTables() {
+        if (connection == null) {
+            return true;
+        }
+
+        // "internal" is the table every LWC 4.x database has (it stores the
+        // schema version); it is created here and never dropped by a migration
+        for (String table : new String[]{"internal", "protections", "history"}) {
+            Statement statement = null;
+
+            try {
+                statement = connection.createStatement();
+                statement.executeQuery("SELECT COUNT(*) FROM " + prefix + table);
+                return true;
+            } catch (SQLException e) {
+                // this one is not there, try the next
+            } catch (RuntimeException e) {
+                // a driver that refuses the statement: keep looking
+            } finally {
+                if (statement != null) {
+                    try {
+                        statement.close();
+                    } catch (SQLException e) {
+                    }
+                }
+            }
+        }
+
+        // No LWC table under the prefix. A pre-4.0 install has the unprefixed
+        // ones, which 3.02 renames - so that case is not "fresh" either.
+        if (prefix != null && prefix.length() > 0) {
+            return !isTableMissing("protections");
+        }
+
+        return false;
+    }
+
+    /**
+     * Rename a table, ignoring a source table that does not exist.
+     *
+     * @param table   the current name
+     * @param newName the name to give it
+     * @return TRUE only if the table exists and could not be renamed
+     */
+    private boolean renameIfExists(String table, String newName) {
+        if (isTableMissing(table)) {
+            return false;
+        }
+
+        return renameTable(table, newName);
+    }
+
+    /**
+     * @param table the (unprefixed) table name
+     * @return TRUE if the table does not exist
+     */
+    private boolean isTableMissing(String table) {
+        if (connection == null) {
+            return false;
+        }
+
+        Statement statement = null;
+
+        try {
+            statement = connection.createStatement();
+            statement.executeQuery("SELECT COUNT(*) FROM " + table);
+            return false;
+        } catch (Exception e) {
+            return true;
+        } finally {
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (SQLException e) {
+                }
+            }
+        }
+    }
+
+    /**
      * 3.01, reporting whether a step it tried to apply was rejected.
      *
      * @return true if a migration step failed
      */
     private boolean doUpdate301() {
         // check limits table
+        //
+        // Only LWC 3.x has it, and only until this step has run: a database
+        // whose version row is old but whose limits table is gone (a converted
+        // install, a restored dump) has nothing to convert. That used to be
+        // reported as a failed step, and load() then refused to create the
+        // schema of a perfectly readable database.
+        if (isTableMissing("limits")) {
+            return false;
+        }
+
+        Statement statement = null;
         try {
-            Statement statement = connection.createStatement();
+            statement = connection.createStatement();
             statement.executeQuery("SELECT * FROM limits LIMIT 1");
-            statement.close();
         } catch (Exception e) {
             return true;
+        } finally {
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (SQLException e) {
+                }
+            }
         }
 
         // Convert limits
+        //
+        // The rows can only be written to the limits.yml of a loaded module: if
+        // one is not there, converting the table anyway would DROP it and lose
+        // every 3.x limit, so this stays a failure. What must not happen is the
+        // conversion throwing out of load(): that left the rest of the schema
+        // steps unapplied.
         LWC lwc = LWC.getInstance();
-        Module rawModule = lwc.getModuleLoader().getModule(LimitsModule.class);
+        Module rawModule = lwc == null ? null : lwc.getModuleLoader().getModule(LimitsModule.class);
 
         if (rawModule == null) {
             log("Failed to load the Limits module. Something is wrong!");
+            return true;
+        }
+
+        if (!(rawModule instanceof LimitsModule)) {
+            log("The Limits module is not a LimitsModule. Something is wrong!");
             return true;
         }
 
@@ -2445,6 +2597,13 @@ public class PhysDB extends Database {
         } catch (SQLException e) {
             printException(e);
             return true;
+        } catch (RuntimeException e) {
+            // a conversion that threw (module notification failing, yaml write
+            // refused, ...) used to escape load() and leave the schema
+            // half-migrated; it is a failed step like any other. printException()
+            // is not used here: it rethrows, and the caller needs the answer.
+            log("Converting the LWC3 limits table failed: " + e);
+            return true;
         } finally {
             // this runs once, at startup, on the live connection
             if (result != null) {
@@ -2468,7 +2627,11 @@ public class PhysDB extends Database {
      */
     private boolean doUpdate302() {
         if (prefix == null || prefix.length() == 0) {
-            return true;
+            // Nothing to rename: without a prefix the LWC3 names are already the
+            // names every query in this class uses. Reporting a failure here
+            // disabled LWC on an upgraded server that simply keeps the default
+            // layout.
+            return false;
         }
 
         // check for the table
@@ -2485,9 +2648,12 @@ public class PhysDB extends Database {
             // reported instead of starting up with an empty server.
             boolean failed = false;
 
-            failed |= renameTable("protections", prefix + "protections");
-            failed |= renameTable("rights", prefix + "rights");
-            failed |= renameTable("menu_styles", prefix + "menu_styles");
+            // A missing source table is not a failure: a fresh database simply
+            // has no LWC3 tables to convert, and reporting that as a failed
+            // migration suppressed the CREATE TABLE for the whole install.
+            failed |= renameIfExists("protections", prefix + "protections");
+            failed |= renameIfExists("rights", prefix + "rights");
+            failed |= renameIfExists("menu_styles", prefix + "menu_styles");
 
             if (failed) {
                 log("Could not rename the LWC3 tables to the prefix \"" + prefix + "\"");
@@ -2720,11 +2886,20 @@ public class PhysDB extends Database {
                 protection.save();
             }
 
-            dropColumn(prefix + "protections", "flags");
+            // The answer used to be a hard-coded TRUE: this step reported
+            // "failed" exactly when it had just converted the rows, so every
+            // LWC 3.x install that still had the flags column was told its
+            // migration failed and load() skipped the CREATE TABLE. What is a
+            // failure is a flags column that could not be dropped: the next
+            // start then converts the same rows again.
+            return dropColumn(prefix + "protections", "flags");
         } catch (SQLException e) {
             // the SELECT above failed, so the flags column is not there: this
             // is the "already migrated" case, not a failure
             return false;
+        } catch (RuntimeException e) {
+            log("Converting the LWC3 flags column failed: " + e);
+            return true;
         } finally {
             if (statement != null) {
                 try {
@@ -2733,8 +2908,6 @@ public class PhysDB extends Database {
                 }
             }
         }
-
-        return true;
     }
 
     /**

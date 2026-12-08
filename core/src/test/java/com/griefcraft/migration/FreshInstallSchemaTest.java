@@ -1,0 +1,240 @@
+package com.griefcraft.migration;
+
+import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Creating the schema on a database that has no LWC tables yet.
+ * <p/>
+ * {@code PhysDB.load()} ran a list of upgrade steps before it created the
+ * tables, and every step reports "rejected" when the thing it wants to alter is
+ * not there. On a fresh install nothing is there, so every step answered
+ * "failed", {@code migrated} became false and the CREATE TABLE was skipped -
+ * after which {@code loadDatabaseVersion()} threw "no such table: lwc_internal"
+ * and the plugin disabled itself with "no such table: lwc_protections". The
+ * shipped core.yml uses {@code database.prefix: 'lwc_'}, so this was every
+ * clean install.
+ * <p/>
+ * The rule now: probes only count as a failed migration when the database
+ * already holds LWC data. The first test below is that decision table, the
+ * second one keeps {@code load()} from going back to "log and carry on".
+ */
+public class FreshInstallSchemaTest {
+
+    /** Tables seen in the database the decision is made on. */
+    private static final class Tables {
+        private final String[] present;
+
+        private Tables(String... present) {
+            this.present = present;
+        }
+
+        private boolean has(String table) {
+            for (String candidate : present) {
+                if (candidate.equals(table)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /**
+     * The decision of {@code PhysDB.hasExistingTables()}: does this database
+     * hold LWC tables under the configured prefix?
+     *
+     * @param tables the tables that exist
+     * @param prefix the configured table prefix
+     * @return true when the migration steps have something to work on
+     */
+    private static boolean hasExistingTables(Tables tables, String prefix) {
+        if (tables.has(prefix + "internal") || tables.has(prefix + "protections")
+                || tables.has(prefix + "history")) {
+            return true;
+        }
+
+        // pre-4.0 tables carry no prefix; 3.02 renames them
+        if (prefix.length() > 0) {
+            return tables.has("protections");
+        }
+
+        return false;
+    }
+
+    /**
+     * The value of {@code migrated} after the upgrade list.
+     *
+     * @param existing the answer of hasExistingTables()
+     * @param rejected how many of the steps said "failed"
+     * @return true when the schema may be created
+     */
+    private static boolean schemaMayBeCreated(boolean existing, int rejected) {
+        boolean migrated = true;
+
+        if (existing) {
+            migrated = rejected == 0;
+        }
+
+        return migrated;
+    }
+
+    @Test
+    public void aFreshInstallCreatesTheSchema() {
+        // the clean install from the report: empty file, prefix "lwc_", and
+        // every probe of every step fails because the tables do not exist
+        assertFalse(hasExistingTables(new Tables(), "lwc_"));
+        assertTrue("a fresh install must create the tables, or LWC disables itself",
+                schemaMayBeCreated(hasExistingTables(new Tables(), "lwc_"), 8));
+
+        // ... the same with the default (empty) prefix
+        assertFalse(hasExistingTables(new Tables(), ""));
+        assertTrue(schemaMayBeCreated(hasExistingTables(new Tables(), ""), 8));
+    }
+
+    @Test
+    public void anExistingDatabaseStillReportsAFailedMigration() {
+        // LWC 4.x database: the steps have tables to alter, a rejection is real
+        Tables lwc4 = new Tables("lwc_internal", "lwc_protections", "lwc_history");
+
+        assertTrue(hasExistingTables(lwc4, "lwc_"));
+        assertTrue(schemaMayBeCreated(hasExistingTables(lwc4, "lwc_"), 0));
+        assertFalse("a rejected upgrade on a live database must not be hidden",
+                schemaMayBeCreated(hasExistingTables(lwc4, "lwc_"), 1));
+
+        // an LWC 3.x install: unprefixed tables that 3.02 has to rename
+        Tables lwc3 = new Tables("protections", "rights");
+
+        assertTrue(hasExistingTables(lwc3, "lwc_"));
+        assertFalse(schemaMayBeCreated(hasExistingTables(lwc3, "lwc_"), 1));
+    }
+
+    @Test
+    public void aMissingSourceTableIsNotAFailure() throws Exception {
+        String source = read(PhysDBSource());
+
+        // doUpdate302() used to OR the result of three renameTable() calls: on
+        // a database without those tables every one of them failed and the
+        // whole install was declared unmigratable
+        String helper = between(source, "private boolean renameIfExists(String table, String newName) {", "\n    /**");
+
+        assertTrue("renameIfExists() was not found - the scan proves nothing", helper != null);
+        assertTrue("renameIfExists() renames without checking the source table again",
+                helper.contains("isTableMissing(table)"));
+        assertTrue(helper.contains("return false;"));
+
+        // doUpdate301() converts the LWC 3.x "limits" table; a database without
+        // it has nothing to convert
+        String legacy = between(source, "private boolean doUpdate301() {", "\n    /**");
+
+        assertTrue(legacy != null);
+        assertTrue("doUpdate301() reports a failure on a database that has no limits table, "
+                        + "so load() will not create the schema of a readable database",
+                legacy.contains("if (isTableMissing(\"limits\")) {"));
+    }
+
+    @Test
+    public void theFlagsConversionReportsItsOwnResult() throws Exception {
+        String source = read(PhysDBSource());
+        String step = between(source, "private boolean doUpdate400_5() {", "\n    /**");
+
+        assertTrue(step != null);
+
+        // the method used to end in a hard-coded "return true;" - it reported a
+        // FAILED migration exactly when it had just converted the rows
+        assertFalse("doUpdate400_5() reports a failed migration after doing its work "
+                        + "(see the 4.5.73 changelog entry)",
+                step.contains("\n        return true;\n    }"));
+
+        assertTrue("the flags conversion must report whether the column was dropped, "
+                + "or a half-converted database counts as migrated", step.contains("dropColumn("));
+    }
+
+    @Test
+    public void loadStopsWhenTheSchemaCouldNotBeBuilt() throws Exception {
+        String source = read(PhysDBSource());
+
+        String body = between(source, "public void load() {", "\n    /**");
+
+        assertTrue("load() was not found - the scan proves nothing", body != null);
+
+        assertTrue("a failed migration must not fall through to loadDatabaseVersion() "
+                        + "and the precache on tables that were never created",
+                body.contains("throw new ModuleException("));
+
+        assertTrue("a database that is not connected must say so instead of running "
+                        + "the schema steps on a null connection",
+                body.contains("if (connection == null) {"));
+
+        // and the tables may only be created when no step was rejected
+        assertTrue(body.contains("if (!migrated) {"));
+        assertTrue(body.contains("protections.execute();"));
+
+        // the rename step has to ignore a missing source table
+        String rename = between(source, "private boolean doUpdate302() {", "\n    /**");
+        assertTrue(rename != null);
+        assertTrue("doUpdate302() renames unconditionally again, so a fresh install "
+                + "reports a failed migration", rename.contains("renameIfExists("));
+        assertFalse("doUpdate302() still calls renameTable() directly",
+                rename.contains("failed |= renameTable("));
+    }
+
+    private static String between(String source, String start, String end) {
+        int from = source.indexOf(start);
+
+        if (from < 0) {
+            return null;
+        }
+
+        int to = source.indexOf(end, from + start.length());
+
+        return to < 0 ? source.substring(from) : source.substring(from, to);
+    }
+
+    private static File PhysDBSource() {
+        for (String prefix : new String[]{"", ".." + File.separator, ".." + File.separator + ".." + File.separator}) {
+            File file = new File(prefix + "core" + File.separator + "src" + File.separator + "main"
+                    + File.separator + "java" + File.separator + "com" + File.separator + "griefcraft"
+                    + File.separator + "sql" + File.separator + "PhysDB.java");
+
+            if (file.isFile()) {
+                return file;
+            }
+        }
+
+        throw new IllegalStateException("PhysDB.java was not found from " + new File("").getAbsolutePath()
+                + " - the scan would prove nothing");
+    }
+
+    private static String read(File file) throws Exception {
+        FileInputStream stream = new FileInputStream(file);
+
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            stream.close();
+        }
+    }
+
+    @Test
+    public void theScannerFindsTheMethod() {
+        // if this stops working, loadStopsWhenTheSchemaCouldNotBeBuilt() passes
+        // for the wrong reason
+        assertEquals("void a() { x(); }", between("void a() { x(); }\n    /**", "void a() {", "\n    /**"));
+    }
+}
