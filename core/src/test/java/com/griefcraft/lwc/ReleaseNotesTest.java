@@ -28,6 +28,22 @@ public class ReleaseNotesTest {
     }
 
     @Test
+    public void theBodyIsOnlyTheChangeTable() {
+        // the page has its own "Releases" heading and lists the jar under
+        // "Assets" directly below the text, so a "## Внесённые изменения"
+        // heading and a "## Установка" block with "download ... below" were
+        // saying the same thing twice
+        String workflow = source(".github/workflows/release.yml");
+
+        assertFalse("the release body repeats the page heading again", workflow.contains("## Внесённые изменения"));
+        assertFalse("the release body carries an installation block again", workflow.contains("## Установка"));
+        assertFalse("the body tells the reader to download the jar \"below\" again",
+                workflow.contains("скачайте \\`LWC-v${version}.jar\\` ниже"));
+
+        assertTrue("the change table still has to be generated", workflow.contains("tools/release-notes.sh \"$version\""));
+    }
+
+    @Test
     public void theNotesCarryAClickableCommitColumn() {
         String script = read("tools/release-notes.sh");
 
@@ -79,6 +95,44 @@ public class ReleaseNotesTest {
         assertTrue("without the commit there has to be a three-column fallback: " + script,
                 script.contains("| # | Тип | Описание изменения |"));
         assertTrue(script.contains("if commit:"));
+    }
+
+    /**
+     * The source of a file, comments included.
+     * <p/>
+     * {@link #read(String)} is used for the shell script, where a line starting
+     * with "#" is a command; the workflow needs its comments left in, because
+     * the comment above the notes step names the headings that were removed.
+     *
+     * @param name path relative to the repository root
+     * @return the file contents
+     */
+    private static String source(String name) {
+        java.io.File file = new java.io.File(findRoot(), name.replace('/', java.io.File.separatorChar));
+
+        if (!file.isFile()) {
+            throw new IllegalStateException(name + " was not found");
+        }
+
+        try {
+            java.io.InputStream in = new java.io.FileInputStream(file);
+
+            try {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int length;
+
+                while ((length = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, length);
+                }
+
+                return new String(out.toByteArray(), "UTF-8");
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(name + " could not be read", e);
+        }
     }
 
     private static String read(String name) {

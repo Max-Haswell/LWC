@@ -58,19 +58,16 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            echo "## Внесённые изменения"
-            echo
-            # The trailing build-SHA footer is deliberately gone: the release
-            # page already ties the release to its commit, and the SHA was the
-            # same kind of noise on every release. The change table now carries a
-            # clickable commit per row instead.
+            # The release page already has a "Releases" heading of its own, and
+            # the jar is listed under "Assets" right below the text: a "##
+            # Внесённые изменения" heading above the table and a "## Установка"
+            # block with "download LWC-v<version>.jar below" only repeated what
+            # the page shows. The body is the change table and nothing else.
+            #
+            # The trailing build-SHA footer is deliberately gone as well: the
+            # release page ties the release to its commit, and the change table
+            # already carries a clickable commit per row.
             tools/release-notes.sh "$version"
-            echo
-            echo "## Установка"
-            echo
-            echo "1. Скачайте \`LWC-v${version}.jar\` ниже."
-            echo "2. Положите файл в папку \`plugins/\` вашего сервера."
-            echo "3. Перезапустите сервер."
           } > release/notes.md
           cat release/notes.md
 
