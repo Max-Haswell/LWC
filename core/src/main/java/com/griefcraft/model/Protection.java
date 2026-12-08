@@ -1088,7 +1088,10 @@ public class Protection {
         String flagStr = "";
 
         for (Flag flag : flags.values()) {
-            flagStr += flag.toString() + ",";
+            // a hand-edited row can hold a null entry in the flag map
+            if (flag != null) {
+                flagStr += flag.toString() + ",";
+            }
         }
 
         if (flagStr.endsWith(",")) {
@@ -1109,7 +1112,11 @@ public class Protection {
      * @return string representation of the protection type
      */
     public String typeToString() {
-        return StringUtil.capitalizeFirstLetter(type.toString());
+        // the type column is a number, and a row restored from a build with
+        // more types (or hand-edited) leaves this null: toString() on it threw
+        // out of every message that named the protection (enforceAccess,
+        // /lwc admin find, the destroy notice)
+        return type != null ? StringUtil.capitalizeFirstLetter(type.toString()) : "Unknown";
     }
 
     /**

@@ -245,7 +245,21 @@ public class WorldGuard extends JavaModule {
 
         Protection protection = event.getProtection();
         GlobalRegionManager globalRegionManager = worldGuard.getGlobalRegionManager();
-        LocalPlayer wgPlayer = worldGuard.wrapPlayer(event.getPlayer());
+
+        if (protection == null) {
+            return;
+        }
+
+        // wrapPlayer() answers null for a sender WorldGuard does not know (the
+        // player very recently joined, WorldGuard disabled mid-session). The
+        // result is handed to Region#isMember() below, which does not accept
+        // null on older WorldGuard - the whole access check threw instead of
+        // answering "no access".
+        LocalPlayer wgPlayer = event.getPlayer() != null ? worldGuard.wrapPlayer(event.getPlayer()) : null;
+
+        if (wgPlayer == null) {
+            return;
+        }
 
         // A protection whose world is not loaded has no block (getBlock()
         // answers null), and this runs inside the per-interaction access check:

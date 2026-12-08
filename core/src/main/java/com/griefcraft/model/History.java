@@ -267,8 +267,16 @@ public class History {
     public boolean getBoolean(String key) {
         String metadata = getMetaDataStartsWith(key + "=");
 
-        return metadata != null && Boolean.parseBoolean(metadata.substring((key + "=").length()));
+        // a bare "discount=" (no value) is one character shorter than the prefix
+        // the substring starts at, and a hand-edited row can hold exactly that:
+        // StringIndexOutOfBoundsException out of an access check
+        if (metadata == null) {
+            return false;
+        }
 
+        int start = (key + "=").length();
+
+        return metadata.length() > start && Boolean.parseBoolean(metadata.substring(start).trim());
     }
 
     /**
@@ -280,11 +288,13 @@ public class History {
     public String getString(String key) {
         String metadata = getMetaDataStartsWith(key + "=");
 
-        if (metadata == null) {
+        int start = (key + "=").length();
+
+        if (metadata == null || metadata.length() <= start) {
             return "";
         }
 
-        return metadata.substring((key + "=").length());
+        return metadata.substring(start);
     }
 
     /**
@@ -303,8 +313,14 @@ public class History {
         // metadata is free-form text that an admin can edit in the database (it
         // is how \"creator=\" is stored). A value that is not a number used to
         // throw NumberFormatException while a history row was being read.
+        int start = (key + "=").length();
+
+        if (metadata.length() <= start) {
+            return 0;
+        }
+
         try {
-            return Integer.parseInt(metadata.substring((key + "=").length()).trim());
+            return Integer.parseInt(metadata.substring(start).trim());
         } catch (NumberFormatException e) {
             return 0;
         }
@@ -326,8 +342,14 @@ public class History {
         // same free-form metadata as getInteger(): a value that is not a number
         // (a charge written as text, or a hand edit) used to throw
         // NumberFormatException while the history row was being displayed
+        int start = (key + "=").length();
+
+        if (metadata.length() <= start) {
+            return 0;
+        }
+
         try {
-            return Double.parseDouble(metadata.substring((key + "=").length()).trim());
+            return Double.parseDouble(metadata.substring(start).trim());
         } catch (NumberFormatException e) {
             return 0;
         }

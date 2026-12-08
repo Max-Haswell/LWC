@@ -156,6 +156,13 @@ public class LWCPlayer implements CommandSender {
      * @return player's UUID
      */
     public UUID getUniqueId() {
+        if (player == null) {
+            // the wrapper is a CommandSender: it can outlive the player it was
+            // built for, and callers hand its result straight to a UUID-keyed
+            // lookup without checking
+            return null;
+        }
+
         return player.getUniqueId();
     }
 
@@ -163,7 +170,7 @@ public class LWCPlayer implements CommandSender {
      * @return the player's name
      */
     public String getName() {
-        return player.getName();
+        return player != null ? player.getName() : null;
     }
 
     /**
@@ -376,7 +383,16 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public List<History> getRelatedHistory() {
-        return lwc.getPhysicalDatabase().loadHistory(player);
+        String key = storageKey();
+
+        // a wrapper without a player (or one whose name is not readable yet on
+        // 1.7.10) has no history at all; passing null to the database threw an
+        // NPE out of /lwc history
+        if (key == null || key.trim().isEmpty()) {
+            return new ArrayList<History>();
+        }
+
+        return lwc.getPhysicalDatabase().loadHistory(key);
     }
 
     /**
@@ -400,7 +416,28 @@ public class LWCPlayer implements CommandSender {
             return new ArrayList<History>();
         }
 
-        return lwc.getPhysicalDatabase().loadHistory(player, (int) offset, HistoryModule.ITEMS_PER_PAGE);
+        String key = storageKey();
+
+        if (key == null || key.trim().isEmpty()) {
+            return new ArrayList<History>();
+        }
+
+        return lwc.getPhysicalDatabase().loadHistory(key, (int) offset, HistoryModule.ITEMS_PER_PAGE);
+    }
+
+    /**
+     * The player name used to look up history rows.
+     * <p/>
+     * Kept in one place because the history queries refuse a null: a wrapper
+     * built through {@code wrapPlayer()} around a sender that has since gone
+     * offline (<code>getBukkitPlayer() == null</code>) used to hand null to
+     * {@code loadHistory()}, which split it up as a player name and threw an
+     * NPE out of /lwc history.
+     *
+     * @return the name, or null when there is no player behind this wrapper
+     */
+    private String storageKey() {
+        return player != null ? player.getName() : null;
     }
 
     /**
@@ -422,7 +459,11 @@ public class LWCPlayer implements CommandSender {
     }
 
     public void sendMessage(String s) {
-        player.sendMessage(s);
+        // messages are queued from modules and async tasks; the player can be
+        // gone by then, and CommandSender is an interface any plugin can use
+        if (player != null) {
+            player.sendMessage(s);
+        }
     }
 
     public void sendMessage(String[] s) {
@@ -432,58 +473,72 @@ public class LWCPlayer implements CommandSender {
     }
 
     public Server getServer() {
-        return player.getServer();
+        return player != null ? player.getServer() : null;
     }
 
     public boolean isPermissionSet(String s) {
-        return player.isPermissionSet(s);
+        return player != null && player.isPermissionSet(s);
     }
 
     public boolean isPermissionSet(Permission permission) {
-        return player.isPermissionSet(permission);
+        return player != null && player.isPermissionSet(permission);
     }
 
     public boolean hasPermission(String s) {
-        return player.hasPermission(s);
+        // a wrapper without a player has no permissions: answering true here
+        // would let every check pass
+        return player != null && player.hasPermission(s);
     }
 
     public boolean hasPermission(Permission permission) {
-        return player.hasPermission(permission);
+        return player != null && player.hasPermission(permission);
     }
 
     public PermissionAttachment addAttachment(Plugin plugin, String s, boolean b) {
-        return player.addAttachment(plugin, s, b);
+        return player != null ? player.addAttachment(plugin, s, b) : null;
     }
 
     public PermissionAttachment addAttachment(Plugin plugin) {
-        return player.addAttachment(plugin);
+        return player != null ? player.addAttachment(plugin) : null;
     }
 
     public PermissionAttachment addAttachment(Plugin plugin, String s, boolean b, int i) {
-        return player.addAttachment(plugin, s, b, i);
+        return player != null ? player.addAttachment(plugin, s, b, i) : null;
     }
 
     public PermissionAttachment addAttachment(Plugin plugin, int i) {
-        return player.addAttachment(plugin, i);
+        return player != null ? player.addAttachment(plugin, i) : null;
     }
 
     public void removeAttachment(PermissionAttachment permissionAttachment) {
-        player.removeAttachment(permissionAttachment);
+        if (player != null) {
+            player.removeAttachment(permissionAttachment);
+        }
     }
 
     public void recalculatePermissions() {
-        player.recalculatePermissions();
+        if (player != null) {
+            player.recalculatePermissions();
+        }
     }
 
     public Set<PermissionAttachmentInfo> getEffectivePermissions() {
-        return player.getEffectivePermissions();
+        if (player == null) {
+            return new HashSet<PermissionAttachmentInfo>();
+        }
+
+        Set<PermissionAttachmentInfo> permissions = player.getEffectivePermissions();
+
+        return permissions != null ? permissions : new HashSet<PermissionAttachmentInfo>();
     }
 
     public boolean isOp() {
-        return player.isOp();
+        return player != null && player.isOp();
     }
 
     public void setOp(boolean b) {
-        player.setOp(b);
+        if (player != null) {
+            player.setOp(b);
+        }
     }
 }
