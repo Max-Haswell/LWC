@@ -64,18 +64,22 @@ jobs:
             # (ReleaseNotesTest checks the workflow, comments included, so the
             # removed headings are not spelled out here).
             #
-            # The installation steps stay: they are the part a server owner
-            # actually has to do, and three numbered lines can be followed
-            # without looking for the file name further down the page.
+            # The installation block is a bold line plus a numbered list, the
+            # way a reader expects a short how-to to look: the one thing that
+            # matters - which file goes where - is set in code, and the steps
+            # keep their order even when GitHub re-flows the text on a phone.
             #
             # The trailing build-SHA footer is deliberately gone as well: the
             # release page ties the release to its commit, and the change table
             # already carries a clickable commit per row.
             tools/release-notes.sh "$version"
             echo
+            echo "**Установка**"
+            echo
             echo "1. Скачайте \`LWC-v${version}.jar\` из раздела **Assets** ниже."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."
             echo "3. Перезапустите сервер."
+            echo "4. Проверьте консоль: при включении LWC не должно быть \`[SEVERE]\` и \`could not start\`."
           } > release/notes.md
           cat release/notes.md
 

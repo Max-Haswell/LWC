@@ -46,16 +46,25 @@ public class ReleaseNotesTest {
         // the escaped backticks of the generated markdown, as the shell sees them
         String plugins = "\\`plugins/\\`";
 
-        // the three steps, in order, still in the generated body
+        // the steps, in order, still in the generated body
         assertTrue("the release body no longer says how to install the jar: " + workflow,
                 workflow.contains("Положите файл в папку " + plugins));
         assertTrue(workflow.contains("Скачайте " + plugins.replace("plugins/", "LWC-v${version}.jar")));
         assertTrue(workflow.contains("Перезапустите сервер."));
 
-        // a heading would be one of the three steps losing its "1." prefix
+        // a heading would be one of the steps losing its "1." prefix
         assertTrue(workflow.contains("1. Скачайте"));
         assertTrue(workflow.contains("2. Положите"));
         assertTrue(workflow.contains("3. Перезапустите"));
+
+        // the block has to look like a block: a bold label on its own line, then
+        // the numbered list. A plain list of three lines under the table reads
+        // as if it belonged to the change table's last row
+        assertTrue("the installation list has no bold label of its own: " + workflow,
+                workflow.contains("echo \"**Установка**\""));
+        assertTrue("the label has to be its own line, separated from the table",
+                workflow.contains("echo \"**Установка**\"") &&
+                        workflow.indexOf("**Установка**") < workflow.indexOf("1. Скачайте"));
     }
 
     @Test
