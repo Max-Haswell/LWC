@@ -58,23 +58,23 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            # The two section titles are bold lines, not headings, on purpose:
-            # GitHub underlines the top two heading levels with a rule of its
-            # own, which put a second line right above the numbered list and one
-            # between the change title and its table. The sections are already
-            # separated by the rule below (echo "---"), which is where the line
-            # belongs; a heading would add two more.
+            # The two section titles are level-3 headings. Level 1 and 2 get a
+            # rule underneath from GitHub's own stylesheet, which drew a line
+            # right above the numbered list and one between the change title and
+            # its table; level 3 is the same size and weight without the
+            # underline. The single line the page keeps is the one below
+            # (echo "---"), between the table and the install block.
             #
             # The trailing build-SHA footer is deliberately gone: the release
             # page ties the release to its commit, and the change table already
             # carries a clickable commit per row.
-            echo "**Внесённые изменения**"
+            echo "### Внесённые изменения"
             echo
             tools/release-notes.sh "$version"
             echo
             echo "---"
             echo
-            echo "**Установка**"
+            echo "### Установка"
             echo
             echo "1. Скачайте \`LWC-v${version}.jar\`."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."

@@ -28,27 +28,36 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theSectionTitlesAreNotHeadings() {
-        // GitHub underlines h1 and h2 with a rule of its own. As a level-2
-        // heading the change title drew a line between itself and the table,
-        // and the install title drew one right above the numbered list - two
-        // lines nobody asked for, on a page that already has the rule below.
+    public void theSectionTitlesAreThirdLevel() {
+        // GitHub underlines level-1 and level-2 headings with a rule of its own,
+        // so "## Установка" drew a line right above the numbered list and the
+        // change title drew one between itself and the table. Level 3 has the
+        // same size and weight and no underline, and the page keeps exactly one
+        // rule - the one between the halves.
         String workflow = source(".github/workflows/release.yml");
 
-        assertFalse("a heading title brings its underline back: " + workflow,
-                workflow.contains("## "));
-        assertFalse("an underlined (setext) title does the same",
-                workflow.contains("\n===") || workflow.contains("echo \"===\""));
-
-        // bold lines instead, in the same places
         assertTrue("the change title is gone: " + workflow,
-                workflow.contains("echo \"**Внесённые изменения**\""));
+                workflow.contains("echo \"### Внесённые изменения\""));
         assertTrue("the install title is gone: " + workflow,
-                workflow.contains("echo \"**Установка**\""));
+                workflow.contains("echo \"### Установка\""));
 
-        int changes = workflow.indexOf("**Внесённые изменения**");
+        // no level-1/2 title anywhere in the emitted body
+        for (String line : workflow.split("\n")) {
+            String trimmed = line.trim();
+
+            if (!trimmed.startsWith("echo ")) {
+                continue;
+            }
+            if (trimmed.startsWith("echo \"## ") || trimmed.startsWith("echo \"# ")) {
+                throw new AssertionError("a level-1/2 heading brings its underline back: " + trimmed);
+            }
+        }
+
+        assertFalse("an underlined (setext) title does the same", workflow.contains("echo \"===\""));
+
+        int changes = workflow.indexOf("### Внесённые изменения");
         int table = workflow.indexOf("tools/release-notes.sh \"$version\"");
-        int install = workflow.indexOf("**Установка**");
+        int install = workflow.indexOf("### Установка");
         int steps = workflow.indexOf("1. Скачайте");
 
         assertTrue("the change title has to stand above the table", changes < table);
@@ -80,7 +89,7 @@ public class ReleaseNotesTest {
 
         int install = -1;
         for (int i = rule; i < lines.length; i++) {
-            if (lines[i].contains("echo \"**Установка**\"")) {
+            if (lines[i].contains("echo \"### Установка\"")) {
                 install = i;
             }
         }
