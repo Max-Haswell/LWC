@@ -58,6 +58,15 @@ public class AdminFlush extends JavaModule {
         event.setCancelled(true);
 
         sender.sendMessage(Colors.Green + "Flushing Update Thread..");
+
+        // no thread (never created, or already stopped by a dispose) means there
+        // is nothing queued to flush - and the old dereference threw right after
+        // the first message, so "Done." was never printed
+        if (lwc.getDatabaseThread() == null) {
+            sender.sendMessage(Colors.Green + "Done.");
+            return;
+        }
+
         lwc.getDatabaseThread().flush();
         sender.sendMessage(Colors.Green + "Done.");
     }

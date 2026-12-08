@@ -85,7 +85,14 @@ public class AdminPurge extends JavaModule {
         }
 
         // reload the cache!
-        LWC.getInstance().getPhysicalDatabase().precache();
+        //
+        // fastRemoveProtections() above answers 0 and says so when there is no
+        // database, and the same is true here: the purge of a name nobody owns
+        // still ran a full precache, and with the handle gone the dereference
+        // threw right after the "purged" message had been sent.
+        if (LWC.getInstance().getPhysicalDatabase() != null) {
+            LWC.getInstance().getPhysicalDatabase().precache();
+        }
     }
 
 }

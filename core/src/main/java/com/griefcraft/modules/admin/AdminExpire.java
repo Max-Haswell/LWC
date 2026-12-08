@@ -104,7 +104,7 @@ public class AdminExpire extends JavaModule {
         int completed = lwc.fastRemoveProtections(sender, "last_accessed <= " + threshold + " AND last_accessed >= 0", shouldRemoveBlocks);
 
         // reset the cache
-        if (completed > 0) {
+        if (completed > 0 && LWC.getInstance().getPhysicalDatabase() != null) {
             LWC.getInstance().getPhysicalDatabase().precache();
         }
 

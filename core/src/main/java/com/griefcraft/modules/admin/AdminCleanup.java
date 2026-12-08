@@ -246,6 +246,16 @@ public class AdminCleanup extends JavaModule {
             try {
                 sender.sendMessage(Colors.Red + "Processing cleanup request now in a separate thread");
 
+                // The task is queued: between the check in the command and this
+                // thread starting, a "/lwc admin reload database" or a disable can
+                // dispose the handle. Every use below is inside this try, which
+                // only answered "Exception caught during cleanup: null" and left
+                // the run half done.
+                if (lwc.getPhysicalDatabase() == null) {
+                    sender.sendMessage(Colors.Red + "LWC is not connected to a database right now, nothing was cleaned up.");
+                    return;
+                }
+
                 // the list of protections work off of. We batch updates to the world
                 // so we can more than 20 results/second.
                 final List<Protection> protections = new ArrayList<Protection>(BATCH_SIZE);

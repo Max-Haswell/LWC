@@ -176,6 +176,15 @@ public class WorldGuard extends JavaModule {
         // Calculate the amount of the blocks in the region
         int numBlocks = (maxBlockX - minBlockX + 1) * (maxBlockY - minBlockY + 1) * (maxBlockZ - minBlockZ + 1);
 
+        // Both branches write through the database, and this command can be run
+        // right after "/lwc admin reload database": the dereference used to throw
+        // out of the command (WorldGuard region commands are not a block path,
+        // so nothing else noticed).
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
+
         if (args[0].equals("purgeregion")) {
             // get all of the protections inside of the region
             List<Protection> protections = lwc.getPhysicalDatabase().loadProtections(world.getName(), minBlockX, maxBlockX, minBlockY, maxBlockY, minBlockZ, maxBlockZ);

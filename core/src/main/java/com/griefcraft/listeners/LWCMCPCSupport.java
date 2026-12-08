@@ -55,8 +55,29 @@ public class LWCMCPCSupport extends JavaModule {
         }
 
         Player bPlayer = event.getPlayer();
+
+        // The event carries a player whenever it comes from a real block break,
+        // but it is a plain field: another module (or a plugin driving the
+        // removal) can dispatch a destroy event without one, and wrapPlayer()
+        // then answers null. getName() on it threw out of the dispatch.
+        if (bPlayer == null) {
+            return;
+        }
+
         LWCPlayer player = lwc.wrapPlayer(bPlayer);
-        String lowerPlayerName = player.getName().toLowerCase();
+
+        if (player == null) {
+            return;
+        }
+
+        String playerName = player.getName();
+
+        // a wrapper whose Bukkit player is already gone looks exactly like this
+        if (playerName == null) {
+            return;
+        }
+
+        String lowerPlayerName = playerName.toLowerCase();
 
         if (blacklistedPlayers.contains(lowerPlayerName)) {
             event.setCancelled(true);

@@ -78,7 +78,7 @@ public class AdminPurgeBanned extends JavaModule {
         // gone from the database but the protections are still cached, so every
         // banned player's chests kept answering as locked until their cache
         // entries were evicted
-        if (!players.isEmpty()) {
+        if (!players.isEmpty() && LWC.getInstance().getPhysicalDatabase() != null) {
             LWC.getInstance().getPhysicalDatabase().precache();
         }
     }

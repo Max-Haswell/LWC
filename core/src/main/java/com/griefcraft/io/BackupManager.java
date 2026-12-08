@@ -221,7 +221,12 @@ public class BackupManager {
             // through the events the limits module listens to, and it can bring
             // back thousands of them. Rebuild the cache the same way the bulk
             // delete commands do.
-            LWC.getInstance().getPhysicalDatabase().precache();
+            // the restore runs in an async task and the handle can be disposed
+            // in the meantime; the rows are already written, so this only skips
+            // the cache rebuild instead of failing the whole restore
+            if (LWC.getInstance().getPhysicalDatabase() != null) {
+                LWC.getInstance().getPhysicalDatabase().precache();
+            }
 
             return Result.OK;
         } catch (IOException e) {

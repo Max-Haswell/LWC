@@ -1025,6 +1025,14 @@ public class Protection {
             return;
         }
 
+        // the queue thread is null between LWC.destruct() and the next load(),
+        // and after a startup that never got as far as creating it; every open of
+        // a protected chest queues a save, so the dereference threw out of the
+        // interaction handler
+        if (LWC.getInstance().getDatabaseThread() == null) {
+            return;
+        }
+
         LWC.getInstance().getDatabaseThread().addProtection(this);
     }
 
