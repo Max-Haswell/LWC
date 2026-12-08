@@ -92,7 +92,17 @@ public class MySQLPost200 implements MigrationUtility {
             return;
         }
 
-        if (migrator.migrate(sqlite, lwc.getPhysicalDatabase())) {
+        boolean migrated = migrator.migrate(sqlite, lwc.getPhysicalDatabase());
+
+        // The SQLite connection has to be closed BEFORE the file is renamed: on
+        // Windows an open handle makes renameTo() fail (the log then said
+        // "FAILED TO RENAME lwc.db" even though the copy had worked), and on
+        // every platform it left one file handle open for the rest of the
+        // session. A file that is still there is converted again on the next
+        // start, which duplicates every protection.
+        sqlite.dispose();
+
+        if (migrated) {
             logger.info("Successfully converted.");
             logger.info("Renaming \"" + database + "\" to \"" + database + ".old\"");
             if (!file.renameTo(new File(database + ".old"))) {

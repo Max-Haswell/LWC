@@ -170,7 +170,16 @@ public class DropTransferModule extends JavaModule {
             lwc.sendLocale(player, "lwc.dropxfer.chestfull");
 
             for (ItemStack temp : remaining.values()) {
-                bPlayer.getInventory().addItem(temp);
+                // addItem() answers what it could not put in, and that answer
+                // was thrown away: with a full inventory the stack went
+                // nowhere, and item.remove() a few lines below deleted the
+                // dropped item, so the player lost it without a message. Put
+                // the leftovers back on the ground instead.
+                Map<Integer, ItemStack> rejected = bPlayer.getInventory().addItem(temp);
+
+                for (ItemStack stack : rejected.values()) {
+                    bPlayer.getWorld().dropItemNaturally(bPlayer.getLocation(), stack);
+                }
             }
         }
 

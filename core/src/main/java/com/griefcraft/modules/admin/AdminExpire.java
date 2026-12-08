@@ -75,12 +75,30 @@ public class AdminExpire extends JavaModule {
         String toParse = StringUtil.join(timeArgs, 1);
         long time = TimeUtil.parseTime(toParse);
 
-        if (time == 0L) {
+        // A negative amount is not "expire nothing": the threshold below is
+        // now - time, so "-1 day" puts it one day in the FUTURE and every
+        // protection in the database matches last_accessed <= threshold.
+        // "/lwc admin expire -1 day" therefore wiped every lock on the server,
+        // including the ones used a second ago.
+        if (time <= 0L) {
             lwc.sendLocale(sender, "protection.admin.expire.invalidtime");
             return;
         }
 
-        int threshold = (int) ((System.currentTimeMillis() / 1000L) - time);
+        // The threshold is a unix timestamp and must stay a long. Narrowing it to
+        // int wrapped around for a large amount: "/lwc admin expire 1000 years"
+        // produced 271845072 (a 1978 timestamp), so every protection that had
+        // never been opened - last_accessed is 0 - matched and was deleted.
+        long now = System.currentTimeMillis() / 1000L;
+        long threshold = now - time;
+
+        if (time > now) {
+            // older than the epoch: nothing can be that old, and a negative bound
+            // would simply match nothing (kept explicit so it never turns into a
+            // "delete everything" again)
+            lwc.sendLocale(sender, "protection.admin.expire.invalidtime");
+            return;
+        }
 
         // remove the protections
         int completed = lwc.fastRemoveProtections(sender, "last_accessed <= " + threshold + " AND last_accessed >= 0", shouldRemoveBlocks);

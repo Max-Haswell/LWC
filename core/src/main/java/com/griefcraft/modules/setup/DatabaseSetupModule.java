@@ -76,13 +76,43 @@ public class DatabaseSetupModule extends JavaModule {
             return;
         }
 
+        Database.Type previousType = lwc.getPhysicalDatabase().getType();
+
         Database.DefaultType = databaseType;
 
-        // Immediately convert
-        DatabaseMigrator migrator = new DatabaseMigrator();
-        PhysDB fromDatabase = lwc.getPhysicalDatabase();
-        Database.Type previousType = fromDatabase.getType();
+        // The conversion used to run against the handle that reloadDatabase()
+        // had just disposed: migrate() called getProtectionCount() on a closed
+        // connection, threw, and every "/lwc setup database <type>" answered
+        // "conversion failed" no matter what the admin picked - the old data was
+        // never copied anywhere. Open the source again with its old engine
+        // (its path still comes from the config, which is only rewritten below
+        // once the conversion has succeeded).
         lwc.reloadDatabase();
+
+        DatabaseMigrator migrator = new DatabaseMigrator();
+        PhysDB fromDatabase = null;
+
+        try {
+            fromDatabase = new PhysDB(previousType);
+            fromDatabase.markStarted();
+
+            if (!fromDatabase.connect()) {
+                lwc.sendLocale(sender, "lwc.setup.database.failure", "type", databaseType.toString());
+                Database.DefaultType = previousType;
+                lwc.reloadDatabase();
+                return;
+            }
+
+            fromDatabase.load();
+        } catch (Exception e) {
+            // the old database cannot be read: nothing may be written to the new
+            // one, and LWC has to stay on the data the server actually has
+            lwc.log("Could not open the old " + previousType + " database for the conversion: " + e.getMessage());
+            lwc.sendLocale(sender, "lwc.setup.database.failure", "type", databaseType.toString());
+            Database.DefaultType = previousType;
+            lwc.reloadDatabase();
+            return;
+        }
 
         if (migrator.migrate(fromDatabase, lwc.getPhysicalDatabase())) {
             lwc.sendLocale(sender, "lwc.setup.database.success", "type", databaseType.toString());

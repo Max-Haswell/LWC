@@ -84,6 +84,81 @@ public class AdminPurgeBanned extends JavaModule {
     }
 
     /**
+     * Where a server keeps its ban list, in the order it is looked for.
+     * <p/>
+     * <code>banned-players.txt</code> was removed in 1.7.10 in favour of
+     * <code>banned-players.json</code>, so both names and the parent folder are
+     * tried; the data folder of the plugin is included because some panels run
+     * the JVM from the plugins directory.
+     *
+     * @return the files to try, most likely first
+     */
+    private static List<File> banListCandidates() {
+        List<File> candidates = new ArrayList<File>();
+        String[] names = {"banned-players.json", "banned-players.txt"};
+        File[] folders = {
+                new File("."),
+                new File(".."),
+                LWC.getInstance().getPlugin().getDataFolder(),
+                LWC.getInstance().getPlugin().getDataFolder().getParentFile(),
+        };
+
+        for (File folder : folders) {
+            if (folder == null) {
+                continue;
+            }
+
+            for (String name : names) {
+                candidates.add(new File(folder, name));
+            }
+        }
+
+        return candidates;
+    }
+
+    /**
+     * Pull the player name out of one line of <code>banned-players.json</code>.
+     * <p/>
+     * Deliberately tiny and line based: the file is a flat array of objects, one
+     * key per line, and the whole point is to not make /lwc admin purgebanned
+     * depend on a JSON library being present.
+     *
+     * @param line one line of the file
+     * @return the name, or null when the line carries none
+     */
+    static String nameFromJsonLine(String line) {
+        if (line == null) {
+            return null;
+        }
+
+        String trimmed = line.trim();
+
+        if (!trimmed.startsWith("\"name\"")) {
+            return null;
+        }
+
+        int colon = trimmed.indexOf(':');
+
+        if (colon < 0) {
+            return null;
+        }
+
+        String value = trimmed.substring(colon + 1).trim();
+
+        if (value.endsWith(",")) {
+            value = value.substring(0, value.length() - 1).trim();
+        }
+
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            value = value.substring(1, value.length() - 1);
+        }
+
+        value = value.trim();
+
+        return value.isEmpty() ? null : value;
+    }
+
+    /**
      * Load the list of currently banned players
      *
      * @return
@@ -91,9 +166,22 @@ public class AdminPurgeBanned extends JavaModule {
     private List<String> loadBannedPlayers() {
         List<String> banned = new ArrayList<String>();
 
-        File file = new File("banned-players.txt");
+        // The server's ban list is not in the working directory of the JVM: a
+        // server started by a launcher, a service manager or a panel often runs
+        // with a different cwd (or the file simply lives next to the jar). The
+        // old relative lookup then found nothing at all and /lwc admin
+        // purgebanned answered "purged" for every name in an empty list.
+        File file = null;
 
-        if (!file.exists()) {
+        for (File candidate : banListCandidates()) {
+            if (candidate.isFile()) {
+                file = candidate;
+                break;
+            }
+        }
+
+        if (file == null) {
+            LWC.getInstance().log("Could not find banned-players.txt, /lwc admin purgebanned has nothing to read.");
             return banned;
         }
 
@@ -104,6 +192,17 @@ public class AdminPurgeBanned extends JavaModule {
             String line;
 
             while ((line = reader.readLine()) != null) {
+                // banned-players.json holds one object per banned player
+                // ("uuid": ..., "name": ..., "reason": ...). Reading it line by
+                // line and taking the left half of every "|" produced no name at
+                // all, so the 1.7.10+ format - the current one - purged nobody.
+                String fromJson = nameFromJsonLine(line);
+
+                if (fromJson != null) {
+                    banned.add(fromJson);
+                    continue;
+                }
+
                 // banned-players.txt lists one name per line, but servers that were
                 // migrated from an older format have a "name|uuid|reason" style line
                 if (line.contains("|")) {
@@ -112,7 +211,7 @@ public class AdminPurgeBanned extends JavaModule {
 
                 line = line.trim();
 
-                if (!line.isEmpty()) {
+                if (!line.isEmpty() && !line.equals("{") && !line.equals("}") && !line.equals("[" ) && !line.equals("]")) {
                     banned.add(line);
                 }
             }

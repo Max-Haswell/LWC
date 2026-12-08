@@ -598,10 +598,16 @@ public class LWC {
 
             // we have remainders, deal with it
             if (remaining.size() > 0) {
-                int key = remaining.keySet().iterator().next();
-                ItemStack remainingItemStack = remaining.get(key);
-
-                // is it a double chest ?????
+                // The other half has to be offered *every* leftover, not just
+                // the first entry. addItem() answers one entry per stack it
+                // could not store - a stack bigger than one slot next to a
+                // nearly full first half leaves several - and the old code took
+                // remaining.keySet().iterator().next() and then overwrote
+                // `remaining` with the answer of the second half, so the rest of
+                // the list disappeared. When the second half then stored its
+                // single stack, the answer was empty, which reads as "everything
+                // was stored": DropTransferModule removed the dropped item and
+                // the remaining stacks were destroyed.
                 if (doubleChestBlock != null) {
                     // the other half may have been replaced by something that is
                     // not a container since the protection was made; the cast
@@ -609,7 +615,9 @@ public class LWC {
                     BlockState otherState = doubleChestBlock.getState();
 
                     if (otherState instanceof InventoryHolder) {
-                        remaining = ((InventoryHolder) otherState).getInventory().addItem(remainingItemStack);
+                        ItemStack[] leftovers = remaining.values()
+                                .toArray(new ItemStack[remaining.size()]);
+                        remaining = ((InventoryHolder) otherState).getInventory().addItem(leftovers);
                     }
                 }
 
