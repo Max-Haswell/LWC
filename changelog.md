@@ -1,3 +1,23 @@
+### 4.5.68
+# 4.5.68
+**Срочное исправление регрессии 4.5.65.** Ошибка воспроизводилась на Crucible 1.7.10 (LWC 4.5.66) при установке предмета в своём привате и при открытии контейнера.
+
+* **FIX** (`NullPointerException` в `LWC.resolveProtectionConfiguration`, виновата моя же правка 4.5.65): в 34-м проходе кэш конфигурации блоков был заменён с `HashMap` на `ConcurrentHashMap` — из-за гонки с async-задачей `/lwc admin cleanup`. Но `ConcurrentHashMap.put(...)` **бросает NPE на null-значении**, а `HashMap` его спокойно хранил. В поставляемом `core.yml` ключа `protections.enabled` нет вообще (есть только `protections.blocks.<имя>.enabled`), поэтому для любого незащищённого блока — травы, земли, камня — значение равно **null**, и `put()` падал:
+
+  ```
+  java.lang.NullPointerException
+      at java.util.concurrent.ConcurrentHashMap.putVal
+      at com.griefcraft.lwc.LWC.resolveProtectionConfiguration
+      at com.griefcraft.lwc.LWC.isProtectable
+      at ...LWCPlayerListener.onPlayerInteract / onInventoryOpen
+  ```
+
+  То есть на 4.5.65/4.5.66 правый клик по любому незащищённому блоку и открытие любого контейнера валили обработчик события. Теперь «ключа нет» — это явно закэшированное состояние (`ProtectionConfigurationCache`), а не null в карте: исключение не бросается, и ответ при этом всё равно запоминается — повторные клики не перечитывают конфиг (раньше null каждый раз уходил в конфигурацию заново)
+* **FIX** (потокобезопасность сохранена): вынесенный `ProtectionConfigurationCache` остаётся на `ConcurrentHashMap` внутри, `LWC.reload()` по-прежнему очищает его целиком
+* **FIX** (пустое значение ≠ отсутствие): `autoRegister:` без значения даёт пустую строку, и она теперь отличима от «ключ не задан» — раньше оба случая были `null`
+
+**Тесты:** `ProtectionConfigurationNullTest` (5) — точный сценарий из лога: незащищённый блок, повторный клик, пустое значение, конкуренция чтения/записи. Проверено мутацией: возврат к `ConcurrentHashMap.put(key, null)` даёт ровно тот NPE, что в отчёте. Всего **403/403**.
+
 ### 4.5.67
 # 4.5.67
 36-й проход, продолжение: оформление релизов. Изменений в коде плагина нет.

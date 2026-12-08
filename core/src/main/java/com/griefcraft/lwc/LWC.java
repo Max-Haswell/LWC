@@ -109,6 +109,7 @@ import com.griefcraft.util.AuthGate;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.DatabaseThread;
 import com.griefcraft.util.ProtectableEntities;
+import com.griefcraft.util.ProtectionConfigurationCache;
 import com.griefcraft.util.ProtectionFinder;
 import com.griefcraft.util.Statistics;
 import com.griefcraft.util.StringUtil;
@@ -210,7 +211,7 @@ public class LWC {
     // HashMap corrupted by concurrent access answers null (or loops in resize),
     // and the caller then treats a block as unconfigurable - the cleanup deletes
     // protections it cannot classify.
-    private final Map<String, String> protectionConfigurationCache = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private final ProtectionConfigurationCache protectionConfigurationCache = new ProtectionConfigurationCache();
 
     /**
      * Worlds (lower case names) where LWC is switched off entirely
@@ -1948,8 +1949,9 @@ public class LWC {
         int blockId = material != null ? material.getId() : block.getTypeId();
         String cacheKey = block.getData() + "-" + blockId + "-" + node;
 
-        if (protectionConfigurationCache.containsKey(cacheKey)) {
-            return protectionConfigurationCache.get(cacheKey);
+        if (protectionConfigurationCache.has(cacheKey)) {
+            // resolve() also answers a memoised "not configured" with null
+            return protectionConfigurationCache.resolve(cacheKey, ProtectionConfigurationCache.NONE);
         }
 
         List<String> names = configurationNames(material, blockId, block.getData());
@@ -1964,7 +1966,7 @@ public class LWC {
             }
         }
 
-        protectionConfigurationCache.put(cacheKey, value);
+        cacheProtectionConfiguration(cacheKey, value);
         return value;
     }
 
@@ -1982,8 +1984,9 @@ public class LWC {
         int blockId = material != null ? material.getId() : state.getTypeId();
         String cacheKey = state.getRawData() + "-" + blockId + "-" + node;
 
-        if (protectionConfigurationCache.containsKey(cacheKey)) {
-            return protectionConfigurationCache.get(cacheKey);
+        if (protectionConfigurationCache.has(cacheKey)) {
+            // resolve() also answers a memoised "not configured" with null
+            return protectionConfigurationCache.resolve(cacheKey, ProtectionConfigurationCache.NONE);
         }
 
         List<String> names = configurationNames(material, blockId, state.getRawData());
@@ -1998,7 +2001,7 @@ public class LWC {
             }
         }
 
-        protectionConfigurationCache.put(cacheKey, value);
+        cacheProtectionConfiguration(cacheKey, value);
         return value;
     }
 
@@ -2015,8 +2018,9 @@ public class LWC {
         }
 
         String cacheKey = "00-" + material.toString() + "-" + node;
-        if (protectionConfigurationCache.containsKey(cacheKey)) {
-            return protectionConfigurationCache.get(cacheKey);
+        if (protectionConfigurationCache.has(cacheKey)) {
+            // resolve() also answers a memoised "not configured" with null
+            return protectionConfigurationCache.resolve(cacheKey, ProtectionConfigurationCache.NONE);
         }
 
         List<String> names = configurationNames(material, material.getId(), -1);
@@ -2031,8 +2035,28 @@ public class LWC {
             }
         }
 
-        protectionConfigurationCache.put(cacheKey, value);
+        cacheProtectionConfiguration(cacheKey, value);
         return value;
+    }
+
+    /**
+     * Remember a resolved protection setting, including "there is no such key".
+     * <p/>
+     * {@code protections.enabled} is not in the shipped core.yml at all (only
+     * {@code protections.blocks.<name>.enabled} is), so every look at a block
+     * that is not protectable - the grass under a player's feet, for instance -
+     * resolves to null. See {@link ProtectionConfigurationCache} for why a bare
+     * map cannot hold that answer.
+     *
+     * @param cacheKey the block/data/node key
+     * @param value    the resolved value, may be null
+     */
+    private void cacheProtectionConfiguration(String cacheKey, final String value) {
+        protectionConfigurationCache.resolve(cacheKey, new ProtectionConfigurationCache.Lookup() {
+            public String lookup() {
+                return value;
+            }
+        });
     }
 
     /**
