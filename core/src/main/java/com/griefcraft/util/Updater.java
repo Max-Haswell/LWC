@@ -131,10 +131,15 @@ public class Updater {
             // keys are read here rather than through sendLocale() because the
             // update check runs on an async task before (or without) any command
             // sender, and because console messages have no colors to render.
-            lwc.log(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.available",
+            //
+            // WARN, not INFO: this is not progress output, it is the one line
+            // that tells the admin the server is running a stale build. At INFO
+            // it was indistinguishable from "Flushing protection updates (3)"
+            // and was the first thing lost to a level filter.
+            lwc.warn(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.available",
                     "A new LWC release is available: v%latest% (you are running v%current%).",
                     "latest", latest, "current", local));
-            lwc.log(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.download",
+            lwc.warn(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.download",
                     "Download it here: %url%", "url", RELEASES_URL));
         }
     }

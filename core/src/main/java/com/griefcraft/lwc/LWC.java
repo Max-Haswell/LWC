@@ -802,6 +802,22 @@ public class LWC {
     }
 
     /**
+     * Log a line the admin has to act on.
+     * <p/>
+     * {@link #log(String)} writes at INFO, which is the level of ordinary
+     * progress output ("Flushing protection updates (3)"). A notice that says a
+     * newer release exists is something to act on, and on a console with a
+     * level filter (or an admin scrolling the tail) INFO is what gets lost
+     * first; it is also the level that does not stand out in the log at all.
+     * The update notice goes through here, i.e. as WARN.
+     *
+     * @param str
+     */
+    public void warn(String str) {
+        plugin.getLogger().warning(str);
+    }
+
+    /**
      * Report an internal error with enough context to act on it.
      * <p/>
      * The old pattern was a bare <code>e.printStackTrace()</code> plus the

@@ -96,6 +96,20 @@ public class UpdateNoticeLocaleTest {
     }
 
     @Test
+    public void theNoticeIsLoggedAsAWarning() {
+        // An update notice is not progress output: it is the one line that says
+        // the server runs a stale build. Logged at INFO it looked exactly like
+        // "Flushing protection updates (3)" and was the first line a level
+        // filter dropped, so the console showed "[INFO]:" for it.
+        String source = read("Updater.java");
+
+        assertFalse("checkForUpdate() logs the notice at INFO again - it is a warning, not progress output",
+                source.contains("lwc.log(renderUpdateNotice("));
+        assertTrue(source, source.contains("lwc.warn(renderUpdateNotice("));
+        assertTrue(source, source.contains("\"protection.update.download\""));
+    }
+
+    @Test
     public void theEnglishKeyExists() {
         // guards the locale files themselves: without the key every language
         // silently printed the fallback, i.e. English
