@@ -225,15 +225,84 @@ public class NullGuardSourceTest {
         return false;
     }
 
+    /**
+     * Files that the scan has to read before a failed scan means something.
+     */
+    private static final String[] MUST_CONTAIN = {
+            "LWC.java",
+            "CreateModule.java",
+            "FreeModule.java",
+    };
+
+    /**
+     * Locate the sources regardless of the working directory the build runs in:
+     * Maven executes a module's tests with the module folder as <code>user.dir</code>
+     * (<code>core/</code>), while the plain test runner in this repository
+     * starts at the repository root. Skipping the scan when nothing is found
+     * would make the guard silently pass in CI, which is exactly what went
+     * wrong the first time it ran there.
+     */
     private static List<File> sources() {
+        String[] roots = {
+                "",
+                ".." + File.separator,
+                ".." + File.separator + ".." + File.separator,
+        };
+
         List<File> files = new ArrayList<File>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
 
-        collect(new File("core/src/main/java"), files);
-        collect(new File("modules"), files);
+        // every root is tried and the results are merged: from core/ the core
+        // sources are under src/main/java while the modules are one level up,
+        // and no single root holds both
+        for (String prefix : roots) {
+            String separator = File.separator;
 
-        assertFalse("the source scan found no files - check the working directory", files.isEmpty());
+            add(files, seen, new File(prefix + "core" + separator + "src" + separator + "main" + separator + "java"));
+            add(files, seen, new File(prefix + "modules"));
+            add(files, seen, new File(prefix + "src" + separator + "main" + separator + "java"));
+            add(files, seen, new File(prefix + ".." + separator + "modules"));
+        }
+
+        // an empty result is not a pass: the guard would then prove nothing and
+        // CI would go green on a broken path (that is what happened the first
+        // time it ran there)
+        assertContents(files);
 
         return files;
+    }
+
+    /**
+     * Collect a folder into the list, skipping files that were already found
+     * through another root.
+     */
+    private static void add(List<File> files, java.util.Set<String> seen, File root) {
+        List<File> found = new ArrayList<File>();
+        collect(root, found);
+
+        for (File file : found) {
+            if (seen.add(file.getAbsolutePath())) {
+                files.add(file);
+            }
+        }
+    }
+
+    private static void assertContents(List<File> files) {
+        for (String name : MUST_CONTAIN) {
+            boolean found = false;
+
+            for (File file : files) {
+                if (file.getName().equals(name)) {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found) {
+                throw new IllegalStateException("the source scan missed " + name
+                        + " - the roots it reads are wrong, so the guard proves nothing");
+            }
+        }
     }
 
     private static void collect(File dir, List<File> files) {
