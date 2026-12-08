@@ -58,22 +58,23 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            # Two level-2 headings, one per half of the page: what changed and
-            # how to install it. GitHub does not draw a rule of its own between
-            # a table and the next heading, so the install half opens with an
-            # explicit horizontal rule - without it the heading sits right under
-            # the table and reads as its last row.
+            # The two section titles are bold lines, not headings, on purpose:
+            # GitHub underlines h1 and h2 with a rule, so "## Установка" draws a
+            # second line right above the numbered list and "## Внесённые
+            # изменения" draws one between itself and the table. The sections are
+            # already separated by the rule below (echo "---"), which is where
+            # the line belongs; a heading would add two more.
             #
             # The trailing build-SHA footer is deliberately gone: the release
             # page ties the release to its commit, and the change table already
             # carries a clickable commit per row.
-            echo "## Внесённые изменения"
+            echo "**Внесённые изменения**"
             echo
             tools/release-notes.sh "$version"
             echo
             echo "---"
             echo
-            echo "## Установка"
+            echo "**Установка**"
             echo
             echo "1. Скачайте \`LWC-v${version}.jar\`."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."

@@ -28,26 +28,31 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theBodyIsSplitByTwoHeadings() {
-        // the release page is two halves - what changed and how to install it -
-        // and GitHub draws a rule above every "##" heading, which is what
-        // separates them. Without the headings the table and the numbered list
-        // ran together as one block of text.
+    public void theSectionTitlesAreNotHeadings() {
+        // GitHub underlines h1 and h2 with a rule of its own. As a level-2
+        // heading the change title drew a line between itself and the table,
+        // and the install title drew one right above the numbered list - two
+        // lines nobody asked for, on a page that already has the rule below.
         String workflow = source(".github/workflows/release.yml");
 
-        assertTrue("the change half has no heading: " + workflow,
-                workflow.contains("echo \"## Внесённые изменения\""));
-        assertTrue("the install half has no heading: " + workflow,
-                workflow.contains("echo \"## Установка\""));
+        assertFalse("a heading title brings its underline back: " + workflow,
+                workflow.contains("## "));
+        assertFalse("an underlined (setext) title does the same",
+                workflow.contains("\n===") || workflow.contains("echo \"===\""));
 
-        // a heading belongs above its own half, not below it
-        int changes = workflow.indexOf("## Внесённые изменения");
+        // bold lines instead, in the same places
+        assertTrue("the change title is gone: " + workflow,
+                workflow.contains("echo \"**Внесённые изменения**\""));
+        assertTrue("the install title is gone: " + workflow,
+                workflow.contains("echo \"**Установка**\""));
+
+        int changes = workflow.indexOf("**Внесённые изменения**");
         int table = workflow.indexOf("tools/release-notes.sh \"$version\"");
-        int install = workflow.indexOf("## Установка");
+        int install = workflow.indexOf("**Установка**");
         int steps = workflow.indexOf("1. Скачайте");
 
-        assertTrue("the change heading has to stand above the table", changes < table);
-        assertTrue("the install heading has to stand above the steps", table < install);
+        assertTrue("the change title has to stand above the table", changes < table);
+        assertTrue("the install title has to stand above the steps", table < install);
         assertTrue(install < steps);
     }
 
