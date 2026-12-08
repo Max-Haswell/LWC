@@ -20,9 +20,10 @@ if [ ! -f "$CHANGELOG" ]; then
     exit 1
 fi
 
-notes="$(VERSION="$version" python3 - "$CHANGELOG" <<'PY'
+notes="$(VERSION="$version" REPO="${GITHUB_REPOSITORY:-Max-Haswell/LWC}" ROOT="$ROOT" python3 - "$CHANGELOG" <<'PY'
 import os
 import re
+import subprocess
 import sys
 
 version = os.environ.get("VERSION", "").strip()
@@ -86,9 +87,47 @@ if not items:
     print("*Изменения не указаны.*")
     sys.exit(0)
 
-rows = ["| # | Тип | Описание изменения |", "|---|-----|--------------------|"]
-for index, item in enumerate(items, 1):
-    rows.append("| %d | %s | %s |" % (index, kind(item), clean(item)))
+def release_commit():
+    """Коммит, который внёс этот раздел changelog (то есть сам выпуск).
+
+    Каждый раздел changelog появляется в одном коммите вместе с кодом выпуска,
+    поэтому он же является коммитом каждого перечисленного изменения. Ссылка на
+    него кликабельна в описании релиза, и SHA не нужен отдельной строкой внизу.
+    """
+    if not version:
+        return None
+
+    try:
+        result = subprocess.run(
+            ["git", "log", "--format=%H", "-S### " + version, "--", "changelog.md"],
+            cwd=os.environ.get("ROOT") or os.getcwd(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if result.returncode != 0:
+        return None
+
+    hashes = [line.strip() for line in result.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
+    # git печатает от новых к старым: раздел впервые появился в самом старом из них
+    return hashes[-1] if hashes else None
+
+
+repo = os.environ.get("REPO", "").strip() or "Max-Haswell/LWC"
+commit = release_commit()
+
+if commit:
+    link = "[`%s`](https://github.com/%s/commit/%s)" % (commit[:7], repo, commit)
+    rows = ["| # | Тип | Описание изменения | Коммит |", "|---|-----|--------------------|--------|"]
+    for index, item in enumerate(items, 1):
+        rows.append("| %d | %s | %s | %s |" % (index, kind(item), clean(item), link))
+else:
+    rows = ["| # | Тип | Описание изменения |", "|---|-----|--------------------|"]
+    for index, item in enumerate(items, 1):
+        rows.append("| %d | %s | %s |" % (index, kind(item), clean(item)))
 
 print("\n".join(rows))
 PY

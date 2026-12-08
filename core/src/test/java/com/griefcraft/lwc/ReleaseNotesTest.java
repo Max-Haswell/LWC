@@ -1,0 +1,106 @@
+package com.griefcraft.lwc;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * What the generated release body contains.
+ * <p/>
+ * Two things were reported against the release page: every release ended with
+ * the same build-SHA footer, which tells a reader nothing (GitHub already links
+ * the release to its commit), and the change table did not say which commit made
+ * a change. The workflow drops the footer and the notes generator adds a
+ * clickable commit per row instead.
+ */
+public class ReleaseNotesTest {
+
+    @Test
+    public void theWorkflowDoesNotPrintTheBuildSha() {
+        String workflow = read(".github/workflows/release.yml");
+
+        assertFalse("the release body ends with the build SHA again - the release page "
+                        + "already ties the release to its commit",
+                workflow.contains("echo \"*" + "\u0421\u0431\u043e\u0440\u043a\u0430"));
+
+        assertTrue(workflow.contains("tools/release-notes.sh \"$version\""));
+    }
+
+    @Test
+    public void theNotesCarryAClickableCommitColumn() {
+        String script = read("tools/release-notes.sh");
+
+        assertTrue("the change table has no commit column: " + script,
+                script.contains("| # | Тип | Описание изменения | Коммит |"));
+        assertTrue("the commit link has to point at the repository",
+                script.contains("/commit/"));
+        assertTrue(script.contains("github.com"));
+    }
+
+    @Test
+    public void theCommitIsTheOneThatAddedTheChangelogSection() {
+        String script = read("tools/release-notes.sh");
+
+        assertTrue("the commit is found by searching the history of changelog.md for "
+                        + "the release section", script.contains("\"git\", \"log\""));
+        assertTrue(script.contains("changelog.md"));
+        // git prints newest first; the section was first added by the oldest hit
+        assertTrue(script.contains("hashes[-1]"));
+    }
+
+    @Test
+    public void theNotesDegradeWhenGitIsUnavailable() {
+        // a release built from a tarball (no .git) must still produce the table,
+        // just without the commit column
+        String script = read("tools/release-notes.sh");
+
+        assertTrue("without the commit there has to be a three-column fallback: " + script,
+                script.contains("| # | Тип | Описание изменения |"));
+        assertTrue(script.contains("if commit:"));
+    }
+
+    private static String read(String name) {
+        java.io.File root = findRoot();
+        java.io.File file = new java.io.File(root, name.replace('/', java.io.File.separatorChar));
+
+        if (!file.isFile()) {
+            throw new IllegalStateException(name + " was not found");
+        }
+
+        try {
+            java.io.InputStream in = new java.io.FileInputStream(file);
+
+            try {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int length;
+
+                while ((length = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, length);
+                }
+
+                return new String(out.toByteArray(), "UTF-8");
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static java.io.File findRoot() {
+        String[] prefixes = {"", ".." + java.io.File.separator,
+                ".." + java.io.File.separator + ".." + java.io.File.separator};
+
+        for (String prefix : prefixes) {
+            java.io.File file = new java.io.File(prefix + "tools" + java.io.File.separator + "release-notes.sh");
+
+            if (file.isFile()) {
+                return file.getAbsoluteFile().getParentFile().getParentFile();
+            }
+        }
+
+        throw new IllegalStateException("release-notes.sh was not found");
+    }
+}

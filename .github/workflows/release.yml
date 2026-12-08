@@ -53,6 +53,10 @@ jobs:
           {
             echo "## Внесённые изменения"
             echo
+            # The trailing build-SHA footer is deliberately gone: the release
+            # page already ties the release to its commit, and the SHA was the
+            # same kind of noise on every release. The change table now carries a
+            # clickable commit per row instead.
             tools/release-notes.sh "$version"
             echo
             echo "## Установка"
@@ -60,8 +64,6 @@ jobs:
             echo "1. Скачайте \`LWC-v${version}.jar\` ниже."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."
             echo "3. Перезапустите сервер."
-            echo
-            echo "*Сборка: \`${GITHUB_SHA}\`.*"
           } > release/notes.md
           cat release/notes.md
 
