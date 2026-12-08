@@ -20,17 +20,8 @@ jobs:
       - name: Build
         run: mvn -B -Dmaven.javadoc.skip=true clean package
 
-      - name: Report
+      - name: Report failures
         if: always()
         run: |
-          for f in core/target/surefire-reports/*.txt; do
-            [ -f "$f" ] || continue
-            python3 - "$f" <<'PY'
-import sys
-text = open(sys.argv[1], encoding='utf-8', errors='replace').read()
-if 'FAILURE' in text or 'ERROR' in text:
-    one = ' '.join(text.split())[:900]
-    print('::error title=%s::%s' % (sys.argv[1].split('/')[-1], one))
-PY
-          done
-          ls core/target/surefire-reports | wc -l
+          ls core/target/surefire-reports 2>/dev/null | wc -l
+          python3 tools/report-failures.py core/target/surefire-reports
