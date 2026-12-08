@@ -326,6 +326,16 @@ public class LWCPlayerListener implements Listener {
         }
 
         Block block = event.getClickedBlock();
+
+        // The action names a block, but getClickedBlock() can still answer null
+        // (a block that was removed in the same tick, a server implementation
+        // that fires the event for the off hand with nothing under it). The
+        // catch below then threw as well: it dereferenced the same null to log
+        // the location, so the NullPointerException escaped the handler.
+        if (block == null) {
+            return;
+        }
+
         BlockState state;
 
         try {

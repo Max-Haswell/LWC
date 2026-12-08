@@ -96,6 +96,17 @@ public class MySQLPost200 implements MigrationUtility {
             return;
         }
 
+        // reloadDatabase() above answers without a connection when MySQL is
+        // unreachable, and migrate() then failed on its null target *inside its
+        // own catch*: the log said only "something bad happened", and the
+        // convert-on-next-start contract was silently kept.
+        if (lwc.getPhysicalDatabase() == null || lwc.getPhysicalDatabase().getConnection() == null) {
+            logger.info("MySQL could not be opened, the SQLite conversion was not attempted; "
+                    + "the file is left as it is and will be converted again on the next start.");
+            sqlite.dispose();
+            return;
+        }
+
         boolean migrated = migrator.migrate(sqlite, lwc.getPhysicalDatabase());
 
         // The SQLite connection has to be closed BEFORE the file is renamed: on

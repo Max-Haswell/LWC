@@ -47,7 +47,12 @@ public class EssentialsCurrency implements ICurrency {
     public EssentialsCurrency() {
         Plugin plugin = Bukkit.getServer().getPluginManager().getPlugin("Essentials");
 
-        if (plugin == null) {
+        // getPlugin() answers whatever the plugin manager holds under that
+        // name; a shaded or renamed build (and the "Essentials" plugin of an
+        // unrelated fork) makes the cast throw a ClassCastException straight out
+        // of LWC's load(), i.e. the whole plugin disabled itself instead of
+        // running without an economy.
+        if (!(plugin instanceof Essentials)) {
             return;
         }
 

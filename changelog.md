@@ -1,3 +1,16 @@
+### 4.5.86
+# 4.5.86
+Аудит кода, продолжение: необязательные интеграции больше не роняют запуск плагина, а бэкап и конверсия базы не «успешны» при неудачном подключении.
+
+* **FIX** (`integration/currency/EssentialsCurrency.java`, `integration/permissions/BukkitPermissions.java`): `getPlugin("Essentials")` / `getPlugin("PermissionsBukkit")` отвечает тем, что лежит в менеджере плагинов под этим именем, а приведение к ожидаемому классу шло без проверки. Другой плагин с тем же именем (или shaded-сборка) давал `ClassCastException` прямо из `LWC.load()` — LWC полностью отключался вместо работы без необязательной интеграции. Теперь `instanceof`, как уже было у `WorldGuard`/`Towny`/`BOSEconomy`
+* **FIX** (`integration/permissions/BukkitPermissions.java`): `handler.getGroups(name)` у PermissionsBukkit отвечает `null` для неизвестного игрока, а код сразу звал `size()` — NPE вылетал из проверки доступа, то есть из открытия сундука. Теперь пустой список, и исключение плагина прав отвечает группами из SuperPerms
+* **FIX** (`migration/MySQLPost200.java`): после `reloadDatabase()` конверсия SQLite→MySQL вызывала `migrator.migrate(sqlite, getPhysicalDatabase())` без проверки, что новая база вообще открылась. `migrate()` падал на `null` уже в собственном `catch`, в логе оставалось только «something bad happened», а повторная конверсия при следующем старте не гарантировалась. Теперь сообщение в лог, закрытие SQLite-подключения и файл остаётся на месте
+* **FIX** (`io/BackupManager.java`): фоновая задача бэкапа создаёт собственное подключение и не проверяла результат `connect()`. Неудачное подключение (MySQL не даёт второе соединение) приводило к NPE на `getConnection().createStatement()`, и админ видел `Backup exception caught: null`. Теперь проверка с понятным сообщением, файл-обрубок удаляется как и раньше
+* **FIX** (`listeners/LWCPlayerListener.java`): `onPlayerInteract` брал `event.getClickedBlock()` и сразу звал `getState()`; `catch (NullPointerException)` для «битого tile entity» сам падал на `block.getLocation()`, поэтому исключение уходило из обработчика. Добавлена проверка `block == null`
+* **FIX** (`lwc/LWC.java`): `findProtection(Location)` вызывался с локацией мира, который уже выгружается — `cacheKey()` отвечает `null`, и запасной путь `findProtection(location.getBlock())` падал на отсутствующем мире. Теперь «защиты нет» вместо исключения в обработчике взаимодействия
+
+**Тесты:** новый `PluginCastSourceTest` — сканирует исходники и падает, если приведение `= (SomePlugin) plugin;` появится без проверки `instanceof` выше в том же методе (WorldGuard/Towny/BOSEconomy и две исправленные интеграции проходят).
+
 ### 4.5.85
 # 4.5.85
 Аудит кода, продолжение: убраны обращения к базе, парсеру локалей и конфигам, которые падали после `/lwc admin reload database`, при отсутствии файлов локали или limits.yml.

@@ -49,7 +49,12 @@ public class BukkitPermissions extends SuperPermsPermissions {
     public BukkitPermissions() {
         Plugin plugin = Bukkit.getServer().getPluginManager().getPlugin("PermissionsBukkit");
 
-        if (plugin == null) {
+        // getPlugin() answers whatever the plugin manager holds under that
+        // name. A shaded, relocated or unrelated plugin called
+        // "PermissionsBukkit" made the cast throw a ClassCastException straight
+        // out of LWC's load(), and the whole plugin disabled itself instead of
+        // running with the groups SuperPerms already provides.
+        if (!(plugin instanceof PermissionsPlugin)) {
             return;
         }
 
@@ -63,9 +68,20 @@ public class BukkitPermissions extends SuperPermsPermissions {
             return groups;
         }
 
-        List<Group> found = handler.getGroups(player.getName());
+        // getGroups() of the PermissionsBukkit API answers null for a player it
+        // has no record of (a name that was never seen, or a plugin that is
+        // shutting down); the size() call below then threw an NPE out of an
+        // access check, i.e. out of a chest being opened
+        List<Group> found;
 
-        if (found.size() == 0) {
+        try {
+            found = handler.getGroups(player.getName());
+        } catch (Throwable e) {
+            // a permission plugin must never lock a player out of their own chest
+            return groups;
+        }
+
+        if (found == null || found.isEmpty()) {
             return groups;
         }
 

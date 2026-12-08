@@ -489,7 +489,18 @@ public class BackupManager {
                         // TODO separate stream logic to somewhere else :)
                         // Create a new database connection, we are just reading
                         database = new PhysDB();
-                        database.connect();
+
+                        // connect() answers "did not work" and leaves the
+                        // connection null; the createStatement() below then threw
+                        // an NPE that the catch reported as "Backup exception
+                        // caught: null", which said nothing about the real
+                        // problem (the MySQL server refusing a second connection
+                        // is the usual one).
+                        if (!database.connect()) {
+                            System.out.println("[Backup] Could not open a second database connection for the backup, aborting");
+                            throw new IllegalStateException("database connection failed");
+                        }
+
                         database.load();
 
                         // TODO separate stream logic to somewhere else :)

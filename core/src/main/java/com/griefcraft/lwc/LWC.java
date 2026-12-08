@@ -1712,6 +1712,15 @@ public class LWC {
 
         String cacheKey = protectionCache.cacheKey(location);
 
+        // cacheKey() answers null for a location whose world is already gone
+        // (a block in a world that is being unloaded). The isKnownNull(null)
+        // lookup was harmless, but the getBlock() fallback at the end is not:
+        // it dereferences the world, so the NullPointerException came out of an
+        // interaction handler instead of answering "no protection here".
+        if (cacheKey == null) {
+            return null;
+        }
+
         if (protectionCache.isKnownNull(cacheKey)) {
             return null;
         }
