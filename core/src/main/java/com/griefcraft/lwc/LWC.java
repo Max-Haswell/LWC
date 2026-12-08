@@ -463,6 +463,12 @@ public class LWC {
      * @return
      */
     public boolean canAccessProtection(Player player, int x, int y, int z) {
+        // no database (reload in progress, failed startup) means nothing is
+        // known to be protected - reading it through the null handle threw
+        if (physicalDatabase == null) {
+            return false;
+        }
+
         return canAccessProtection(player, physicalDatabase.loadProtection(player.getWorld().getName(), x, y, z));
     }
 
@@ -1239,6 +1245,11 @@ public class LWC {
      * @return
      */
     public int fastRemoveProtectionsByPlayer(CommandSender sender, String player, boolean shouldRemoveBlocks) {
+        if (physicalDatabase == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return 0;
+        }
+
         // The where clause is built by string concatenation, so the name has to
         // be checked here, not only in the command that happens to call this
         // first: /lwc admin purgebanned feeds names straight from
@@ -1304,6 +1315,13 @@ public class LWC {
      * @return
      */
     public int fastRemoveProtections(CommandSender sender, String where, boolean shouldRemoveBlocks) {
+        // an admin purge right after "/lwc admin reload database" (or on a server
+        // whose startup connect failed) used to die on the dereference below
+        if (physicalDatabase == null || databaseThread == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return 0;
+        }
+
         List<Integer> exemptedBlocks = configuration.getIntList("optional.exemptBlocks", new ArrayList<Integer>());
         List<Integer> toRemove = new LinkedList<Integer>();
         List<Block> removeBlocks = null;
@@ -1658,6 +1676,10 @@ public class LWC {
             return cached;
         }
 
+        if (physicalDatabase == null) {
+            return null;
+        }
+
         return physicalDatabase.loadEntityProtection(uuid);
     }
 
@@ -1683,6 +1705,13 @@ public class LWC {
         //       but is kept just incase. At one point getBlock() in Bukkit would sometimes say a block
         //       is an eir block even though the client and server sees it differently (ie a chest).
         //       This was of course very problematic!
+        // Every block interaction runs through here. During "/lwc admin reload
+        // database" the handle is briefly null, and the dereferences below threw
+        // an NPE out of the click.
+        if (physicalDatabase == null) {
+            return null;
+        }
+
         if (state.getType() == Material.AIR) {
             // We won't be able to match any other blocks anyway, so the least we can do is attempt to load a protection
             return physicalDatabase.loadProtection(state.getWorld().getName(), state.getX(), state.getY(), state.getZ());
@@ -2491,8 +2520,13 @@ public class LWC {
      */
     public void reloadDatabase() {
         try {
-            databaseThread.flush();
-            databaseThread.stop();
+            // load() creates the thread, and destruct() nulls it: a database
+            // reload after a failed startup (or after a disable) dereferenced
+            // null here and the reload died before it did anything
+            if (databaseThread != null) {
+                databaseThread.flush();
+                databaseThread.stop();
+            }
 
             // The old connection was never closed: every /lwc admin setup dbreload
             // (and the SQLite conversion, which calls this) left a live MySQL

@@ -436,6 +436,16 @@ public class BackupManager {
                     try {
                         System.out.println("Processing backup request now in a separate thread");
 
+                        // The main database handle can be gone by now: the task is
+                        // queued, and "/lwc admin reload database" or a disable
+                        // disposes it in the meantime. It is only read for the row
+                        // count and the engine type, both of which the backup's own
+                        // connection answers just as well.
+                        if (lwc.getPhysicalDatabase() == null) {
+                            System.out.println("[Backup] LWC is no longer connected to a database, aborting the backup");
+                            throw new IllegalStateException("database unavailable");
+                        }
+
                         // the list of protections work off of. We batch updates to the world
                         // so we can more than 20 results/second.
                         final List<Protection> protections = new ArrayList<Protection>(BATCH_SIZE);

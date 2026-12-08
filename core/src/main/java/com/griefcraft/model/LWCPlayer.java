@@ -398,7 +398,7 @@ public class LWCPlayer implements CommandSender {
         // a wrapper without a player (or one whose name is not readable yet on
         // 1.7.10) has no history at all; passing null to the database threw an
         // NPE out of /lwc history
-        if (key == null || key.trim().isEmpty()) {
+        if (key == null || key.trim().isEmpty() || lwc.getPhysicalDatabase() == null) {
             return new ArrayList<History>();
         }
 
@@ -428,7 +428,7 @@ public class LWCPlayer implements CommandSender {
 
         String key = storageKey();
 
-        if (key == null || key.trim().isEmpty()) {
+        if (key == null || key.trim().isEmpty() || lwc.getPhysicalDatabase() == null) {
             return new ArrayList<History>();
         }
 

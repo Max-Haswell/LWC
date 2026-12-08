@@ -29,6 +29,7 @@
 package com.griefcraft.modules.admin;
 
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.util.Colors;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
@@ -63,6 +64,14 @@ public class AdminClear extends JavaModule {
         }
 
         String toClear = args[1].toLowerCase();
+
+        // the command runs right after a click on a sign; /lwc admin reload
+        // database may have disposed the database in between, and the
+        // dereference below then threw an NPE out of the command
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
 
         if (toClear.equals("protections")) {
             lwc.getPhysicalDatabase().removeAllProtections();

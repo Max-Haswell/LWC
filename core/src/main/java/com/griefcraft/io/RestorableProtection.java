@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Flag;
 import com.griefcraft.model.Permission;
 import com.griefcraft.model.Protection;
+import com.griefcraft.sql.PhysDB;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -133,15 +134,27 @@ public class RestorableProtection implements Restorable {
 
         Protection protection;
 
+        // The restore runs in an async task, and the database can be gone by the
+        // time it reaches a row: /lwc admin reload database disposes the old one,
+        // and a failed startup leaves none at all. The dereference below threw an
+        // NPE that aborted the whole restore file.
+        PhysDB database = lwc.getPhysicalDatabase();
+
+        if (database == null) {
+            System.out.println("[Backup] Cannot restore protection at " + world + " " + x + "," + y + "," + z
+                    + ": LWC is not connected to a database");
+            return;
+        }
+
         // an entity protection has no block: restoring it as a block protection
         // would protect the coordinates the entity happened to stand on
         Object entity = root != null ? root.get("entity") : null;
 
         if (entity != null && !entity.toString().trim().isEmpty()) {
-            protection = lwc.getPhysicalDatabase().registerEntityProtection(entity.toString(),
+            protection = database.registerEntityProtection(entity.toString(),
                     types[protectionType], world, owner, x, y, z);
         } else {
-            protection = lwc.getPhysicalDatabase().registerProtection(blockId, types[protectionType],
+            protection = database.registerProtection(blockId, types[protectionType],
                     world, owner, password, x, y, z);
         }
 

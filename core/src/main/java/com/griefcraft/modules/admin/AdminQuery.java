@@ -112,6 +112,14 @@ public class AdminQuery extends JavaModule {
 
             try {
                 PhysDB database = lwc.getPhysicalDatabase();
+
+                // null during a reload and after a failed startup: getConnection()
+                // on it was an NPE reported as an internal error
+                if (database == null || database.getConnection() == null) {
+                    sender.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+                    return;
+                }
+
                 statement = database.getConnection().createStatement();
 
                 // choose the statement

@@ -99,6 +99,11 @@ public class AdminCleanup extends JavaModule {
             silent = true;
         }
 
+        if (lwc.getPhysicalDatabase() == null) {
+            sender.sendMessage(com.griefcraft.util.Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
+
         lwc.sendLocale(sender, "protection.admin.cleanup.start", "count", lwc.getPhysicalDatabase().getProtectionCount());
 
         // do the work in a separate thread so we don't fully lock the server

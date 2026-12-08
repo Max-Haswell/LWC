@@ -149,6 +149,15 @@ public class DatabaseThread implements Runnable {
         if (!updateQueue.isEmpty()) {
             Database database = lwc.getPhysicalDatabase();
 
+            // getPhysicalDatabase() answers null while the plugin is being
+            // reloaded (LWC.reloadDatabase() disposes the old one and builds the
+            // new one) and after a failed startup. The dereference below threw
+            // an NPE out of the flush thread - into stop(), which calls this
+            // method directly and therefore took the pending saves with it.
+            if (database == null) {
+                return;
+            }
+
             try {
                 database.setAutoCommit(false);
                 database.setUseStatementCache(false);
@@ -202,7 +211,7 @@ public class DatabaseThread implements Runnable {
 
         nextKeepalivePacket = System.currentTimeMillis() + (pingInterval * 1000);
 
-        if (lwc.getPhysicalDatabase().isConnected()) {
+        if (lwc.getPhysicalDatabase() != null && lwc.getPhysicalDatabase().isConnected()) {
             lwc.getPhysicalDatabase().pingDatabase();
             return;
         }

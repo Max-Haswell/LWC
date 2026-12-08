@@ -49,7 +49,11 @@ public class MySQLPost200 implements MigrationUtility {
 
         // this patcher only does something exciting if you have mysql enabled
         // :-)
-        if (physicalDatabase.getType() != Type.MySQL) {
+        //
+        // null when the startup connect failed: the migration runs right after
+        // load(), and dereferencing it turned "no database" into an NPE during
+        // plugin start
+        if (physicalDatabase == null || physicalDatabase.getType() != Type.MySQL) {
             return;
         }
 

@@ -494,6 +494,13 @@ public class Protection {
      * @return the rows, never null
      */
     protected List<History> loadHistory() {
+        // callers run from the interaction path and from the flush thread; with
+        // the database gone (reload, disable, failed startup) there are simply no
+        // rows to read
+        if (LWC.getInstance().getPhysicalDatabase() == null) {
+            return new ArrayList<History>();
+        }
+
         return LWC.getInstance().getPhysicalDatabase().loadHistory(this);
     }
 
@@ -962,8 +969,19 @@ public class Protection {
         removed = true;
 
         // and now finally remove it from the database
-        lwc.getDatabaseThread().removeProtection(this);
-        lwc.getPhysicalDatabase().removeProtection(id);
+        //
+        // Both handles are null during a reload and after a dispose(): the
+        // dereference below threw out of /lwc remove, so the protection stayed in
+        // the cache and on the server as a ghost - and the player was told
+        // nothing. The cache entry is dropped either way.
+        if (lwc.getDatabaseThread() != null) {
+            lwc.getDatabaseThread().removeProtection(this);
+        }
+
+        if (lwc.getPhysicalDatabase() != null) {
+            lwc.getPhysicalDatabase().removeProtection(id);
+        }
+
         removeCache();
     }
 
@@ -1023,7 +1041,7 @@ public class Protection {
         encodeFlags();
 
         // only save the protection if it was modified
-        if (modified && !removing) {
+        if (modified && !removing && LWC.getInstance().getPhysicalDatabase() != null) {
             LWC.getInstance().getPhysicalDatabase().saveProtection(this);
         }
 

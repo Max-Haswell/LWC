@@ -479,6 +479,13 @@ public class History {
      * Force the history object to be saved immediately
      */
     public void saveNow() {
+        // saveNow() is reached from the flush thread as well as from a command,
+        // and the database can be gone (reload, disable, failed startup): the old
+        // dereference threw and the queued history row was lost for good.
+        if (LWC.getInstance().getPhysicalDatabase() == null) {
+            return;
+        }
+
         LWC.getInstance().getPhysicalDatabase().saveHistory(this);
         this.modified = false;
         this.saving = false;
@@ -496,6 +503,10 @@ public class History {
      * TODO: broadcast an event
      */
     public void remove() {
+        if (LWC.getInstance().getPhysicalDatabase() == null) {
+            return;
+        }
+
         LWC.getInstance().getPhysicalDatabase().removeHistory(id);
         this.modified = false;
     }

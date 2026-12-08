@@ -122,7 +122,10 @@ public class LWCBlockListener implements Listener {
 
             // we don't have the block id of the block before it
             // so we have to do some raw lookups (these are usually cache hits however, at least!)
-            Protection protection = lwc.getPhysicalDatabase().loadProtection(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+            // a null database (reload, failed startup) has nothing to check: the
+            // event used to die with an NPE and the block was broken anyway
+            Protection protection = lwc.getPhysicalDatabase() == null ? null
+                    : lwc.getPhysicalDatabase().loadProtection(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
 
             if (protection != null) {
                 event.setCancelled(true);
@@ -527,6 +530,16 @@ public class LWCBlockListener implements Listener {
             }
 
             // All good!
+
+            // the auto-register runs on a plain block placement, i.e. exactly
+            // when a database that is gone (reload, failed startup) would be hit;
+            // the NPE that used to come out of here was reported to the player
+            // as an internal error
+            if (lwc.getPhysicalDatabase() == null) {
+                lwc.sendLocale(player, "protection.interact.create.failed");
+                return;
+            }
+
             Protection protection = lwc.getPhysicalDatabase().registerProtection(block.getTypeId(), type, block.getWorld().getName(), player.getUniqueId().toString(), "", block.getX(), block.getY(), block.getZ());
 
             // registerProtection() returns null when the row cannot be read

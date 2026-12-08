@@ -90,6 +90,16 @@ public class CreateModule extends JavaModule {
 
         PhysDB physDb = lwc.getPhysicalDatabase();
 
+        // the database is null during a reload and after a failed startup; the
+        // registration below cannot run without it, and the NPE it threw was
+        // reported as an internal error on the player's click
+        if (physDb == null) {
+            lwc.sendLocale(player, "protection.interact.create.failed");
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         Action action = player.getAction("create");
 
         // hasAction() above is answered from a snapshot of the action names, so

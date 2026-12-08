@@ -305,6 +305,13 @@ public class ProtectionFinder {
             return Result.E_NOT_FOUND;
         }
 
+        // No database (reload in progress, a startup connect that failed) means
+        // there is nothing to load. This is the interaction path that used to
+        // throw the reported NullPointerException out of a simple right-click.
+        if (lwc.getPhysicalDatabase() == null) {
+            return Result.E_NOT_FOUND;
+        }
+
         Protection protection = lwc.getPhysicalDatabase().loadProtection(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
 
         if (protection != null) {
