@@ -29,6 +29,7 @@
 package com.griefcraft.modules.info;
 
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.lwc.MessageParser;
 import com.griefcraft.model.Action;
 import com.griefcraft.model.LWCPlayer;
 import com.griefcraft.model.Permission;
@@ -37,6 +38,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCBlockInteractEvent;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
+import com.griefcraft.util.StringUtil;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -58,7 +60,14 @@ public class InfoModule extends JavaModule {
         Player player = event.getPlayer();
         event.setResult(Result.CANCEL);
 
-        String type = lwc.getPlugin().getMessageParser().parseMessage(protection.typeToString().toLowerCase());
+        // a server without locale files has no parser: /lwc info threw instead
+        // of showing the protection it was asked about
+        MessageParser parser = lwc.getPlugin().getMessageParser();
+        String type = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase());
+
+        if (type == null) {
+            type = StringUtil.capitalizeFirstLetter(protection.typeToString().toLowerCase());
+        }
 
         lwc.sendLocale(player, "lwc.info", "owner", protection.getFormattedOwnerPlayerName(), "type", type);
 

@@ -948,19 +948,23 @@ public class LWC {
 
                 // replace your username with "you" if you own the protection
                 if (protection.isRealOwner(player)) {
-                    owner = parser.parseMessage("you");
+                    owner = parser == null ? "you" : parser.parseMessage("you");
                 } else {
                     owner = protection.getFormattedOwnerPlayerName();
                 }
 
                 String blockName = materialToString(block);
-                String protectionTypeToString = parser.parseMessage(protection.typeToString().toLowerCase());
+                // the parser is null when the locale files could not be loaded
+                // (loadLocales() logs and returns), and this notice is sent from
+                // every interaction: the dereference turned a server without
+                // locales into a stream of module exceptions
+                String protectionTypeToString = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase());
 
                 if (protectionTypeToString == null) {
                     protectionTypeToString = "Unknown";
                 }
 
-                if (parser.parseMessage("protection." + blockName.toLowerCase() + ".notice.protected") != null) {
+                if (parser == null || parser.parseMessage("protection." + blockName.toLowerCase() + ".notice.protected") != null) {
                     sendLocale(player, "protection." + blockName.toLowerCase() + ".notice.protected", "type", protectionTypeToString, "block", blockName, "owner", owner);
                 } else {
                     sendLocale(player, "protection.general.notice.protected", "type", protectionTypeToString, "block", blockName, "owner", owner);
@@ -2481,7 +2485,16 @@ public class LWC {
 
                 protection.save();
 
-                sendLocale(sender, "protection.typechanged", "type", plugin.getMessageParser().parseMessage(protectionType.toString().toLowerCase()));
+                MessageParser typeParser = plugin.getMessageParser();
+                String typeName = (typeParser == null ? null : typeParser.parseMessage(protectionType.toString().toLowerCase()));
+
+                if (typeName == null) {
+                    // no locale files: show the raw type instead of throwing out
+                    // of /cmodify, i.e. out of the command that changed it
+                    typeName = StringUtil.capitalizeFirstLetter(protectionType.toString().toLowerCase());
+                }
+
+                sendLocale(sender, "protection.typechanged", "type", typeName);
                 return;
             }
         } catch (IllegalArgumentException e) {

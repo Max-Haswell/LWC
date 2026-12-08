@@ -89,6 +89,15 @@ public class MagnetModule extends JavaModule {
             Server server = Bukkit.getServer();
             LWC lwc = LWC.getInstance();
 
+            // The sweep is scheduled for as long as the server runs, and
+            // "/lwc admin reload database" (or a startup whose connection failed)
+            // leaves no database at all: the lookup below then threw inside the
+            // scheduler task once per sweep, and the queue it had already built
+            // was never drained.
+            if (lwc == null || lwc.getPhysicalDatabase() == null) {
+                return;
+            }
+
             // Do we need to requeue?
             if (items.size() == 0) {
                 for (World world : server.getWorlds()) {

@@ -116,6 +116,16 @@ public class LimitsModule extends JavaModule {
      * @param value
      */
     public void set(String path, Object value) {
+        // limits.yml is loaded without extraction (see the field), so it answers
+        // null on a server where the file is missing. The 3.x limits conversion
+        // and the /lwc setup commands write through here, and the dereference
+        // threw out of whichever step was running (the conversion then logged
+        // "converting the limits table failed" and left the rows behind, which
+        // reads like the limits themselves were broken).
+        if (configuration == null) {
+            return;
+        }
+
         configuration.setProperty(path, value);
     }
 
@@ -123,6 +133,10 @@ public class LimitsModule extends JavaModule {
      * Save the configuration
      */
     public boolean save() {
+        if (configuration == null) {
+            return false;
+        }
+
         return configuration.save();
     }
 
@@ -210,6 +224,17 @@ public class LimitsModule extends JavaModule {
         }
 
         LWC lwc = LWC.getInstance();
+
+        // This runs from the registration event, i.e. from the block the player
+        // just placed, and the database is gone after "/lwc admin reload
+        // database" that could not reconnect (or a startup whose connect
+        // failed). The dereference threw a NullPointerException out of the
+        // placement itself. Nothing is cached in that case: the real count is
+        // read again as soon as the database is back.
+        if (lwc.getPhysicalDatabase() == null) {
+            return 0;
+        }
+
         int count = blockId < 0
                 ? lwc.getPhysicalDatabase().getProtectionCount(player)
                 : lwc.getPhysicalDatabase().getProtectionCount(player, blockId);

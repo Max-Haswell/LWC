@@ -375,7 +375,7 @@ public class BackupManager {
                     if (block == null) {
                         // write the protection row alone, the block cannot be read
                         if (flags.contains(Flag.BACKUP_PROTECTIONS)) {
-                            backup.writeRestorable(RestorableProtection.wrapProtection(protection));
+                            writeProtection(backup, protection);
                         }
 
                         continue;
@@ -385,20 +385,45 @@ public class BackupManager {
                     RestorableBlock rblock = RestorableBlock.wrapBlock(block);
 
                     // Write it
-                    backup.writeRestorable(rblock);
+                    if (rblock != null) {
+                        backup.writeRestorable(rblock);
+                    }
                 }
 
                 // Now write the protection after the block if we are writing protections
                 if (flags.contains(Flag.BACKUP_PROTECTIONS)) {
-                    RestorableProtection rprotection = RestorableProtection.wrapProtection(protection);
-
-                    // Write it
-                    backup.writeRestorable(rprotection);
+                    writeProtection(backup, protection);
                 }
             } catch (Exception e) {
                 System.out.println("Caught: " + e.getMessage() + ". Carrying on...");
             }
         }
+    }
+
+    /**
+     * Write one protection row into the backup.
+     * <p/>
+     * {@code wrapProtection()} answers null for a protection whose date cannot
+     * be read (it reports the reason and returns null), and the row was then
+     * handed straight to {@code writeRestorable()}: the {@code getType()} on the
+     * null threw into the per-protection catch, which logs the message only -
+     * so the protection was silently missing from a backup that reported
+     * success.
+     *
+     * @param backup     the backup to write to
+     * @param protection the protection to write
+     * @throws IOException if the row could not be written
+     */
+    private static void writeProtection(Backup backup, Protection protection) throws IOException {
+        RestorableProtection restorable = RestorableProtection.wrapProtection(protection);
+
+        if (restorable == null) {
+            System.out.println("[Backup] Could not encode the protection " + protection
+                    + ", it is missing from this backup (the reason is logged above)");
+            return;
+        }
+
+        backup.writeRestorable(restorable);
     }
 
     /**

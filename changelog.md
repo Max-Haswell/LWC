@@ -1,3 +1,21 @@
+### 4.5.85
+# 4.5.85
+Аудит кода, продолжение: убраны обращения к базе, парсеру локалей и конфигам, которые падали после `/lwc admin reload database`, при отсутствии файлов локали или limits.yml.
+
+* **FIX** (`io/BackupManager.java`): `RestorableProtection.wrapProtection()` отвечает `null` для защиты с нечитаемой датой, и этот `null` уходил прямо в `writeRestorable()` — падение ловил `catch` на одну защиту, поэтому защита молча пропускалась из бэкапа, который при этом считался успешным. Добавлен `writeProtection()`: пишет строку журнала и пропускает её; `RestorableBlock.wrapBlock()` больше не передаётся без проверки
+* **FIX** (`modules/setup/DatabaseSetupModule.java`): `/lwc setup database <type>` вызывал `migrator.migrate(fromDatabase, null)`, если новый движок не открылся — `migrate()` падал уже в своём `catch`, поэтому админ видел стектрейс и «conversion failed» вместо причины. Теперь проверка цели, сообщение в лог, корректный возврат к прежней базе и закрытие старого подключения
+* **FIX** (`modules/modes/DropTransferModule.java`): режим `dropTransfer` переживает релоад базы, и каждый выброшенный предмет шёл через `getPhysicalDatabase().loadProtection()` — без базы падало всё событие drop. Теперь режим выключается с сообщением
+* **FIX** (`modules/entities/EntityModule.java`): `/centity`/`/cunlockentity` без базы падали на `registerEntityProtection()` после того, как событие регистрации уже прошло (лимиты, WorldGuard). Теперь проверка до регистрации
+* **FIX** (`modules/flag/MagnetModule.java`): задача магнита работает по расписанию всё время жизни сервера и падала каждый проход на `loadProtections()`, если базы нет (после неудачного реконнекта) — очередь предметов при этом не разбиралась. Теперь проход просто пропускается
+* **FIX** (`modules/limits/LimitsModule.java`, `modules/limits/LimitsV2.java`): подсчёт защит для лимитов вызывается из события размещения блока; без базы `getProtectionCount()` падал NPE прямо в обработчике размещения. `LimitsModule.countProtections()` отвечает 0 (и не кеширует), три реализации `LimitsV2.Limit.getProtectionCount()` — тоже
+* **FIX** (`modules/limits/LimitsModule.java`): `set()` и `save()` не проверяли `configuration == null`, хотя `limits.yml` загружается без извлечения (`Configuration.load(..., false)`) — на сервере без файла конверсия таблицы `limits` из 3.x падала на записи ключей
+* **FIX** (`modules/modify/ModifyModule.java`): `/cmodify id:<id>` без базы падал NPE вместо «protection not found»
+* **FIX** (`modules/history/HistoryModule.java`): `/lwc details <id>` и `/lwc history` обращались к базе без проверки (у пути с инструментом она была) — после релоада базы команда падала вместо «no results»
+* **FIX** (`modules/{create,info,debug}/`, `listeners/LWCBlockListener.java`, `lwc/LWC.java`): `getMessageParser().parseMessage(...)` вызывалось без проверки на `null`, а `loadLocales()` при нечитаемом jar возвращает управление без парсера. Падало в `/lwc info`, `/lwc flag`, `/cmodify private` (тип уже сохранён), при авто-регистрации (защита уже в базе — и событие `POST_REGISTRATION` не рассылалось) и в уведомлении на каждом клике по защищённому блоку. Теперь парсер читается в локальную переменную с проверкой и запасным значением
+* **FIX** (`modules/economy/EconomyModule.java`): кеш цен `cache` был обычным `HashMap`, который чистит `onReload` на главном потоке и читают расчёты цены в обработчике регистрации, плюс `containsKey()`+`get()` — теперь `synchronizedMap` и одно чтение с разбором значения. Счётчик защит для скидки `TOTAL` тоже больше не падает без базы
+
+**Тесты:** новый `MessageParserGuardSourceTest` — сканирует исходники и падает, если `getMessageParser().parseMessage(...)` появится снова (плюс проверка, что `loadLocales()` по-прежнему может вернуться без парсера).
+
 ### 4.5.84
 # 4.5.84
 Аудит кода: убраны падения, которые срабатывали на реальных путях — «нет базы», «нет валюты», «нет локали», счётчики из разных потоков.

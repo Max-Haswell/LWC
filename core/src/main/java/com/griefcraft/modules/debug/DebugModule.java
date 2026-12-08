@@ -52,9 +52,13 @@ public class DebugModule extends JavaModule {
 
     @Override
     public void load(LWC lwc) {
+        // loadLocales() answers without a parser when the locale files cannot be
+        // read, and a failed load here aborts the whole module list - debug
+        // commands would then be the ones missing from a server that is being
+        // debugged exactly because its messages are broken
         MessageParser parser = lwc.getPlugin().getMessageParser();
-        yes = parser.parseMessage("yes");
-        no = parser.parseMessage("no");
+        yes = parser == null ? null : parser.parseMessage("yes");
+        no = parser == null ? null : parser.parseMessage("no");
     }
 
     @Override

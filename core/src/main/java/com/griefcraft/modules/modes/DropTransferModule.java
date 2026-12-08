@@ -139,6 +139,15 @@ public class DropTransferModule extends JavaModule {
             return;
         }
 
+        // The mode stays armed across "/lwc admin reload database" and a failed
+        // startup, and every item the player drops while it is on went through
+        // this dereference: without a database the whole drop event threw.
+        if (lwc.getPhysicalDatabase() == null) {
+            lwc.sendLocale(player, "lwc.nolongerexists");
+            player.disableMode(player.getMode("dropTransfer"));
+            return;
+        }
+
         Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
 
         if (protection == null) {

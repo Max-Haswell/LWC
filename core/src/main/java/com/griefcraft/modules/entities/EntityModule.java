@@ -161,6 +161,13 @@ public class EntityModule extends JavaModule {
             return;
         }
 
+        // no database (a failed startup, or "/lwc admin reload database" that could
+        // not reconnect): every /centity went through this dereference and threw
+        if (lwc.getPhysicalDatabase() == null) {
+            player.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
+
         Protection protection = lwc.getPhysicalDatabase().registerEntityProtection(
                 entityUuid, protectionType, target.getWorld().getName(), player.getUniqueId().toString(),
                 target.getLocation().getBlockX(), target.getLocation().getBlockY(), target.getLocation().getBlockZ());

@@ -135,7 +135,17 @@ public class LimitsV2 extends JavaModule {
 
         @Override
         public int getProtectionCount(Player player, Material material) {
-            return LWC.getInstance().getPhysicalDatabase().getProtectionCount(player.getName());
+            LWC lwc = LWC.getInstance();
+
+            // the limit check runs from the registration event, i.e. from the
+            // block a player just placed, and the database can be gone after a
+            // reload that could not reconnect: the dereference threw out of the
+            // placement instead of answering. No database means no count.
+            if (lwc.getPhysicalDatabase() == null) {
+                return 0;
+            }
+
+            return lwc.getPhysicalDatabase().getProtectionCount(player.getName());
         }
 
     }
@@ -154,7 +164,13 @@ public class LimitsV2 extends JavaModule {
 
         @Override
         public int getProtectionCount(Player player, Material material) {
-            return LWC.getInstance().getPhysicalDatabase().getProtectionCount(player.getName(), material.getId());
+            LWC lwc = LWC.getInstance();
+
+            if (material == null || lwc.getPhysicalDatabase() == null) {
+                return 0;
+            }
+
+            return lwc.getPhysicalDatabase().getProtectionCount(player.getName(), material.getId());
         }
 
         /**
@@ -175,6 +191,14 @@ public class LimitsV2 extends JavaModule {
         @Override
         public int getProtectionCount(Player player, Material material) {
             LWC lwc = LWC.getInstance();
+
+            // both halves are counted separately, so the guard goes here rather
+            // than in a shared helper: without a database there is no count and
+            // the sign limit is simply reached (0 of it)
+            if (lwc.getPhysicalDatabase() == null) {
+                return 0;
+            }
+
             return lwc.getPhysicalDatabase().getProtectionCount(player.getName(), Material.SIGN_POST.getId())
                     + lwc.getPhysicalDatabase().getProtectionCount(player.getName(), Material.WALL_SIGN.getId());
         }

@@ -176,7 +176,14 @@ public class ModifyModule extends JavaModule {
                 return;
             }
 
-            // load the protection
+            // load the protection. Without a database (a reload that could not
+            // reconnect, a failed startup) there is nothing to load - the
+            // dereference threw out of /cmodify id:<id>.
+            if (lwc.getPhysicalDatabase() == null) {
+                lwc.sendLocale(sender, "lwc.protectionnotfound");
+                return;
+            }
+
             Protection protection = lwc.getPhysicalDatabase().loadProtection(protectionId);
 
             // Does it even exist?

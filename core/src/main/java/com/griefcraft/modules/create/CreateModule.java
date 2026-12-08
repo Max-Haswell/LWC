@@ -29,6 +29,7 @@
 package com.griefcraft.modules.create;
 
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.lwc.MessageParser;
 import com.griefcraft.model.Action;
 import com.griefcraft.model.LWCPlayer;
 import com.griefcraft.model.Protection;
@@ -269,7 +270,17 @@ public class CreateModule extends JavaModule {
         player.removeAllActions();
         player.addAction(action);
 
-        lwc.sendLocale(player, "protection.create.finalize", "type", lwc.getPlugin().getMessageParser().parseMessage(type));
+        // the parser is null when the locale files could not be loaded; the
+        // action is already armed at this point, so throwing here left the
+        // player in create mode with no message at all
+        MessageParser parser = lwc.getPlugin().getMessageParser();
+        String typeName = parser == null ? null : parser.parseMessage(type);
+
+        if (typeName == null) {
+            typeName = StringUtil.capitalizeFirstLetter(type);
+        }
+
+        lwc.sendLocale(player, "protection.create.finalize", "type", typeName);
     }
 
 }

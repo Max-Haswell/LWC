@@ -402,6 +402,14 @@ public class HistoryModule extends JavaModule {
             return;
         }
 
+        // "/lwc details" right after a database reload that could not reconnect
+        // (or on a server whose startup connect failed) dereferenced the null
+        // database instead of saying there is no history to show
+        if (lwc.getPhysicalDatabase() == null) {
+            lwc.sendLocale(sender, "lwc.noresults");
+            return;
+        }
+
         // Try and load the history object
         History history = lwc.getPhysicalDatabase().loadHistory(historyId);
 
@@ -520,7 +528,13 @@ public class HistoryModule extends JavaModule {
             return;
         }
 
-        // Get the first page
+        // Get the first page; without a database there is nothing to list
+        // (the same guard the tool path above already has)
+        if (lwc.getPhysicalDatabase() == null) {
+            lwc.sendLocale(sender, "lwc.noresults");
+            return;
+        }
+
         List<History> relatedHistory;
 
         if (isWildcard) {

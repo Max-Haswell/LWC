@@ -31,11 +31,13 @@ package com.griefcraft.listeners;
 import com.griefcraft.cache.ProtectionCache;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCPlugin;
+import com.griefcraft.lwc.MessageParser;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.event.LWCProtectionDestroyEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegisterEvent;
 import com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent;
 import com.griefcraft.scripting.event.LWCRedstoneEvent;
+import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.matchers.DoubleChestMatcher;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -552,7 +554,18 @@ public class LWCBlockListener implements Listener {
             }
 
             if (!Boolean.parseBoolean(lwc.resolveProtectionConfiguration(block, "quiet"))) {
-                lwc.sendLocale(player, "protection.onplace.create.finalize", "type", lwc.getPlugin().getMessageParser().parseMessage(autoRegisterType.toLowerCase()), "block", LWC.materialToString(block));
+                // the parser is null when the locale files could not be loaded;
+                // the protection is already saved, so a throw here skipped the
+                // POST_REGISTRATION event (the modules that log a registration
+                // never saw this one)
+                MessageParser parser = lwc.getPlugin().getMessageParser();
+                String typeName = parser == null ? null : parser.parseMessage(autoRegisterType.toLowerCase());
+
+                if (typeName == null) {
+                    typeName = StringUtil.capitalizeFirstLetter(autoRegisterType.toLowerCase());
+                }
+
+                lwc.sendLocale(player, "protection.onplace.create.finalize", "type", typeName, "block", LWC.materialToString(block));
             }
 
             lwc.getModuleLoader().dispatchEvent(new LWCProtectionRegistrationPostEvent(protection));

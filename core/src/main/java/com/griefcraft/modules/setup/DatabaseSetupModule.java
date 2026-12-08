@@ -126,6 +126,20 @@ public class DatabaseSetupModule extends JavaModule {
             return;
         }
 
+        // reloadDatabase() above can end without a connection: the new engine is
+        // unreachable, or the database it names does not exist yet. migrate()
+        // then dereferenced the null target - inside its own catch, so the admin
+        // got a stack trace in the log and a plain "conversion failed" instead
+        // of being told that the target database is not reachable.
+        if (lwc.getPhysicalDatabase() == null) {
+            lwc.log("The new " + databaseType + " database could not be opened, the conversion was not attempted.");
+            lwc.sendLocale(sender, "lwc.setup.database.failure", "type", databaseType.toString());
+            Database.DefaultType = previousType;
+            fromDatabase.dispose();
+            lwc.reloadDatabase();
+            return;
+        }
+
         boolean migrated;
 
         try {

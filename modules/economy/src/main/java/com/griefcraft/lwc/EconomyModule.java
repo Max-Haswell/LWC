@@ -106,7 +106,10 @@ public class EconomyModule extends JavaModule {
     /**
      * Our cache
      */
-    private final Map<String, String> cache = new HashMap<String, String>();
+    // written from onReload (main thread) and read from price lookups that can
+    // run on another thread; a plain HashMap read while reload clears it answers
+    // null or loops. Mirrors priceCache above.
+    private final Map<String, String> cache = Collections.synchronizedMap(new HashMap<String, String>());
 
     public EconomyModule(LWCEconomyPlugin plugin) {
         this.plugin = plugin;
@@ -445,14 +448,18 @@ public class EconomyModule extends JavaModule {
                     // The unique id of the discount, by default they are shared between discounts if not set
                     String discountId = resolveValue(player, "discount.id");
 
-                    // Count the protections
+                    // Count the protections. Without a database (a failed
+                    // startup, or a reload that could not reconnect) the count
+                    // cannot be read; zero is the honest answer and keeps the
+                    // registration itself working.
                     switch (discountType) {
                         case EXACT:
                             currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, false);
                             break;
 
                         case TOTAL:
-                            currentProtections = lwc.getPhysicalDatabase().getProtectionCount(player.getName());
+                            currentProtections = lwc.getPhysicalDatabase() == null
+                                    ? 0 : lwc.getPhysicalDatabase().getProtectionCount(player.getName());
                             break;
 
                         case IN_USE:
@@ -579,8 +586,19 @@ public class EconomyModule extends JavaModule {
         double value = -1;
         
         String cacheKey = "resolve-" + player.getName() + node;
-        if (cache.containsKey(cacheKey)) {
-            return Double.parseDouble(cache.get(cacheKey));
+
+        // read once: /lwc admin reload clears this map from the main thread while
+        // a registration on another thread resolves a price, and the null between
+        // containsKey() and get() threw a NullPointerException out of the handler
+        String cached = cache.get(cacheKey);
+
+        if (cached != null) {
+            try {
+                return Double.parseDouble(cached);
+            } catch (NumberFormatException e) {
+                // never written by us, but a broken entry must not kill the price
+                cache.remove(cacheKey);
+            }
         }
 
         // try the player
