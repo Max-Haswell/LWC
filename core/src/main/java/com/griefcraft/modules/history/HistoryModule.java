@@ -133,6 +133,13 @@ public class HistoryModule extends JavaModule {
         // load the history objects for the protection
         List<History> relatedHistory = null;
 
+        // the tool stays armed across "/lwc admin reload database" and a disable:
+        // without a database there is no history to show
+        if (lwc.getPhysicalDatabase() == null) {
+            player.sendMessage(Colors.Red + "LWC is not connected to a database right now.");
+            return;
+        }
+
         if (lwc.isAdmin(player)) {
             relatedHistory = lwc.getPhysicalDatabase().loadHistory(x, y, z);
         } else {

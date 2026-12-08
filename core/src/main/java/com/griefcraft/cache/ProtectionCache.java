@@ -307,6 +307,14 @@ public class ProtectionCache {
      */
     public void addKnownNull(String cacheKey) {
         counter.increment("addKnownNull");
+
+        // a block in an unloaded world has no cache key (cacheKey() answers null
+        // for a location without a world), and storing that null key made
+        // isKnownNull(null) answer true for every such block afterwards
+        if (cacheKey == null) {
+            return;
+        }
+
         byKnownNulls.put(cacheKey, FAKE_VALUE);
     }
 
@@ -348,6 +356,14 @@ public class ProtectionCache {
      * @return
      */
     public Protection getProtection(Block block) {
+        // A protection can describe a block in a world that is no longer loaded:
+        // getBlock() answers null, and a block that belongs to a world being
+        // unloaded answers null for getWorld(). Both used to throw an NPE out of
+        // an interaction handler.
+        if (block == null || block.getWorld() == null) {
+            return null;
+        }
+
         return getProtection(cacheKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
     }
 
@@ -358,6 +374,10 @@ public class ProtectionCache {
      * @return
      */
     public Protection getProtection(BlockState block) {
+        if (block == null || block.getWorld() == null) {
+            return null;
+        }
+
         return getProtection(cacheKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
     }
 
@@ -369,6 +389,11 @@ public class ProtectionCache {
      */
     public boolean isKnownBlock(Block block) {
         counter.increment("isKnownBlock");
+
+        if (block == null || block.getWorld() == null) {
+            return false;
+        }
+
         return byKnownBlock.containsKey(cacheKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
     }
 

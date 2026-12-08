@@ -452,6 +452,13 @@ public class LWCPlugin extends JavaPlugin {
     }
 
     /**
+     * @return TRUE once the locale bundles are loaded and messages can be parsed
+     */
+    public boolean hasMessageParser() {
+        return messageParser != null;
+    }
+
+    /**
      * @return the Updater instance
      */
     public Updater getUpdater() {

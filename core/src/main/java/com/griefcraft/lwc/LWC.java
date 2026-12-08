@@ -271,8 +271,11 @@ public class LWC {
         if (material != null) {
             String materialName = normalizeMaterialName(material);
 
-            // attempt to match the locale
-            String locale = LWC.getInstance().getPlugin().getMessageParser().parseMessage(materialName.toLowerCase());
+            // attempt to match the locale. The parser is null when the locale
+            // files could not be loaded, and this helper is called from error
+            // reporting itself - it must not throw.
+            MessageParser parser = LWC.getInstance().getPlugin().getMessageParser();
+            String locale = parser == null ? null : parser.parseMessage(materialName.toLowerCase());
 
             // if it starts with UNKNOWN_LOCALE, use the default material name
             if (locale == null) {
@@ -1180,6 +1183,18 @@ public class LWC {
     public void sendLocale(CommandSender sender, String key, Object... args) {
         String[] message; // The message to send to the player
         MessageParser parser = plugin.getMessageParser();
+
+        // loadLocales() answers without a parser when the jar cannot be read
+        // (the IOException branch logs and returns), and every command then went
+        // straight into a NullPointerException inside the message parser
+        if (parser == null) {
+            if (sender != null) {
+                sender.sendMessage(Colors.Red + "LWC: " + Colors.White + "the locale files could not be loaded, see the server log.");
+            }
+
+            return;
+        }
+
         String parsed = parser.parseMessage(key, args);
 
         if (parsed == null) {
@@ -1690,6 +1705,12 @@ public class LWC {
      * @return
      */
     public Protection findProtection(Block block) {
+        // getBlock() of a protection in an unloaded world answers null, and the
+        // callers pass it straight through
+        if (block == null) {
+            return null;
+        }
+
         return findProtection(block.getState());
     }
 
@@ -1708,7 +1729,13 @@ public class LWC {
         // Every block interaction runs through here. During "/lwc admin reload
         // database" the handle is briefly null, and the dereferences below threw
         // an NPE out of the click.
-        if (physicalDatabase == null) {
+        if (state == null || physicalDatabase == null) {
+            return null;
+        }
+
+        // a block whose world is being unloaded has no world here; there is
+        // nothing to look a protection up in
+        if (state.getWorld() == null) {
             return null;
         }
 
