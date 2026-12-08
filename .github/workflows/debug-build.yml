@@ -1,37 +1,33 @@
 name: Debug build
 
 on:
+  push:
+    paths:
+      - 'core/src/**'
+      - '.github/workflows/debug-build.yml'
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   debug:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: arena/8f1b5ccc-lwc
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
           cache: maven
-
-      - name: Package and capture the log
+      - name: Package
         run: |
           set +e
           mvn -B -Dmaven.javadoc.skip=true clean package > build.log 2>&1
-          echo "exit=$?" >> build.log
-          grep -nE "ERROR|BUILD|Tests run:|FAIL" build.log | tail -60 > build-summary.log
-          tail -c 100000 build.log >> build-summary.log || true
-
-      - name: Commit the log
-        run: |
-          git config user.name "debug"
-          git config user.email "debug@example.com"
-          git add -f build-summary.log
-          git commit -m "debug: package log" || true
-          git push origin HEAD:arena/8f1b5ccc-lwc
+          status=$?
+          if [ $status -ne 0 ]; then
+            grep -E "^\[ERROR\]" build.log | grep -v "Help 1" | head -12 | while IFS= read -r line; do
+              echo "::error title=maven::${line#\[ERROR\] }"
+            done
+            grep -E "^Tests run|^Failed tests|^  [A-Za-z].*Test" build.log | head -10 | while IFS= read -r line; do
+              echo "::error title=test::${line}"
+            done
+          fi
+          exit $status

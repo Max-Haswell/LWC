@@ -2525,21 +2525,6 @@ public class PhysDB extends Database {
             return false;
         }
 
-        Statement statement = null;
-        try {
-            statement = connection.createStatement();
-            statement.executeQuery("SELECT * FROM limits LIMIT 1");
-        } catch (Exception e) {
-            return true;
-        } finally {
-            if (statement != null) {
-                try {
-                    statement.close();
-                } catch (SQLException e) {
-                }
-            }
-        }
-
         // Convert limits
         //
         // The rows can only be written to the limits.yml of a loaded module: if
@@ -2595,13 +2580,13 @@ public class PhysDB extends Database {
                 }
             }
         } catch (SQLException e) {
-            printException(e);
+            // printException() rethrows, and this step has to answer instead
+            log("Converting the LWC3 limits table failed: " + e);
             return true;
         } catch (RuntimeException e) {
             // a conversion that threw (module notification failing, yaml write
             // refused, ...) used to escape load() and leave the schema
-            // half-migrated; it is a failed step like any other. printException()
-            // is not used here: it rethrows, and the caller needs the answer.
+            // half-migrated; it is a failed step like any other
             log("Converting the LWC3 limits table failed: " + e);
             return true;
         } finally {
