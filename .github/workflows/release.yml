@@ -59,11 +59,11 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           {
             # The two section titles are bold lines, not headings, on purpose:
-            # GitHub underlines h1 and h2 with a rule, so "## Установка" draws a
-            # second line right above the numbered list and "## Внесённые
-            # изменения" draws one between itself and the table. The sections are
-            # already separated by the rule below (echo "---"), which is where
-            # the line belongs; a heading would add two more.
+            # GitHub underlines the top two heading levels with a rule of its
+            # own, which put a second line right above the numbered list and one
+            # between the change title and its table. The sections are already
+            # separated by the rule below (echo "---"), which is where the line
+            # belongs; a heading would add two more.
             #
             # The trailing build-SHA footer is deliberately gone: the release
             # page ties the release to its commit, and the change table already
