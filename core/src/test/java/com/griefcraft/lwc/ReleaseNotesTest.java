@@ -114,13 +114,36 @@ public class ReleaseNotesTest {
         // after - into a few words per line, and the category ("Исправлено",
         // "Добавлено") only repeated the wording of the item itself
         String script = read("tools/release-notes.sh");
+        String header = headerLine(script);
 
-        assertTrue("the table lost its description column: " + script,
-                script.contains("| # | Описание изменения | Коммит |"));
-        assertFalse("the type column is back in the table header", script.contains("| Тип |"));
+        assertTrue("the table lost its description column: " + header,
+                header.equals("| # | Описание изменения | Коммит |"));
+        assertFalse("a category column is in the header again: " + header, header.contains("| Тип |"));
 
         // and the rows have to match the header, or the table renders as text
         assertTrue(script.contains("\"| %d | %s | %s |\" % (index, clean(item), link)"));
+        assertTrue("the fallback table has to drop the commit column, not the description",
+                script.contains("rows = [\"| # | Описание изменения |\","));
+    }
+
+    /**
+     * The header row of a markdown table in the notes generator.
+     *
+     * @param script the script source
+     * @return the header line, trimmed
+     */
+    private static String headerLine(String script) {
+        for (String line : script.split("\n")) {
+            int start = line.indexOf("\"| # |");
+
+            if (start >= 0) {
+                int end = line.indexOf("\"", start + 1);
+
+                return line.substring(start + 1, end >= 0 ? end : line.length());
+            }
+        }
+
+        throw new IllegalStateException("the script has no table header");
     }
 
     @Test
