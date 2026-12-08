@@ -27,9 +27,19 @@ import static org.junit.Assert.assertTrue;
  */
 public class ProtectionHistorySnapshotTest {
 
+    /**
+     * A protection that does not reach for a database: there is none here.
+     */
+    private static final class TestProtection extends Protection {
+        @Override
+        protected java.util.List<History> loadHistory() {
+            return new java.util.ArrayList<History>();
+        }
+    }
+
     @Test
     public void theReturnedSetIsASnapshot() throws Exception {
-        Protection protection = new Protection();
+        Protection protection = new TestProtection();
         History history = protection.createHistoryObject();
 
         Set<History> first = protection.getRelatedHistory();
@@ -48,7 +58,7 @@ public class ProtectionHistorySnapshotTest {
 
     @Test
     public void theReturnedSetIsUnmodifiable() throws Exception {
-        Protection protection = new Protection();
+        Protection protection = new TestProtection();
 
         // one History so the set is not empty: an empty cache makes
         // getRelatedHistory() try to load from a database no test has
@@ -69,7 +79,7 @@ public class ProtectionHistorySnapshotTest {
         Field field = Protection.class.getDeclaredField("historyCache");
         field.setAccessible(true);
 
-        Protection protection = new Protection();
+        Protection protection = new TestProtection();
         protection.createHistoryObject();
 
         Object backing = field.get(protection);

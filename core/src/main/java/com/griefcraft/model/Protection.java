@@ -131,6 +131,19 @@ public class Protection {
             Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<History, Boolean>());
 
     /**
+     * TRUE once the history of this protection has been read from the database.
+     * <p/>
+     * {@link #getRelatedHistory()} used to load lazily on {@code historyCache.isEmpty()},
+     * and a protection with no history rows at all (history logging was off when
+     * it was created, or every row was purged) never stops being empty: every
+     * single save of that protection - i.e. every open, every password change,
+     * every owner change - ran {@code SELECT * FROM history WHERE protectionId = ?}
+     * only to find nothing. On a server with logging disabled that was one extra
+     * query per interaction, forever.
+     */
+    private volatile boolean historyLoaded = false;
+
+    /**
      * List of the permissions rights for the protection
      */
     private final Set<Permission> permissions = new HashSet<Permission>();
@@ -460,14 +473,28 @@ public class Protection {
      * @return the related history for this protection, which is immutable
      */
     public Set<History> getRelatedHistory() {
-        // cache the database's history if we don't have any yet
-        if (historyCache.size() == 0) {
-            historyCache.addAll(LWC.getInstance().getPhysicalDatabase().loadHistory(this));
+        // read the database's history once, and remember that we did - an empty
+        // answer is an answer, otherwise every later call queried again
+        if (!historyLoaded) {
+            historyLoaded = true;
+            historyCache.addAll(loadHistory());
         }
 
         // a snapshot, not a view: the set is written from other threads, and a
         // view over it would still change (or break) while the caller iterates
         return Collections.unmodifiableSet(new HashSet<History>(historyCache));
+    }
+
+    /**
+     * Read this protection's history rows from the database.
+     * <p/>
+     * Split out so the lazy load in {@link #getRelatedHistory()} can be driven
+     * without a database.
+     *
+     * @return the rows, never null
+     */
+    protected List<History> loadHistory() {
+        return LWC.getInstance().getPhysicalDatabase().loadHistory(this);
     }
 
     /**

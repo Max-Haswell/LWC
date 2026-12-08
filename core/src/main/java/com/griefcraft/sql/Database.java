@@ -41,7 +41,6 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 
@@ -100,8 +99,20 @@ public abstract class Database {
      * Store cached prepared statements.
      * <p/>
      * Since SQLite JDBC doesn't cache them.. we do it ourselves :S
+     * <p/>
+     * Shared by several threads: the flush thread in
+     * {@link com.griefcraft.util.DatabaseThread} writes protections while the
+     * main thread handles players, and the keepalive calls
+     * {@link #openNewConnection()}, which clears the map. A plain HashMap let a
+     * {@code get()} race a {@code put()} (a lost entry, or worse a miss that
+     * hands out null to one of the 44 call sites) and a {@code clear()} race a
+     * {@code containsKey()} (an "infinite loop" in the oldest HashMap
+     * implementations, a broken table in newer ones). A ConcurrentHashMap
+     * makes both operations safe; the statement returned for a given SQL is
+     * still the same object, which is what the cache is for.
      */
-    private Map<String, PreparedStatement> statementCache = new HashMap<String, PreparedStatement>();
+    private final Map<String, PreparedStatement> statementCache =
+            new java.util.concurrent.ConcurrentHashMap<String, PreparedStatement>();
 
     /**
      * The connection to the database
@@ -533,9 +544,26 @@ public abstract class Database {
             throw new IllegalStateException("Cannot prepare a statement: the database is not connected");
         }
 
-        if (useStatementCache && statementCache.containsKey(sql)) {
-            Statistics.addQuery();
-            return statementCache.get(sql);
+        if (useStatementCache && !returnGeneratedKeys) {
+            // only plain statements are cached: a statement opened with
+            // RETURN_GENERATED_KEYS cannot be shared (saveHistory() reads the
+            // keys of its own INSERT), and every one of them used to stay in the
+            // cache for the life of the connection - on a busy server that is an
+            // unbounded number of open server-side statements, i.e. "too many
+            // connections"/memory growth in the driver.
+            //
+            // The flag is also not part of the key, so an INSERT prepared here
+            // with RETURN_GENERATED_KEYS and then prepared again without it (or
+            // the other way round) used to hand back the statement prepared with
+            // the *other* flag, and getGeneratedKeys() then threw
+            // "Generated keys not requested" - saveHistory() lost that History
+            // row for good.
+            PreparedStatement cached = statementCache.get(sql);
+
+            if (cached != null) {
+                Statistics.addQuery();
+                return cached;
+            }
         }
 
         try {
@@ -547,7 +575,10 @@ public abstract class Database {
                 preparedStatement = connection.prepareStatement(sql);
             }
 
-            statementCache.put(sql, preparedStatement);
+            if (useStatementCache && !returnGeneratedKeys) {
+                statementCache.put(sql, preparedStatement);
+            }
+
             Statistics.addQuery();
 
             return preparedStatement;
@@ -607,6 +638,14 @@ public abstract class Database {
      * @return true if an exception was thrown
      */
     public boolean executeUpdateNoException(String query) {
+        if (connection == null) {
+            // used by the migrations, which run right after connecting; a
+            // connection that is gone must come back as "this statement failed"
+            // (the schema steps ignore that answer) and not as an
+            // NullPointerException out of the middle of load()
+            return true;
+        }
+
         Statement statement = null;
         boolean exception = false;
 

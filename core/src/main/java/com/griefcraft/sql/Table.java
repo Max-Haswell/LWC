@@ -28,7 +28,6 @@
 
 package com.griefcraft.sql;
 
-import com.griefcraft.lwc.LWC;
 import com.griefcraft.sql.Database.Type;
 import com.griefcraft.util.Statistics;
 
@@ -78,13 +77,22 @@ public class Table {
     }
 
     /**
-     * Create the table
+     * Build the CREATE TABLE statement for this table.
+     *
+     * @return the SQL, ending in a semicolon
      */
-    public void execute() {
+    public String toSQL() {
         StringBuilder buffer = new StringBuilder("CREATE TABLE IF NOT EXISTS ");
 
-        // do the prefix, if we're using MySQL
-        String prefix = LWC.getInstance().getConfiguration().getString("database.prefix", "");
+        // The prefix the database itself resolved, not a second read of the
+        // config: every other statement in PhysDB uses database.getPrefix(), so
+        // a config that is not readable at this moment (the /lwc reload path
+        // builds a temporary Database after the old config is dropped) made the
+        // table be created as bare "protections" while all the queries looked
+        // for "lwc_protections" - and CREATE TABLE IF NOT EXISTS then failed to
+        // fix it on the next start either, because the wrong table already
+        // existed.
+        String prefix = database.getPrefix();
 
         if (prefix == null) {
             prefix = "";
@@ -135,11 +143,18 @@ public class Table {
         // end it
         buffer.append(";");
 
+        return buffer.toString();
+    }
+
+    /**
+     * Create the table
+     */
+    public void execute() {
         // execute it directly to the database
         Statement statement = null;
         try {
             statement = database.getConnection().createStatement();
-            statement.executeUpdate(buffer.toString());
+            statement.executeUpdate(toSQL());
         } catch (SQLException e) {
             e.printStackTrace();
         } finally {

@@ -377,15 +377,26 @@ public class PhysDB extends Database {
 
         /**
          * Updates that alter or rename a table go here
+         *
+         * They run against a connection that may be gone (a database server
+         * that is down at startup): executeUpdateNoException() then answers
+         * "failed" for every step, and if any of these renames/alters was
+         * rejected the CREATE TABLE below must not run. CREATE TABLE IF NOT
+         * EXISTS does not check the shape of an existing table: on a table that
+         * exists but still lacks a column (the migration that adds it failed)
+         * it succeeds, load() reports success, and every SELECT of that column
+         * fails from then on - the server came up with no protections at all.
          */
-        doUpdate301();
-        doUpdate302();
-        doUpdate330();
-        doUpdate400_1();
-        doUpdate400_4();
-        doUpdate400_4();
-        doUpdate400_5();
-        doUpdate400_6();
+        boolean migrated = true;
+
+        migrated &= !doUpdate301();
+        migrated &= !doUpdate302();
+        migrated &= !doUpdate330();
+        migrated &= !doUpdate400_1();
+        migrated &= !doUpdate400_4();
+        migrated &= !doUpdate400_4();
+        migrated &= !doUpdate400_5();
+        migrated &= !doUpdate400_6();
 
         Column column;
 
@@ -394,7 +405,7 @@ public class PhysDB extends Database {
         // that already has the column just fails the ALTER, which is ignored.
         addColumn(prefix + "protections", "entity", "VARCHAR(64)");
 
-        Table protections = new Table(this, "protections");
+        final Table protections = new Table(this, "protections");
         {
             column = new Column("id");
             column.setType("INTEGER");
@@ -458,7 +469,7 @@ public class PhysDB extends Database {
             protections.add(column);
         }
 
-        Table history = new Table(this, "history");
+        final Table history = new Table(this, "history");
         {
             column = new Column("id");
             column.setType("INTEGER");
@@ -498,11 +509,14 @@ public class PhysDB extends Database {
             history.add(column);
 
             column = new Column("timestamp");
-            column.setType("long");
+            // a bigint column: "long" is not a SQL type. SQLite accepts it
+            // (NUMERIC affinity), MySQL 5.7 and MariaDB reject the CREATE TABLE,
+            // so a fresh MySQL install came up without a history table at all.
+            column.setType("BIGINT");
             history.add(column);
         }
 
-        Table internal = new Table(this, "internal");
+        final Table internal = new Table(this, "internal");
         {
             column = new Column("name");
             column.setType("VARCHAR(40)");
@@ -515,9 +529,15 @@ public class PhysDB extends Database {
             internal.add(column);
         }
 
-        protections.execute();
-        history.execute();
-        internal.execute();
+        if (!migrated) {
+            log("A database migration failed, so the schema is left as it is "
+                    + "(no CREATE TABLE). Fix the database connection and restart: "
+                    + "creating the tables now would hide the missing migration.");
+        } else {
+            protections.execute();
+            history.execute();
+            internal.execute();
+        }
 
         // Load the database version
         loadDatabaseVersion();
@@ -763,8 +783,19 @@ public class PhysDB extends Database {
             statement.setInt(1, databaseVersion);
             statement.setString(2, "version");
 
-            // ok
-            statement.executeUpdate();
+            int updated = statement.executeUpdate();
+
+            // An UPDATE against a row that is not there touches nothing and
+            // reports no error. The "version" row is normally created by
+            // loadDatabaseVersion(), but a database restored from a dump or a
+            // table whose rows were removed by hand has none - and then every
+            // migration counted as "not yet stored" and ran again on each start.
+            if (updated == 0) {
+                PreparedStatement insert = prepare("INSERT INTO " + prefix + "internal (name, value) VALUES(?, ?)");
+                insert.setString(1, "version");
+                insert.setInt(2, databaseVersion);
+                insert.executeUpdate();
+            }
         } catch (SQLException e) {
             // An empty catch here hid every failed upgrade: the version stayed
             // at the old value in the database while the in-memory copy moved
@@ -2354,16 +2385,18 @@ public class PhysDB extends Database {
     }
 
     /**
-     * 3.01
+     * 3.01, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate301() {
+    private boolean doUpdate301() {
         // check limits table
         try {
             Statement statement = connection.createStatement();
             statement.executeQuery("SELECT * FROM limits LIMIT 1");
             statement.close();
         } catch (Exception e) {
-            return;
+            return true;
         }
 
         // Convert limits
@@ -2372,7 +2405,7 @@ public class PhysDB extends Database {
 
         if (rawModule == null) {
             log("Failed to load the Limits module. Something is wrong!");
-            return;
+            return true;
         }
 
         LimitsModule limits = (LimitsModule) rawModule;
@@ -2411,7 +2444,7 @@ public class PhysDB extends Database {
             }
         } catch (SQLException e) {
             printException(e);
-            return;
+            return true;
         } finally {
             // this runs once, at startup, on the live connection
             if (result != null) {
@@ -2424,14 +2457,18 @@ public class PhysDB extends Database {
 
         limits.save();
         dropTable("limits");
+
+        return false;
     }
 
     /**
-     * 3.02
+     * 3.02, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate302() {
+    private boolean doUpdate302() {
         if (prefix == null || prefix.length() == 0) {
-            return;
+            return true;
         }
 
         // check for the table
@@ -2441,9 +2478,21 @@ public class PhysDB extends Database {
             statement.execute("SELECT id FROM " + prefix + "protections limit 1");
         } catch (SQLException e) {
             // The table does not exist, let's go ahead and rename all of the tables
-            renameTable("protections", prefix + "protections");
-            renameTable("rights", prefix + "rights");
-            renameTable("menu_styles", prefix + "menu_styles");
+            //
+            // A rename that fails leaves the "protections" table where the old
+            // build put it, and every statement of this class then reads
+            // "<prefix>protections" - which does not exist. That has to be
+            // reported instead of starting up with an empty server.
+            boolean failed = false;
+
+            failed |= renameTable("protections", prefix + "protections");
+            failed |= renameTable("rights", prefix + "rights");
+            failed |= renameTable("menu_styles", prefix + "menu_styles");
+
+            if (failed) {
+                log("Could not rename the LWC3 tables to the prefix \"" + prefix + "\"");
+                return true;
+            }
         } finally {
             if (statement != null) {
                 try {
@@ -2452,18 +2501,25 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return false;
     }
 
     /**
-     * 3.30
+     * 3.30, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate330() {
+    private boolean doUpdate330() {
         Statement statement = null;
         try {
             statement = connection.createStatement();
             statement.execute("SELECT last_accessed FROM " + prefix + "protections LIMIT 1");
         } catch (SQLException e) {
-            addColumn(prefix + "protections", "last_accessed", "INTEGER");
+            if (addColumn(prefix + "protections", "last_accessed", "INTEGER")) {
+                // an ALTER that failed means the column still is not there
+                return true;
+            }
         } finally {
             if (statement != null) {
                 try {
@@ -2472,18 +2528,24 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return false;
     }
 
     /**
-     * 4.0.0, update 1
+     * 4.0.0 update 1, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate400_1() {
+    private boolean doUpdate400_1() {
         Statement statement = null;
         try {
             statement = connection.createStatement();
             statement.execute("SELECT rights FROM " + prefix + "protections LIMIT 1");
         } catch (SQLException e) {
-            addColumn(prefix + "protections", "rights", "TEXT");
+            if (addColumn(prefix + "protections", "rights", "TEXT")) {
+                return true;
+            }
         } finally {
             if (statement != null) {
                 try {
@@ -2492,6 +2554,8 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return false;
     }
 
     /**
@@ -2592,16 +2656,21 @@ public class PhysDB extends Database {
     }
 
     /**
-     * 4.0.0, update 4
+     * 4.0.0 update 4, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate400_4() {
+    private boolean doUpdate400_4() {
         Statement statement = null;
         try {
             statement = connection.createStatement();
             statement.execute("SELECT data FROM " + prefix + "protections LIMIT 1");
         } catch (SQLException e) {
             dropColumn(prefix + "protections", "rights");
-            addColumn(prefix + "protections", "data", "TEXT");
+
+            if (addColumn(prefix + "protections", "data", "TEXT")) {
+                return true;
+            }
         } finally {
             if (statement != null) {
                 try {
@@ -2610,12 +2679,16 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return false;
     }
 
     /**
-     * 4.0.0, update 5
+     * 4.0.0 update 5, reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate400_5() {
+    private boolean doUpdate400_5() {
         Statement statement = null;
         try {
             statement = connection.createStatement();
@@ -2649,7 +2722,9 @@ public class PhysDB extends Database {
 
             dropColumn(prefix + "protections", "flags");
         } catch (SQLException e) {
-
+            // the SELECT above failed, so the flags column is not there: this
+            // is the "already migrated" case, not a failure
+            return false;
         } finally {
             if (statement != null) {
                 try {
@@ -2658,21 +2733,31 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return true;
     }
 
     /**
-     * 4.0.0, update 6 (alpha7)
+     * 4.0.0 update 6 (alpha7), reporting whether a step it tried to apply was rejected.
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate400_6() {
+    private boolean doUpdate400_6() {
         Statement statement = null;
         try {
             statement = connection.createStatement();
             statement.executeQuery("SELECT x FROM " + prefix + "history LIMIT 1");
         } catch (SQLException e) {
             //  add x, y, z
-            addColumn(prefix + "history", "x", "INTEGER");
-            addColumn(prefix + "history", "y", "INTEGER");
-            addColumn(prefix + "history", "z", "INTEGER");
+            boolean failed = false;
+
+            failed |= addColumn(prefix + "history", "x", "INTEGER");
+            failed |= addColumn(prefix + "history", "y", "INTEGER");
+            failed |= addColumn(prefix + "history", "z", "INTEGER");
+
+            if (failed) {
+                return true;
+            }
         } finally {
             if (statement != null) {
                 try {
@@ -2681,6 +2766,8 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        return false;
     }
 
 }
