@@ -50,6 +50,27 @@ public class ReleaseNotesTest {
     }
 
     @Test
+    public void theWorkflowChecksOutTheWholeHistory() {
+        // actions/checkout clones a single commit by default, and the notes
+        // generator resolves the commit of a section with "git log -S ... --
+        // changelog.md". With one commit in the clone that search can only
+        // answer with the commit being built, so every row of the change table
+        // pointed at the release itself - and at a different SHA on any rebuild.
+        String workflow = read(".github/workflows/release.yml");
+
+        int checkout = workflow.indexOf("uses: actions/checkout@v4");
+        assertTrue(checkout >= 0);
+
+        String step = workflow.substring(checkout, Math.min(workflow.length(), checkout + 200));
+
+        assertTrue("the release workflow must fetch the full history "
+                        + "(fetch-depth: 0), or the notes link to the wrong commit: " + step,
+                step.contains("fetch-depth: 0"));
+        assertFalse("a shallow checkout makes the changelog commit unresolvable: " + step,
+                step.contains("fetch-depth: 1"));
+    }
+
+    @Test
     public void theNotesDegradeWhenGitIsUnavailable() {
         // a release built from a tarball (no .git) must still produce the table,
         // just without the commit column

@@ -20,7 +20,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Full history, not the default single commit: the release notes look up
+      # the commit that introduced the changelog section with "git log -S", and
+      # in a one-commit clone the only candidate is the build's own commit. Every
+      # row of the change table then linked to the release commit instead of the
+      # change (and the link changed on every rebuild of the same version).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 8
         uses: actions/setup-java@v4
