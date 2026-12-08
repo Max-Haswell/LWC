@@ -66,12 +66,17 @@ public class OwnersModule extends JavaModule {
         event.setResult(Result.CANCEL);
 
         Action action = player.getAction("owners");
-        int accessPage;
+        int accessPage = 0;
 
-        try {
-            accessPage = Integer.parseInt(action.getData());
-        } catch (NumberFormatException e) {
-            accessPage = 0;
+        // hasAction() above checks a snapshot of the action names: the action
+        // itself can already be gone (another module in this dispatch, a
+        // disconnect), and the dereference used to throw an NPE out of the click
+        if (action != null) {
+            try {
+                accessPage = Integer.parseInt(action.getData());
+            } catch (NumberFormatException e) {
+                accessPage = 0;
+            }
         }
 
         // The page is 1-based and comes from the player's command line: 0, a

@@ -60,9 +60,20 @@ public class FreeModule extends JavaModule {
         Player player = event.getPlayer();
         event.setResult(Result.CANCEL);
 
-        String readonly = protection != null && protection.isEntityProtection()
-                ? lwc.resolveProtectionConfiguration((Block) null, "readonly-remove")
-                : lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-remove");
+        String readonly;
+
+        if (protection == null || protection.isEntityProtection()) {
+            readonly = lwc.resolveProtectionConfiguration((Block) null, "readonly-remove");
+        } else {
+            readonly = lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-remove");
+        }
+
+        // a null protection cannot be removed by anybody: the branches below
+        // dereference it (getBlockId(), isOwner(), getRelatedHistory())
+        if (protection == null) {
+            lwc.removeModes(player);
+            return;
+        }
 
         if (!lwc.isAdmin(player) && Boolean.parseBoolean(readonly)) {
             lwc.sendLocale(player, "protection.accessdenied");

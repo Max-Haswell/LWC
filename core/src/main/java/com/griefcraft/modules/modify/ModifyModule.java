@@ -68,23 +68,42 @@ public class ModifyModule extends JavaModule {
         Player bPlayer = event.getPlayer();
         event.setResult(Result.CANCEL);
 
-        // An entity protection has no block to read the material from
-        String readonly = protection != null && protection.isEntityProtection()
-                ? lwc.resolveProtectionConfiguration((Block) null, "readonly-modify")
-                : lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-modify");
+        // An entity protection has no block to read the material from. A null
+        // protection never reaches this event (the listener only dispatches it
+        // for a block it has a protection for), but the old condition still
+        // dereferenced it in the else branch, so the guard stays and now covers
+        // both sides.
+        String readonly;
+
+        if (protection == null || protection.isEntityProtection()) {
+            readonly = lwc.resolveProtectionConfiguration((Block) null, "readonly-modify");
+        } else {
+            readonly = lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-modify");
+        }
 
         if (!lwc.isAdmin(bPlayer) && Boolean.parseBoolean(readonly)) {
             lwc.sendLocale(player, "protection.accessdenied");
             return;
         }
 
+        // canAdminProtection() answers true for a null protection (it is the
+        // "no protection, nothing to deny" case), and the branch below then
+        // dereferences it through processRightsModifications()
+        if (protection == null) {
+            lwc.removeModes(player);
+            return;
+        }
+
         if (lwc.canAdminProtection(player.getBukkitPlayer(), protection)) {
             Action action = player.getAction("modify");
 
-            String data = action.getData();
+            // the action name list is a snapshot: the action itself can be gone
+            // by the time the module runs, and getData() answers null for the
+            // "modify" action built without data
+            String data = action != null ? action.getData() : null;
             String[] rights = new String[0];
 
-            if (data.length() > 0) {
+            if (data != null && data.length() > 0) {
                 rights = data.split(" ");
             }
 

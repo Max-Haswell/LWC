@@ -219,9 +219,14 @@ public class Protection {
     private ProtectionFinder finder;
 
     /**
-     * The block the protection is at. Saves world calls and allows better concurrency
+     * The block the protection is at. Saves world calls and allows better concurrency.
+     * <p/>
+     * Volatile because the cache is shared: the block is filled in on the main
+     * thread and read from redstone/hopper/async callers, and the coordinate
+     * setters clear it from yet another one. The clear has to be seen by the
+     * same readers that would otherwise keep using the old block.
      */
-    private Block cachedBlock;
+    private volatile Block cachedBlock;
 
     @Override
     public boolean equals(Object object) {
@@ -820,6 +825,11 @@ public class Protection {
         }
 
         this.world = world;
+        // the block is cached by coordinates: moving the protection to another
+        // world left the old Block behind and every getBlock() caller kept
+        // working on it (which is how a protection "moved" by a double chest
+        // split still read the destroyed half)
+        this.cachedBlock = null;
         this.modified = true;
     }
 
@@ -829,6 +839,7 @@ public class Protection {
         }
 
         this.x = x;
+        this.cachedBlock = null;
         this.modified = true;
     }
 
@@ -838,6 +849,7 @@ public class Protection {
         }
 
         this.y = y;
+        this.cachedBlock = null;
         this.modified = true;
     }
 
@@ -847,6 +859,7 @@ public class Protection {
         }
 
         this.z = z;
+        this.cachedBlock = null;
         this.modified = true;
     }
 

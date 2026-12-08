@@ -91,6 +91,17 @@ public class CreateModule extends JavaModule {
         PhysDB physDb = lwc.getPhysicalDatabase();
 
         Action action = player.getAction("create");
+
+        // hasAction() above is answered from a snapshot of the action names, so
+        // a module that ran earlier in this very dispatch (or the player
+        // disconnecting in between) can already have removed the action: the
+        // dereference below then threw a NullPointerException out of the click.
+        if (action == null || action.getData() == null) {
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         String actionData = action.getData();
         String[] split = actionData.split(" ");
         String protectionType = split[0].toLowerCase();

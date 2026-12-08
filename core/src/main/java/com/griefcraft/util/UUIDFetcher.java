@@ -67,7 +67,12 @@ public class UUIDFetcher implements Callable<Map<String, UUID>> {
                 String id = (String) jsonProfile.get("id");
                 String name = (String) jsonProfile.get("name");
                 UUID uuid = UUIDFetcher.toUUID(id);
-                uuidMap.put(name, uuid);
+
+                // a profile we cannot read is skipped, not stored as a null
+                // UUID (see toUUID)
+                if (uuid != null && name != null) {
+                    uuidMap.put(name, uuid);
+                }
             }
             if (rateLimiting && i != requests - 1) {
                 Thread.sleep(100L);
@@ -95,6 +100,20 @@ public class UUIDFetcher implements Callable<Map<String, UUID>> {
     }
 
     private static UUID toUUID(String id) {
+        // the id comes from the Mojang response: a truncated or missing one used
+        // to throw StringIndexOutOfBoundsException out of the whole lookup, so
+        // every name in that batch was lost
+        if (id == null || id.length() < 32) {
+            return null;
+        }
+
+        // an id that is not hexadecimal (or carries its own dashes, as some
+        // proxies answer) used to throw IllegalArgumentException here, again
+        // losing the whole batch
+        if (!id.matches("[0-9a-fA-F]{32}")) {
+            return null;
+        }
+
         return UUID.fromString(id.substring(0, 8) + "-" + id.substring(8, 12) + "-" + id.substring(12, 16) + "-" + id.substring(16, 20) + "-" + id.substring(20, 32));
     }
 

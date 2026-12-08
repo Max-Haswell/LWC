@@ -40,6 +40,7 @@ import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -72,7 +73,13 @@ public class LWCPlayer implements CommandSender {
     /**
      * The map of actions the player has
      */
-    private final Map<String, Action> actions = new HashMap<String, Action>();
+    // The wrapper is cached and shared (playerCache is a ConcurrentHashMap), so
+    // two threads can hold the same LWCPlayer: the main thread that handles the
+    // click and an async task / another plugin calling the LWC API. A plain
+    // HashMap read while another thread is resizing answers null or loops, which
+    // here means a silently dropped action (the player's /lock is gone) or a
+    // dropped mode.
+    private final Map<String, Action> actions = new ConcurrentHashMap<String, Action>();
 
     /**
      * The modes the player has, keyed by name.
@@ -85,12 +92,15 @@ public class LWCPlayer implements CommandSender {
      * items into the chest; the same happened to the "dropTransfer" mode holding
      * the target id, which then pointed at an older chest.
      */
-    private final Map<String, Mode> modes = new HashMap<String, Mode>();
+    private final Map<String, Mode> modes = new ConcurrentHashMap<String, Mode>();
 
     /**
      * The set of protections the player can access
      */
-    private final Set<Protection> accessibleProtections = new HashSet<Protection>();
+    // written by the create module and read from interaction handlers that may
+    // run off the main thread (an async redstone or plugin-triggered check)
+    private final Set<Protection> accessibleProtections =
+            Collections.newSetFromMap(new ConcurrentHashMap<Protection, Boolean>());
 
     public LWCPlayer(LWC lwc, Player player) {
         this.lwc = lwc;
@@ -223,6 +233,10 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public boolean addAction(Action action) {
+        if (action == null || action.getName() == null) {
+            return false;
+        }
+
         actions.put(action.getName(), action);
         return true;
     }
@@ -234,6 +248,13 @@ public class LWCPlayer implements CommandSender {
      * @return
      */
     public boolean removeAction(Action action) {
+        // callers pass the result of getAction() straight in (the fix module
+        // does), and that answers null when the action is already gone: the
+        // dereference threw an NPE out of a click handler
+        if (action == null || action.getName() == null) {
+            return false;
+        }
+
         actions.remove(action.getName());
         return true;
     }

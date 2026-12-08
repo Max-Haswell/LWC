@@ -1,3 +1,28 @@
+### 4.5.60
+# 4.5.60
+31-й проход: обработчики взаимодействия и команд, состояния игрока, кэш блока защиты, перестройка базы, интеграции. Найдено 16 дефектов, все исправлены. Изменений в ядре не требуется.
+
+**Обработчики взаимодействия и команд**
+* **FIX** (NPE при клике по блоку с включённым режимом создания): `CreateModule.onBlockInteract()` брал `player.getAction("create")` и сразу разыменовывал. `event.hasAction()` отвечает по **снимку** имён действий (набор собран до рассылки события), поэтому действие к моменту обработки уже может быть удалено — другим модулем в этой же рассылке, выходом игрока, `removeModes()`. Теперь `null`-действие (и данные без содержимого) аккуратно сбрасывают режимы и отменяют событие
+* **FIX** (NPE в `/lwc -owners` при клике): тот же `getAction("owners")` без проверки на `null`. Страница по умолчанию = 1 вместо падения
+* **FIX** (NPE/исключение в `/cmodify` при клике): `ModifyModule.onProtectionInteract()` веткой `else` разыменовывал `protection.getBlockId()` при `protection == null` (`canAdminProtection(null, …)` возвращает `true`, т.е. ветка «можно администрировать» выполнялась с `null` и падала в `processRightsModifications()`). Плюс `action.getData()` без проверки на `null`-действие. Добавлены guard'ы на `null`-защиту и на отсутствующее действие
+* **FIX** (`ArrayIndexOutOfBoundsException` в `/cmodify`): `LWC.processRightsModifications()` читал `arguments[0]` без проверки длины. `/cmodify` без прав (`/cmodify id:42` без остатка, пустой ввод) приходит с пустым массивом, и исключение выходило из обработчика взаимодействия/команды
+* **FIX** (NPE в `AdminForceOwner`/`FreeModule`/`FixModule`/`BaseFlagModule`): те же два класса дефектов — `getAction(...)` без проверки на `null`, а также `protection == null` перед `protection.getBlock()`/`getBlockId()`/`isOwner()`. В `FixModule` дополнительно падало `block.getType().toString()` на блоке мода без `Material` — теперь в сообщение идёт числовой id
+* **FIX** (NPE при `/lwc mode`, `/lwc flag` из консоли): `PersistModule`, `NoSpamModule`, `DropTransferModule` и `BaseFlagModule` вызывали `lwc.wrapPlayer(sender)` и сразу `player.hasMode(...)`/`getName()`. Для консоли и командного блока `wrapPlayer()` документированно возвращает `null` — команда валила NPE вместо «только для игроков»
+* **FIX** (`removeAction(null)`, `addAction(null)`): `LWCPlayer.removeAction()` разыменовывал аргумент, а `FixModule` вызывает его ровно как `removeAction(getAction("fix"))` — при уже удалённом действии это NPE из обработчика клика. `addAction()` без имени клал действие под `null`-ключ, откуда его никто не достанет
+
+**Состояния и кэши игрока**
+* **FIX** (потеря действий и режимов между потоками): `LWCPlayer.actions`/`modes` (и `accessibleProtections`) были обычными `HashMap`/`HashSet`, тогда как сам `LWCPlayer` раздаётся через `ConcurrentHashMap`-кэш: главный поток и асинхронная задача/другой плагин держат один объект. Чтение во время resize отвечает `null` — только что выданное `/lock` или режим тихо исчезает. Все три коллекции переведены на `ConcurrentHashMap` (`Collections.newSetFromMap`)
+* **FIX** (устаревший блок в кэше защиты): `Protection.cachedBlock` кэшировался навсегда, а координаты защиты меняются при жизни объекта — при разрушении одной половины двойного сундука защита переносится на уцелевшую (`LWCBlockListener:203`), это же делают перестройка базы и API. Все `getBlock()` после переноса возвращали **старый** блок; теперь `setX/setY/setZ/setWorld` сбрасывают кэш. Поле объявлено `volatile`: пишется на главном потоке, читается из redstone/async вызовов
+
+**Перестройка базы и интеграции**
+* **FIX** (`NaN% conversion ratio`): `AdminRebuild` делил на `created + failed` без проверки — на пустой истории (свежая база) `/lwc admin rebuild confirm` заканчивался строкой «NaN% conversion ratio». Расчёт вынесен в `conversionRatio()`
+* **FIX** (ложный «Registered N blocks»): `WorldGuard.protectregion` считал блок зарегистрированным независимо от результата `registerProtection()`, которая возвращает `null`, если строку не удалось прочитать сразу после `INSERT` — админ видел успех при частично незащищённом регионе
+* **FIX** (NPE в `Towny.onAccessRequest`): `town.getMayor().getName()` — у города без мэра (расформированный/недосозданный) `getMayor()` равен `null`. Исключение ловилось тем же `try`, поэтому права `TOWN` просто молча не применялись
+* **FIX** (`StringIndexOutOfBoundsException` в `UUIDFetcher`): `toUUID()` резал id профиля пятью `substring()` без проверки длины; обрезанный/пустой id обрывал весь пакет имён, а не только сломанную запись. Теперь проверяются длина и формат (`[0-9a-fA-F]{32}`), нечитаемый профиль пропускается
+
+**Тесты:** `RebuildRatioTest` (5), `LWCPlayerActionsTest` (9), `ProtectionBlockCacheTest` (6), `UUIDFetcherTest` (2) → всего **341/341**. `-Xlint:all` — 181 предупреждение (плюс одно в `FixModule` из-за `getTypeId()`), 0 ошибок; `verify-haswellcore.sh` — 250 классов, 987 ссылок, 244/250 загружено (6 OPTIONAL интеграций), 27 обработчиков, 0 несвязанных; модуль economy собирается без ошибок.
+
 ### 4.5.59
 # 4.5.59
 30-й проход: полный повторный обход плагина — команды админа, миграция БД, загрузчик модулей, флаги, интеграции, локали, версия. Найдено 13 дефектов, все исправлены. Изменений в ядре не требуется.

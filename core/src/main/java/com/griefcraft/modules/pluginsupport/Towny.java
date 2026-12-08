@@ -130,8 +130,16 @@ public class Towny extends JavaModule {
                     event.setAccess(Permission.Access.PLAYER);
                 }
 
-                // If they're the major, let them admin the protection
-                if (town.getMayor().getName().equalsIgnoreCase(player.getName())) {
+                // If they're the major, let them admin the protection.
+                // getMayor() answers null for a town without a mayor (a
+                // disbanded or half-created town), and the dereference threw an
+                // NPE - inside the try, so the whole permission was skipped and
+                // the comment below never applied
+                // (kept as plain null checks on each getter so no extra Towny
+                // type has to be imported into the core module)
+                if (town.getMayor() != null && town.getMayor().getName() != null
+                        && player.getName() != null
+                        && town.getMayor().getName().equalsIgnoreCase(player.getName())) {
                     event.setAccess(Permission.Access.ADMIN);
                 }
             } catch (Exception e) {

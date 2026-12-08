@@ -54,6 +54,14 @@ public class FixModule extends JavaModule {
         LWC lwc = event.getLWC();
         LWCPlayer player = lwc.wrapPlayer(event.getPlayer());
         Protection protection = event.getProtection();
+
+        // the action can be gone (see CreateModule) and a null protection has
+        // no block at all
+        if (protection == null) {
+            lwc.removeModes(player);
+            return;
+        }
+
         Block block = protection.getBlock();
 
         if (!lwc.canAdminProtection(event.getPlayer(), protection)) {
@@ -68,7 +76,12 @@ public class FixModule extends JavaModule {
         // Should we fix orientation?
         if (DoubleChestMatcher.PROTECTABLES_CHESTS.contains(block.getType()) || block.getType() == Material.FURNACE || block.getType() == Material.DISPENSER) {
             lwc.adjustChestDirection(block, event.getEvent().getBlockFace());
-            lwc.sendLocale(player, "lwc.fix.fixed", "block", block.getType().toString().toLowerCase());
+            // a modded block has no Material, and toString() on null threw out
+            // of the click right after the fix was applied
+            Material material = block.getType();
+            String name = material != null ? material.toString().toLowerCase() : String.valueOf(block.getTypeId());
+
+            lwc.sendLocale(player, "lwc.fix.fixed", "block", name);
             player.removeAction(player.getAction("fix"));
         }
     }

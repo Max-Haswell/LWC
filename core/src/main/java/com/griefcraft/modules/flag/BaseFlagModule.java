@@ -67,7 +67,8 @@ public class BaseFlagModule extends JavaModule {
         // NullPointerException / StringIndexOutOfBoundsException out of the
         // interaction handler - after the event result had already been set to
         // CANCEL, i.e. as an internal error on every click.
-        String data = action.getData();
+        // the action itself can be gone even though hasAction() saw the name
+        String data = action != null ? action.getData() : null;
 
         if (data == null || data.length() < 2) {
             lwc.sendLocale(player, "protection.internalerror", "id", "flg");
@@ -137,6 +138,14 @@ public class BaseFlagModule extends JavaModule {
         }
 
         LWCPlayer player = lwc.wrapPlayer(sender);
+
+        // wrapPlayer() answers null for the console (and a command block):
+        // "/lwc mode ..." from the console used to throw an NPE out of the
+        // dispatch instead of simply doing nothing
+        if (player == null) {
+            return;
+        }
+
         String flagName = args[0];
         String type = args[1].toLowerCase();
         String internalType; // + or -

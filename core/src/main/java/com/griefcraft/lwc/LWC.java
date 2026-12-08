@@ -2278,6 +2278,14 @@ public class LWC {
      * @param arguments
      */
     public void processRightsModifications(CommandSender sender, Protection protection, String... arguments) {
+        // "/cmodify" with no rights after it arrives as an empty argument array,
+        // and arguments[0] then threw ArrayIndexOutOfBoundsException out of the
+        // interaction handler (the create module passes the rights it read off
+        // the command, which can be empty as well)
+        if (arguments == null || arguments.length == 0) {
+            return;
+        }
+
         // Does it match a protection type?
         try {
             Protection.Type protectionType = Protection.Type.matchType(arguments[0]);

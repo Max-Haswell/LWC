@@ -59,7 +59,17 @@ public class AdminForceOwner extends JavaModule {
         LWCPlayer player = lwc.wrapPlayer(event.getPlayer());
 
         Action action = player.getAction("forceowner");
-        String newOwner = action.getData();
+
+        // the action name list is a snapshot and the action itself can be gone;
+        // getData() is also null for an action created without any
+        String newOwner = action != null ? action.getData() : null;
+
+        if (protection == null || newOwner == null || newOwner.trim().isEmpty()) {
+            lwc.sendLocale(player, "protection.internalerror", "id", "fown");
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
 
         protection.setOwner(newOwner);
         protection.save();

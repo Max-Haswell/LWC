@@ -204,9 +204,16 @@ public class WorldGuard extends JavaModule {
                         }
 
                         // Protect it!
-                        lwc.getPhysicalDatabase().registerProtection(block.getTypeId(), Protection.Type.PRIVATE, world.getName(),
+                        // registerProtection() answers null when the row cannot
+                        // be read back right after the INSERT; counting it
+                        // anyway told the admin a region was protected while
+                        // part of it was not
+                        Protection protection = lwc.getPhysicalDatabase().registerProtection(block.getTypeId(), Protection.Type.PRIVATE, world.getName(),
                                 ownerName, "", x, y, z);
-                        registered ++;
+
+                        if (protection != null) {
+                            registered ++;
+                        }
                     }
                 }
             }

@@ -58,6 +58,14 @@ public class PersistModule extends JavaModule {
         }
 
         LWCPlayer player = lwc.wrapPlayer(sender);
+
+        // wrapPlayer() answers null for the console (and a command block):
+        // "/lwc mode ..." from the console used to throw an NPE out of the
+        // dispatch instead of simply doing nothing
+        if (player == null) {
+            return;
+        }
+
         String mode = args[0].toLowerCase();
 
         if (!mode.equals("persist")) {

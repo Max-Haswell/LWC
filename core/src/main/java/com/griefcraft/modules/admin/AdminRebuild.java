@@ -165,11 +165,29 @@ public class AdminRebuild extends JavaModule {
             lwc.getProtectionCache().clear();
         }
 
-        int total = created + failed; // the total amount of history objects operated on
         long runningTime = System.currentTimeMillis() - start;
         int runningTimeSeconds = (int) runningTime / 1000;
-        float ratio = ((float) created / (total)) * 100;
+
+        float ratio = conversionRatio(created, failed);
         sender.sendMessage(String.format("LWC rebuild complete (%ds). %.2f%% conversion ratio; %d success and %d failures", runningTimeSeconds, ratio, created, failed));
+    }
+
+    /**
+     * The percentage of history objects that were turned back into protections.
+     * <p/>
+     * An active but empty history made the total 0, and 0.0f / 0 is NaN: the
+     * command ended with "NaN% conversion ratio" instead of a number - and now
+     * that the history list can legitimately be empty (a fresh database) that
+     * was the first thing an admin saw.
+     *
+     * @param created how many protections were created
+     * @param failed  how many history objects could not be converted
+     * @return the ratio in percent, 0 when nothing was operated on (never NaN)
+     */
+    static float conversionRatio(int created, int failed) {
+        int total = created + failed;
+
+        return total > 0 ? ((float) created / total) * 100 : 0.0f;
     }
 
     /**
