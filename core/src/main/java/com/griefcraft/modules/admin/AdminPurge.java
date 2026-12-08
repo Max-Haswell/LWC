@@ -62,8 +62,14 @@ public class AdminPurge extends JavaModule {
             return;
         }
 
-        boolean shouldRemoveBlocks = args[1].endsWith("remove");
-        String players = StringUtil.join(args, shouldRemoveBlocks ? 2 : 1);
+        // the documented form is "/lwc admin purge <Players> [remove]": the
+        // flag can be at the end, after the names. Only args[1] was checked, so
+        // "/lwc admin purge bob remove" purged a player literally called
+        // "remove" (i.e. nobody) while bob kept his protections.
+        int removeIndex = StringUtil.indexOfFlag(args, 1, "remove");
+        boolean shouldRemoveBlocks = removeIndex >= 0;
+
+        String players = StringUtil.join(StringUtil.removeIndex(args, removeIndex), 1);
 
         for (String toRemove : players.split(" ")) {
             // the check lives in LWC as well; keeping it here means the admin

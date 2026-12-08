@@ -179,6 +179,94 @@ public class StringUtil {
     }
 
     /**
+     * Find a flag token anywhere in an argument array, not just at the front.
+     * <p/>
+     * The admin commands document their extra option at the <b>end</b>
+     * (<code>/lwc admin purge &lt;players&gt; [remove]</code>,
+     * <code>/lwc admin expire &lt;time&gt; [remove]</code>), but every reader
+     * looked at <code>args[1]</code> only. "/lwc admin purge bob remove" then
+     * took "remove" for a player name and purged nobody, while
+     * "/lwc admin expire 2 weeks remove" only worked because parseTime() skips
+     * the words it does not understand.
+     *
+     * @param args   the arguments
+     * @param offset index to start looking at
+     * @param flag   the flag, with or without a leading dash
+     * @return the index of the flag, or -1
+     */
+    public static int indexOfFlag(String[] args, int offset, String flag) {
+        if (args == null || flag == null) {
+            return -1;
+        }
+
+        for (int index = Math.max(0, offset); index < args.length; index++) {
+            if (hasFlag(args[index], flag)) {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * Match a value against the constants of an enum, ignoring case.
+     * <p/>
+     * {@code Enum.valueOf()} throws {@link IllegalArgumentException} for a
+     * value it does not know - and every value that reaches the enum lookups in
+     * this plugin comes from a config file or a permission node, i.e. from text
+     * an owner can mistype. That exception is not caught by the surrounding
+     * "expected a number" handlers, so one bad word in iconomy.yml escaped the
+     * protection registration handler as an internal error.
+     *
+     * @param type  the enum class
+     * @param value the text to match, may be null
+     * @param <E>   the enum type
+     * @return the matching constant, or null
+     */
+    public static <E extends Enum<E>> E parseEnum(Class<E> type, String value) {
+        if (type == null || value == null) {
+            return null;
+        }
+
+        String name = value.trim();
+
+        if (name.isEmpty()) {
+            return null;
+        }
+
+        for (E constant : type.getEnumConstants()) {
+            if (constant.name().equalsIgnoreCase(name)) {
+                return constant;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Copy an argument array without the entry at the given index.
+     *
+     * @param args  the arguments
+     * @param index the index to leave out, -1 for "none"
+     * @return a new array; the input is never modified
+     */
+    public static String[] removeIndex(String[] args, int index) {
+        if (args == null) {
+            return new String[0];
+        }
+
+        if (index < 0 || index >= args.length) {
+            return args.clone();
+        }
+
+        String[] copy = new String[args.length - 1];
+        System.arraycopy(args, 0, copy, 0, index);
+        System.arraycopy(args, index + 1, copy, index, args.length - index - 1);
+
+        return copy;
+    }
+
+    /**
      * Join an array into a String, where the array values are delimited by spaces.
      *
      * @param arr

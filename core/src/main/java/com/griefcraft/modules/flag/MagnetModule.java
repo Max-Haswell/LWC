@@ -182,9 +182,16 @@ public class MagnetModule extends JavaModule {
                 try {
                     remaining = lwc.depositItems(block, itemStack);
                 } catch (Exception e) {
-                    lwc.log("Exception occurred while depositing into the block: " + block.toString());
-                    e.printStackTrace();
-                    return;
+                    // block can be null here: the magnet block's world can be
+                    // unloaded between the sweep that queued this node and the
+                    // drain below (getBlock() answers null then), and
+                    // block.toString() in the log line threw a second NPE that
+                    // ended the whole sweep. A queue of items also means one bad
+                    // entry must not abort the rest - continue, not return.
+                    lwc.log("Exception occurred while depositing into the block "
+                            + (block == null ? "of a protection in an unloaded world" : block.toString())
+                            + ": " + e.getMessage());
+                    continue;
                 }
 
                 // we cancelled the item drop for some reason

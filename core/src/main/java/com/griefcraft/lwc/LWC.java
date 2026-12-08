@@ -728,9 +728,13 @@ public class LWC {
         // destroy the modules
         moduleLoader.shutdown();
 
-        log("Flushing protection updates (" + databaseThread.size() + ")");
-
+        // the thread is checked before it is used: load() can fail before it is
+        // created (a database that cannot be opened), and destruct() is then
+        // still called from onDisable() - the size() dereference turned the
+        // shutdown into a NullPointerException and left the database open.
         if (databaseThread != null) {
+            log("Flushing protection updates (" + databaseThread.size() + ")");
+
             databaseThread.stop();
             databaseThread = null;
         }
@@ -2581,7 +2585,33 @@ public class LWC {
      * @return the plugin version
      */
     public double getVersion() {
-        return Double.parseDouble(plugin.getDescription().getVersion());
+        // "4.5.59" parses, "4.5.59-beta1" does not: the version comes from the
+        // plugin description, i.e. from the pom at build time, so a suffix turns
+        // this into a NumberFormatException for every API caller. Read the
+        // leading number and answer 0 when there is none.
+        String version = plugin.getDescription().getVersion();
+
+        if (version == null) {
+            return 0;
+        }
+
+        try {
+            return Double.parseDouble(version.trim());
+        } catch (NumberFormatException e) {
+            // fall through to the prefix scan
+        }
+
+        // the longest numeric prefix that parses (e.g "4.5.59" out of
+        // "4.5.59-beta1")
+        for (int end = version.length(); end > 0; end--) {
+            try {
+                return Double.parseDouble(version.substring(0, end).trim());
+            } catch (NumberFormatException e) {
+                // keep shortening
+            }
+        }
+
+        return 0;
     }
 
     /**

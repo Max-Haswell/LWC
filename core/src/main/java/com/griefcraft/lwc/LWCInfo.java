@@ -43,8 +43,23 @@ public class LWCInfo {
      * @param version
      */
     public static void setVersion(String version) {
+        // getImplementationVersion() is null whenever the plugin is not loaded
+        // from a jar with a manifest version (a dev server running the classes,
+        // some shading setups). Concatenating it produced "4.5.59 null", and the
+        // constructor of Version dereferences the string, so a null "version"
+        // argument threw a NullPointerException during onEnable().
         String implementationVersion = LWCPlugin.class.getPackage().getImplementationVersion();
-        FULL_VERSION = new Version(version + " " + implementationVersion);
+
+        if (version == null || version.trim().isEmpty()) {
+            version = "0.0.0";
+        }
+
+        if (implementationVersion != null && !implementationVersion.trim().isEmpty()
+                && !implementationVersion.trim().equals(version.trim())) {
+            FULL_VERSION = new Version(version.trim() + " " + implementationVersion.trim());
+        } else {
+            FULL_VERSION = new Version(version.trim());
+        }
     }
 
 }

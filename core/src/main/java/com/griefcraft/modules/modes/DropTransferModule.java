@@ -229,6 +229,12 @@ public class DropTransferModule extends JavaModule {
             return;
         }
 
+        // the event carries the live instance; the "lwc" field is only set by
+        // load(), so this handler threw a NullPointerException on any server
+        // where it ran while the field was still null (a module list that was
+        // registered but not loaded yet, e.g. right after a reload)
+        LWC lwc = event.getLWC();
+
         lwc.sendLocale(player, "protection.interact.dropxfer.notprotected");
         lwc.removeModes(player);
     }

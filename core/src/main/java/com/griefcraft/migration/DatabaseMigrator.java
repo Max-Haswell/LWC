@@ -66,8 +66,16 @@ public class DatabaseMigrator {
                 }
 
                 toDatabase.getConnection().commit();
-                if (expectedProtections != (protectionCount = fromDatabase.getProtectionCount())) {
-                    logger.info("Weird, only " + protectionCount + " protections are in the database? Continuing...");
+
+                // the number to check is the one in the TARGET database: the
+                // source is only read from and cannot change here, so comparing
+                // against it compared a value with itself and the warning below
+                // could never fire. A conversion that dropped rows therefore
+                // looked perfectly successful.
+                int converted = toDatabase.getProtectionCount();
+
+                if (expectedProtections != converted) {
+                    logger.info("Weird, only " + converted + " protections are in the database? Continuing...");
                 }
             }
 
@@ -90,7 +98,6 @@ public class DatabaseMigrator {
                 toDatabase.getConnection().commit();
             }
 
-            fromDatabase.getConnection().close();
             success = true;
         } catch (Exception e) {
             e.printStackTrace();
@@ -102,6 +109,18 @@ public class DatabaseMigrator {
                 // the connection may be the thing that failed
             }
         } finally {
+            // the source connection is closed here, not on the happy path: it is
+            // a database the caller is done with (its file is renamed right
+            // after a successful conversion), and leaving it open on the error
+            // path leaked one connection per failed conversion.
+            if (fromDatabase != null) {
+                try {
+                    fromDatabase.getConnection().close();
+                } catch (Exception e) {
+                    // already closed, or never opened: nothing left to release
+                }
+            }
+
             // autoCommit has to go back on even when the conversion failed:
             // it is the live connection, and DatabaseThread flushes by toggling
             // it. Leaving it off here silently stopped every later write from

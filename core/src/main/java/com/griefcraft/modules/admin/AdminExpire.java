@@ -63,8 +63,16 @@ public class AdminExpire extends JavaModule {
             return;
         }
 
-        boolean shouldRemoveBlocks = args[1].endsWith("remove");
-        String toParse = StringUtil.join(args, shouldRemoveBlocks ? 2 : 1);
+        // "remove" is documented at the END of the command
+        // (/lwc admin expire 2 weeks remove). Only args[1] was inspected, so
+        // the documented form parsed "2 weeks remove" - parseTime() skips the
+        // word it does not know, which hid the defect - and the block removal
+        // never happened. Strip the flag wherever it is.
+        int removeIndex = StringUtil.indexOfFlag(args, 1, "remove");
+        boolean shouldRemoveBlocks = removeIndex >= 0;
+
+        String[] timeArgs = StringUtil.removeIndex(args, removeIndex);
+        String toParse = StringUtil.join(timeArgs, 1);
         long time = TimeUtil.parseTime(toParse);
 
         if (time == 0L) {

@@ -140,6 +140,12 @@ public class WorldGuard extends JavaModule {
         // get the region manager for the world
         RegionManager regionManager = regions.get(world);
 
+        // a world WorldGuard does not manage has no region manager at all
+        if (regionManager == null) {
+            sender.sendMessage(Colors.Red + "WorldGuard does not manage the world: " + world.getName());
+            return;
+        }
+
         // try and get the region
         ProtectedRegion region = regionManager.getRegion(regionName);
 
@@ -321,6 +327,22 @@ public class WorldGuard extends JavaModule {
         // Load the region manager for the world
         GlobalRegionManager globalRegionManager = worldGuard.getGlobalRegionManager();
         RegionManager regionManager = globalRegionManager.get(block.getWorld());
+
+        // WorldGuard answers null for a world it does not manage (a world
+        // created after WorldGuard started, or one excluded in its config).
+        // Dereferencing it threw a NullPointerException out of the registration
+        // handler, which ModuleLoader rethrows as a ModuleException: the player
+        // got an internal error and the protection was never created. A world
+        // WorldGuard has no opinion about is a world with no regions, i.e. the
+        // "outside of any region" case below.
+        if (regionManager == null) {
+            if (!configuration.getBoolean("worldguard.allowProtectionsOutsideRegions", true)) {
+                lwc.sendLocale(player, "lwc.worldguard.notallowed");
+                event.setCancelled(true);
+            }
+
+            return;
+        }
 
         // Are we enforcing building?
         if (configuration.getBoolean("worldguard.requireBuildRights", true)) {

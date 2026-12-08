@@ -373,7 +373,22 @@ public class ModuleLoader {
      * @todo broadcast UNLOAD
      */
     public void shutdown() {
-        pluginModules.clear();
+        synchronized (pluginModules) {
+            pluginModules.clear();
+
+            // the dispatch cache holds the module objects themselves. Clearing
+            // only the per-plugin map left every module reachable and - worse -
+            // still dispatched to: dispatchEvent() iterates fastModuleCache, so a
+            // torn down LWC (a reload, a disable/enable cycle) answered events
+            // through the modules of the previous instance, with its closed
+            // database and its stale cache. The override cache goes with them,
+            // it is keyed by class name and was never invalidated either.
+            for (List<Module> modules : fastModuleCache.values()) {
+                modules.clear();
+            }
+
+            overrideCache.clear();
+        }
     }
 
     /**
@@ -384,8 +399,16 @@ public class ModuleLoader {
         synchronized (pluginModules) {
             Map<Plugin, List<MetaData>> newMap = new LinkedHashMap<Plugin, List<MetaData>>();
 
-            // Add LWC
-            newMap.put(lwc.getPlugin(), pluginModules.get(lwc.getPlugin()));
+            // Add LWC. get() answers null when nothing was ever registered for
+            // the plugin (an LWC that failed early, or registerModule() called
+            // with a different plugin object); putting that null into the map
+            // made the loop below dereference it, i.e. the whole module list was
+            // never loaded and every event was dispatched to nothing.
+            List<MetaData> own = pluginModules.get(lwc.getPlugin());
+
+            if (own != null) {
+                newMap.put(lwc.getPlugin(), own);
+            }
 
             // Add the rest
             newMap.putAll(pluginModules);
@@ -398,8 +421,12 @@ public class ModuleLoader {
         }
 
         for (List<MetaData> modules : pluginModules.values()) {
+            if (modules == null) {
+                continue;
+            }
+
             for (MetaData metaData : modules) {
-                if (!metaData.isLoaded()) {
+                if (metaData != null && !metaData.isLoaded()) {
                     metaData.getModule().load(lwc);
                     metaData.trigger();
                 }
@@ -414,8 +441,19 @@ public class ModuleLoader {
      * @return
      */
     public Module getModule(Class<? extends Module> clazz) {
+        // called from the /lwc setup commands, which then cast and dereference
+        // the answer: walking a null list (see loadAll()) or a null entry used
+        // to throw out of the command instead of answering "not registered"
         for (List<MetaData> modules : pluginModules.values()) {
+            if (modules == null) {
+                continue;
+            }
+
             for (MetaData metaData : modules) {
+                if (metaData == null || metaData.getModule() == null) {
+                    continue;
+                }
+
                 Module module = metaData.getModule();
 
                 if (module.getClass() == clazz) {
@@ -444,7 +482,9 @@ public class ModuleLoader {
         int count = 0;
 
         for (List<MetaData> modules : pluginModules.values()) {
-            count += modules.size();
+            if (modules != null) {
+                count += modules.size();
+            }
         }
 
         return count;
@@ -457,6 +497,13 @@ public class ModuleLoader {
      * @param module
      */
     public void registerModule(Plugin plugin, Module module) {
+        if (module == null) {
+            // a null module has no class to reflect on: registerFastCache()
+            // dereferenced it below and the exception climbed out of whichever
+            // plugin was registering, i.e. out of LWC's own startup
+            return;
+        }
+
         // look the list up for every plugin, including the null key: LWC
         // registers its own core modules under `plugin`, but a module registered
         // with a null key before that used to be dropped on the floor

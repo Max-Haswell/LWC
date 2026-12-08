@@ -37,7 +37,18 @@ public class LocaleUtil {
      * @return
      */
     public static String iso639ToEnglish(String iso639) {
-        String cmp = iso639.toLowerCase();
+        // the code comes from a config value / a plugin's locale, and can be
+        // missing. toLowerCase() on it threw a NullPointerException out of
+        // whatever asked for the language name.
+        if (iso639 == null) {
+            return "English";
+        }
+
+        String cmp = iso639.trim().toLowerCase();
+
+        if (cmp.isEmpty()) {
+            return "English";
+        }
 
         if (cmp.equals("cz")) {
             return "Czech";

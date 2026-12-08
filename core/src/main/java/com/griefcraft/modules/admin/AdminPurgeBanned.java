@@ -31,6 +31,7 @@ package com.griefcraft.modules.admin;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.util.StringUtil;
 import org.bukkit.command.CommandSender;
 
 import java.io.BufferedReader;
@@ -64,7 +65,8 @@ public class AdminPurgeBanned extends JavaModule {
         // we have the right command
         event.setCancelled(true);
 
-        boolean shouldRemoveBlocks = args.length > 1 && args[1].endsWith("remove");
+        // same as /lwc admin purge: the flag can sit anywhere after the command
+        boolean shouldRemoveBlocks = StringUtil.indexOfFlag(args, 1, "remove") >= 0;
         List<String> players = loadBannedPlayers();
 
         for (String toRemove : players) {

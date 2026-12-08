@@ -53,7 +53,6 @@ public class BaseFlagModule extends JavaModule {
         LWCPlayer player = lwc.wrapPlayer(event.getPlayer());
 
         Action action = player.getAction("flag");
-        String data = action.getData();
         event.setResult(Result.CANCEL);
 
         if (!event.canAdmin()) {
@@ -61,7 +60,22 @@ public class BaseFlagModule extends JavaModule {
             return;
         }
 
-        boolean shouldAdd = data.substring(0, 1).equals("+");
+        // The action is created by onCommand() with data "<+|-><flag>", but the
+        // player can also reach this with an action that carries no data at all
+        // (an action put there by another plugin, or an "/lwc flag" that was
+        // cancelled halfway). substring() on null/"" then threw
+        // NullPointerException / StringIndexOutOfBoundsException out of the
+        // interaction handler - after the event result had already been set to
+        // CANCEL, i.e. as an internal error on every click.
+        String data = action.getData();
+
+        if (data == null || data.length() < 2) {
+            lwc.sendLocale(player, "protection.internalerror", "id", "flg");
+            lwc.removeModes(player);
+            return;
+        }
+
+        boolean shouldAdd = data.charAt(0) == '+';
         String flagName = data.substring(1);
 
         Flag.Type type = null;

@@ -41,6 +41,7 @@ import com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent;
 import com.griefcraft.scripting.event.LWCProtectionRemovePostEvent;
 import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.util.Colors;
+import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.config.Configuration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -424,8 +425,22 @@ public class EconomyModule extends JavaModule {
                 if (discountedProtections > 0) {
                     int currentProtections = 0;
 
-                    // Match the discount type
-                    DiscountType discountType = DiscountType.valueOf(resolveValue(player, "discount.type").toUpperCase());
+                    // Match the discount type. The value comes from iconomy.yml
+                    // and from a permission node, i.e. from text an owner can
+                    // mistype - and it is empty whenever the discount section
+                    // only sets "active"/"amount". valueOf() then threw
+                    // IllegalArgumentException, which is NOT a
+                    // NumberFormatException: it escaped the catch below, out of
+                    // onRegisterProtection(), where ModuleLoader rethrows it as a
+                    // ModuleException - the player saw an internal error and the
+                    // protection was never registered.
+                    DiscountType discountType = discountType(resolveValue(player, "discount.type"));
+
+                    if (discountType == null) {
+                        // no usable type: fall back to the default, TOTAL, which
+                        // is also what the configuration documents
+                        discountType = DiscountType.TOTAL;
+                    }
 
                     // The unique id of the discount, by default they are shared between discounts if not set
                     String discountId = resolveValue(player, "discount.id");
@@ -604,6 +619,25 @@ public class EconomyModule extends JavaModule {
         
         cache.put(cacheKey, Double.toString(value));
         return value;
+    }
+
+    /**
+     * Resolve the configured discount type.
+     * <p/>
+     * {@code DiscountType.valueOf()} assumes its argument is an enum constant,
+     * but the value is free text out of iconomy.yml and out of a permission
+     * node. An empty (or misspelled) one threw IllegalArgumentException - not a
+     * NumberFormatException - which escaped the catch in the registration
+     * handler, so ModuleLoader reported an internal error and the player's
+     * protection was never registered.
+     *
+     * @param value the configured value, may be null or empty
+     * @return the matching type, never null (falls back to the default, TOTAL)
+     */
+    private static DiscountType discountType(String value) {
+        DiscountType type = StringUtil.parseEnum(DiscountType.class, value);
+
+        return type != null ? type : DiscountType.TOTAL;
     }
 
     /**
