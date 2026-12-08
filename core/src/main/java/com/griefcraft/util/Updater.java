@@ -30,6 +30,9 @@ package com.griefcraft.util;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.lwc.LWCInfo;
+import com.griefcraft.lwc.MessageParser;
+import com.griefcraft.util.Colors;
+import com.griefcraft.util.StringUtil;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -121,9 +124,100 @@ public class Updater {
         }
 
         if (latest.newerThan(local)) {
-            lwc.log("A new LWC release is available: v" + latest + " (you are running v" + local + ").");
-            lwc.log("Download it here: " + RELEASES_URL);
+            // The console line follows core.locale, the same setting every other
+            // LWC message follows. It used to be a hardcoded English string, so
+            // a server configured for Russian (core.locale: ru) still printed
+            // this one line in English and looked half-translated. The language
+            // keys are read here rather than through sendLocale() because the
+            // update check runs on an async task before (or without) any command
+            // sender, and because console messages have no colors to render.
+            lwc.log(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.available",
+                    "A new LWC release is available: v%latest% (you are running v%current%).",
+                    "latest", latest, "current", local));
+            lwc.log(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.download",
+                    "Download it here: %url%", "url", RELEASES_URL));
         }
+    }
+
+    /**
+     * Render one update notice in the configured locale.
+     * <p/>
+     * Falls back to the given English text when the locale has no such key (an
+     * older or partial language file) or the parser is not available yet, so the
+     * notice is never lost. Color markers are stripped because the text goes to
+     * the console, where a section sign would be printed literally, and the
+     * multi-line layout of a properties value is collapsed into one line.
+     *
+     * @param parser  the message parser, may be null
+     * @param key     the locale key, e.g. "protection.update.available"
+     * @param english the English text, used as the fallback
+     * @param binds   key/value pairs for {@code %key%} placeholders
+     * @return the text to log, never null
+     */
+    static String renderUpdateNotice(MessageParser parser, String key, String english, Object... binds) {
+        String message = null;
+
+        if (parser != null) {
+            try {
+                message = parser.parseMessage(key, binds);
+            } catch (RuntimeException e) {
+                // a half-loaded locale must not break the update notice
+                message = null;
+            }
+        }
+
+        if (message == null || message.trim().isEmpty()) {
+            message = english;
+
+            for (int index = 0; index + 1 < binds.length; index += 2) {
+                if (binds[index] == null) {
+                    continue;
+                }
+
+                message = StringUtil.fastReplace(message, "%" + binds[index] + "%",
+                        binds[index + 1] == null ? "" : binds[index + 1].toString());
+            }
+
+            // the English fallback is a plain string; a color marker may still be
+            // in it on an old locale file
+            for (String marker : Colors.localeColors.keySet()) {
+                message = StringUtil.fastReplace(message, marker, "");
+            }
+        }
+
+        message = stripConsoleColors(message);
+
+        // localized values are written across several properties lines
+        message = message.replace("\r", " ").replace("\n", " ").replaceAll(" +", " ").trim();
+
+        return message;
+    }
+
+    /**
+     * Drop Minecraft section-sign color codes ({@code §a}) from a console line.
+     *
+     * @param message the text, may be null
+     * @return the text with the codes removed
+     */
+    private static String stripConsoleColors(String message) {
+        if (message == null || message.indexOf('\u00A7') < 0) {
+            return message;
+        }
+
+        StringBuilder builder = new StringBuilder(message.length());
+
+        for (int index = 0; index < message.length(); index++) {
+            char current = message.charAt(index);
+
+            if (current == '\u00A7' && index + 1 < message.length()) {
+                index++;
+                continue;
+            }
+
+            builder.append(current);
+        }
+
+        return builder.toString();
     }
 
     /**
