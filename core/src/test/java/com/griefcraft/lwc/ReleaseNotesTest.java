@@ -52,21 +52,55 @@ public class ReleaseNotesTest {
     }
 
     @Test
-    public void theInstallStepsAreAllThere() {
+    public void aRuleSeparatesTheTableFromTheInstallation() {
+        // GitHub draws no line of its own between a table and the next heading:
+        // without an explicit rule the "## Установка" heading sat directly under
+        // the table and read as its last row
         String workflow = source(".github/workflows/release.yml");
 
-        // the escaped backticks of the generated markdown, as the shell sees them
-        String plugins = "\\`plugins/\\`";
+        assertTrue("the release body has no horizontal rule before the install half: " + workflow,
+                workflow.contains("echo \"---\""));
 
-        assertTrue("the release body no longer says where the jar goes: " + workflow,
-                workflow.contains("Положите файл в папку " + plugins));
-        assertTrue(workflow.contains("Скачайте " + plugins.replace("plugins/", "LWC-v${version}.jar")));
-        assertTrue(workflow.contains("Перезапустите сервер."));
+        int rule = workflow.indexOf("echo \"---\"");
+        int table = workflow.indexOf("tools/release-notes.sh \"$version\"");
+        int install = workflow.indexOf("## Установка");
 
-        // numbered, or GitHub renders them as one paragraph of prose
-        assertTrue(workflow.contains("1. Скачайте"));
-        assertTrue(workflow.contains("2. Положите"));
-        assertTrue(workflow.contains("3. Перезапустите"));
+        assertTrue("the rule belongs under the table", table < rule);
+        assertTrue("the rule belongs above the install heading", rule < install);
+
+        // and it must be its own paragraph, or markdown renders it as a "---" line
+        assertTrue("the rule needs a blank line on each side", workflow.contains("echo \"---\""));
+        assertFalse("a setext underline would turn the table into a heading",
+                workflow.contains("echo \"===\""));
+    }
+
+    @Test
+    public void theInstallStepsAreTheFourOnTheReleasePage() {
+        // the four lines the release page shows, in this order. Downloading the
+        // jar, dropping it into plugins/, removing the build that is already
+        // there - the step people skip, and then wonder why the server still
+        // runs the old version - and a restart.
+        String workflow = source(".github/workflows/release.yml");
+
+        String[] steps = {
+                "1. Скачайте \\`LWC-v${version}.jar\\`.",
+                "2. Положите файл в папку \\`plugins/\\` вашего сервера.",
+                "3. Удалите предыдущую версию LWC если она имеется.",
+                "4. Перезапустите сервер.",
+        };
+
+        int previous = 0;
+        for (String step : steps) {
+            int at = workflow.indexOf(step);
+
+            assertTrue("the install block lost a step: " + step + " in " + workflow, at > 0);
+            assertTrue("the steps are out of order at: " + step, at > previous);
+            previous = at;
+        }
+
+        // a fifth step is a change of the layout, not a wording fix
+        assertFalse("the install list grew past the four lines of the page",
+                workflow.contains("5. "));
     }
 
     @Test

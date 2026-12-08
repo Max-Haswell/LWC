@@ -58,11 +58,11 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           {
-            # Two level-2 headings, one per half of the page: GitHub draws a
-            # rule above a "##" heading, and that rule is what separates the
-            # change table from the install block (see the release page of the
-            # sibling plugin for the same layout). Neither heading is a repeat
-            # of the release title.
+            # Two level-2 headings, one per half of the page: what changed and
+            # how to install it. GitHub does not draw a rule of its own between
+            # a table and the next heading, so the install half opens with an
+            # explicit horizontal rule - without it the heading sits right under
+            # the table and reads as its last row.
             #
             # The trailing build-SHA footer is deliberately gone: the release
             # page ties the release to its commit, and the change table already
@@ -71,12 +71,14 @@ jobs:
             echo
             tools/release-notes.sh "$version"
             echo
+            echo "---"
+            echo
             echo "## Установка"
             echo
-            echo "1. Скачайте \`LWC-v${version}.jar\` из раздела **Assets** ниже."
+            echo "1. Скачайте \`LWC-v${version}.jar\`."
             echo "2. Положите файл в папку \`plugins/\` вашего сервера."
-            echo "3. Перезапустите сервер."
-            echo "4. Проверьте консоль: при включении LWC не должно быть \`[SEVERE]\` и \`could not start\`."
+            echo "3. Удалите предыдущую версию LWC если она имеется."
+            echo "4. Перезапустите сервер."
           } > release/notes.md
           cat release/notes.md
 
