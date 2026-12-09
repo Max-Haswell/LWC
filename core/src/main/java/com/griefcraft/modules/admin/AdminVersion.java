@@ -50,8 +50,10 @@ public class AdminVersion extends JavaModule {
             return;
         }
 
-        LWC lwc = event.getLWC();
-        CommandSender sender = event.getSender();
+        // final because the fallback path below hands it to an anonymous class
+        // (the compiler is set to Java 7, where that capture has to be explicit)
+        final LWC lwc = event.getLWC();
+        final CommandSender sender = event.getSender();
         String[] args = event.getArgs();
 
         if (args.length == 0 || !args[0].equals("version")) {
@@ -79,8 +81,6 @@ public class AdminVersion extends JavaModule {
             return;
         }
 
-        final CommandSender replyTo = sender;
-
         Bukkit.getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
             public void run() {
                 final Version latest = updater.fetchNow();
@@ -89,7 +89,7 @@ public class AdminVersion extends JavaModule {
                 // handle), so the reply goes back to the main thread
                 Bukkit.getScheduler().scheduleSyncDelayedTask(lwc.getPlugin(), new Runnable() {
                     public void run() {
-                        send(lwc, replyTo, currVersion, latest);
+                        send(lwc, sender, currVersion, latest);
                     }
                 });
             }
