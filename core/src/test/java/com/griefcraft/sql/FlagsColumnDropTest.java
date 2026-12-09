@@ -91,7 +91,7 @@ public class FlagsColumnDropTest {
         // the source scan: the order inside doUpdate400_5() is the whole point,
         // and it is not visible from the SQL above
         File file = physDBSource();
-        String source = new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8");
+        String source = read(file);
 
         int start = source.indexOf("private boolean doUpdate400_5() {");
 
@@ -134,6 +134,24 @@ public class FlagsColumnDropTest {
 
         throw new IllegalStateException("PhysDB.java was not found from " + new File("").getAbsolutePath()
                 + " - the scan would prove nothing");
+    }
+
+    private static String read(File file) throws Exception {
+        java.io.FileInputStream stream = new java.io.FileInputStream(file);
+
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            stream.close();
+        }
     }
 
     private static String columnsOf(String index) {
