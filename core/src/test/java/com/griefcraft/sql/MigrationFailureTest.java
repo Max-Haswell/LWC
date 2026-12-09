@@ -69,7 +69,10 @@ public class MigrationFailureTest {
         int start = source.indexOf("public void load() {");
         String body = source.substring(start, source.indexOf("loadDatabaseVersion();", start));
 
-        assertFalse("load() still starts from \"migrated = true\"", body.contains("migrated = true"));
+        // the words of the flag itself; a note in a comment about the old code
+        // is fine, a declaration or a &= is not
+        assertFalse("load() still uses the inverted 'migrated' flag",
+                body.contains("boolean migrated") || body.contains("migrated &="));
         assertTrue("load() no longer collects the step answers", body.contains("failed |= reportStep("));
         assertTrue("the schema is not guarded by that flag any more", body.contains("if (failed) {"));
     }
