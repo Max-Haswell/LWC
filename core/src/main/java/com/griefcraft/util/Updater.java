@@ -79,6 +79,31 @@ public class Updater {
     private boolean checked = false;
 
     /**
+     * The release the last completed check saw, or null.
+     * <p/>
+     * Kept so that the result can be reported without asking GitHub again:
+     * {@code /lwc admin debug} promises to read only what is already in memory,
+     * and a five second network call inside a command would stall the server
+     * tick. The check itself runs once, on an async task at startup.
+     */
+    private volatile Version lastKnownLatest = null;
+
+    /**
+     * @return the release the last completed check saw, or null if no check has
+     *         finished or it could not reach the releases API
+     */
+    public Version getLastKnownLatest() {
+        return lastKnownLatest;
+    }
+
+    /**
+     * @return true once a check has been attempted in this session
+     */
+    public boolean hasChecked() {
+        return checked;
+    }
+
+    /**
      * Start the update check asynchronously, if enabled.
      */
     public void init() {
@@ -114,6 +139,8 @@ public class Updater {
         }
 
         Version latest = getLatestVersion();
+
+        lastKnownLatest = latest;
 
         // The console stays quiet unless there is something to act on: a server
         // without internet access and an up-to-date server both log nothing, so

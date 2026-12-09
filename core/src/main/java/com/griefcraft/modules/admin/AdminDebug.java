@@ -34,6 +34,8 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.PhysDB;
 import com.griefcraft.util.Colors;
+import com.griefcraft.util.Updater;
+import com.griefcraft.util.Version;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.Plugin;
@@ -105,6 +107,12 @@ public class AdminDebug extends JavaModule {
         rows.add(new String[]{"allowOptOut", lwc.getConfiguration().getString("optional.allowOptOut", "true")});
         rows.add(new String[]{"locale", lwc.getConfiguration().getString("core.locale", "en")});
         rows.add(new String[]{"updateNotifier", lwc.getConfiguration().getString("core.updateNotifier", "true")});
+
+        // The switch above only says whether the check is allowed to run; it does
+        // not say what came back. On an up-to-date server the console is silent by
+        // design, which is indistinguishable from "the check never worked" - so
+        // the answer is reported here, where an admin can actually look at it.
+        rows.add(new String[]{"update check", describeUpdateCheck(lwc)});
         rows.add(new String[]{"requireLogin", lwc.getConfiguration().getString("optional.requireLogin", "true")});
         rows.add(new String[]{"entityBlocks", "itemframe=" + lwc.getConfiguration().getString("protections.entityBlocks.itemframe", "true")
                 + " painting=" + lwc.getConfiguration().getString("protections.entityBlocks.painting", "true")
@@ -179,6 +187,45 @@ public class AdminDebug extends JavaModule {
         }
 
         return builder.toString();
+    }
+
+    /**
+     * What the update check answered.
+     * <p/>
+     * Reads the cached result of the startup check, it does <b>not</b> ask GitHub
+     * again: this command runs on the main thread and a five second network call
+     * would stall the tick. On an up-to-date server the console is silent by
+     * design, which is indistinguishable from "the check never worked" - this is
+     * where the answer can actually be read.
+     *
+     * @param lwc the plugin
+     * @return a one-line summary, never null
+     */
+    private static String describeUpdateCheck(LWC lwc) {
+        if (!lwc.getConfiguration().getBoolean("core.updateNotifier", true)) {
+            return "disabled (core.updateNotifier: false)";
+        }
+
+        Updater updater = lwc.getPlugin().getUpdater();
+
+        if (updater == null || !updater.hasChecked()) {
+            return "not finished yet (the check runs once, on a delayed async task)";
+        }
+
+        Version current = LWCInfo.FULL_VERSION;
+        Version latest = updater.getLastKnownLatest();
+
+        if (latest == null) {
+            return "unreachable (no answer from the releases API)";
+        }
+
+        String running = current == null ? "unknown" : current.toString();
+
+        if (current != null && latest.newerThan(current)) {
+            return "update available: v" + latest + " (running v" + running + ")";
+        }
+
+        return "up to date (latest release v" + latest + ", running v" + running + ")";
     }
 
     private static String pad(String value, int length) {
