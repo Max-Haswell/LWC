@@ -180,18 +180,10 @@ public class EntityModule extends JavaModule {
         lwc.getProtectionCache().addProtection(protection);
         lwc.getModuleLoader().dispatchEvent(new com.griefcraft.scripting.event.LWCProtectionRegistrationPostEvent(protection));
 
-        // give the new row a transaction in the history, exactly like a block
-        // protection gets from registerProtection
-        try {
-            com.griefcraft.model.History history = protection.createHistoryObject();
-            history.setPlayer(protection.getOwner());
-            history.setType(com.griefcraft.model.History.Type.TRANSACTION);
-            history.setStatus(com.griefcraft.model.History.Status.ACTIVE);
-            history.addMetaData("creator=" + player.getName());
-            history.saveNow();
-        } catch (Throwable ignored) {
-            // history is optional; a failure here must not lose the protection
-        }
+        // The transaction in the history is written by registerEntityProtection()
+        // itself. This place used to write a second one for the same protection:
+        // /lwc history then listed the frame twice, and /lwc admin purge counted
+        // its price twice.
 
         lwc.sendLocale(player, "protection.interact.create.finalize");
         player.sendMessage(Colors.Gray + "Protected: " + ProtectableEntities.describe(target)
