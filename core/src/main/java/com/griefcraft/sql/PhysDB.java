@@ -1135,11 +1135,6 @@ public class PhysDB extends Database {
     }
 
     /**
-     * Load the database internal version
-     *
-     * @return
-     */
-    /**
      * Parse an integer, falling back to the given default.
      *
      * @param value        the text to parse, may be null
@@ -1158,37 +1153,59 @@ public class PhysDB extends Database {
         }
     }
 
+    /**
+     * Load the database internal version.
+     * <p/>
+     * A version row that is not there is created; a version row that cannot be
+     * <em>read</em> is not. The two used to be the same: the whole block was one
+     * {@code catch (Exception)}, so a missing table, a locked file or a dropped
+     * connection all fell into "the row does not exist", a fresh row was
+     * inserted and the in-memory version stayed 0 - i.e. every migration step
+     * ran again (indexes, the rights conversion, the config edits) on a database
+     * that was only unreadable for a moment. The insert then failed just as
+     * silently ({@code catch (SQLException) {}}), so the next start did it all
+     * over again.
+     *
+     * @return the version this build found, or 0 for a database without one
+     * @throws ModuleException when the version row exists but cannot be read or written
+     */
     public int loadDatabaseVersion() {
+        boolean found = false;
+
         try {
             PreparedStatement statement = prepare("SELECT value FROM " + prefix + "internal WHERE name = ?");
             statement.setString(1, "version");
 
-            // Execute it
             ResultSet set = statement.executeQuery();
 
-            // load the version
-            if (set.next()) {
-                // the value column is text: a hand-edited or truncated row used
-                // to throw NumberFormatException, and the catch below then
-                // *inserted* a second "version" row into the internal table
-                String value = set.getString("value");
-                databaseVersion = parseIntOr(value, databaseVersion);
-            } else {
-                throw new IllegalStateException("Internal is empty");
-            }
+            try {
+                if (set.next()) {
+                    found = true;
 
-            // close everything
-            set.close();
-        } catch (Exception e) {
-            // Doesn't exist, create it
+                    // the value column is text: a hand-edited or truncated row used
+                    // to throw NumberFormatException, and the catch then *inserted*
+                    // a second "version" row into the internal table. A value that
+                    // is not a number keeps the version as it is instead.
+                    databaseVersion = parseIntOr(set.getString("value"), databaseVersion);
+                }
+            } finally {
+                set.close();
+            }
+        } catch (SQLException e) {
+            throw new ModuleException(ServerLanguage.message("startup.schema.version.unreadable", e.getMessage()), e);
+        }
+
+        if (!found) {
+            // a database imported from a dump, or one whose internal rows were
+            // removed by hand: store the version this build starts from
             try {
                 PreparedStatement statement = prepare("INSERT INTO " + prefix + "internal (name, value) VALUES(?, ?)");
                 statement.setString(1, "version");
                 statement.setInt(2, databaseVersion);
-
-                // ok
                 statement.executeUpdate();
-            } catch (SQLException ex) { }
+            } catch (SQLException e) {
+                throw new ModuleException(ServerLanguage.message("startup.schema.version.unstored", databaseVersion, e.getMessage()), e);
+            }
         }
 
         return databaseVersion;

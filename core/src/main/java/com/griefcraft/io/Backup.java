@@ -82,6 +82,18 @@ public class Backup {
     private int revision;
 
     /**
+     * Whether the revision above came from the file (TRUE) or is still this
+     * build's own default (FALSE).
+     * <p/>
+     * Every record is laid out according to the revision, and the default is
+     * {@link #CURRENT_REVISION}. Reading a record before the header was read
+     * therefore decoded a version 1 file with the version 2 layout - silently,
+     * because the length prefix of the old {@code writeUTF()} happens to be a
+     * plausible length. {@link #readRestorable()} refuses to guess instead.
+     */
+    private boolean headerRead = false;
+
+    /**
      * The time the backup was created it
      */
     private long created;
@@ -109,7 +121,9 @@ public class Backup {
             }
         }
 
-        // Set some base data if we're writing
+        // Set some base data if we're writing. Reading starts without a
+        // revision: readHeader() is the only place that learns it, and until
+        // then the records cannot be decoded at all (see headerRead).
         if (operationMode == OperationMode.WRITE) {
             revision = CURRENT_REVISION;
             created = System.currentTimeMillis() / 1000;
@@ -151,6 +165,14 @@ public class Backup {
     protected Restorable readRestorable() throws IOException {
         if (operationMode != OperationMode.READ) {
             throw new UnsupportedOperationException("READ is not allowed on this backup.");
+        }
+
+        // The layout of every record below depends on the revision, and the
+        // revision is only known after readHeader(): a caller that skipped the
+        // header used to get the current revision, i.e. the wrong layout for
+        // any older file, with no error to show for it.
+        if (!headerRead) {
+            throw new IOException("The backup header has not been read yet; call readHeader() first.");
         }
 
         // The object type
@@ -330,6 +352,7 @@ public class Backup {
         revision = inputStream.readShort();
         created = inputStream.readLong();
         inputStream.readFully(new byte[10]); // reserved space
+        headerRead = true;
     }
 
     /**
@@ -342,6 +365,7 @@ public class Backup {
         outputStream.writeLong(created);
         outputStream.write(new byte[10]); // reserved space
         outputStream.flush();
+        headerRead = true;
     }
 
     /**

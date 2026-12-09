@@ -65,15 +65,17 @@ public class BackupManager {
     }
 
     /**
-     * The folder where backups are stored at
+     * Where backups would live if there were no plugin to ask.
+     * <p/>
+     * Only a fallback: the real folder is {@link #backupFolder}, filled in by
+     * the constructor from the plugin's own data folder, so a server that
+     * renames plugins/ (or runs the plugin from a sub folder) still writes
+     * backups next to its data. This used to be a public static field that the
+     * constructor overwrote, i.e. process-wide state shared by every manager,
+     * and half of the class read it while the other half read the instance
+     * field - two answers to "where are the backups" that could disagree.
      */
-    /**
-     * Filled in by the constructor from the plugin's own data folder, so a
-     * server that renames plugins/ (or runs the plugin from a sub folder) still
-     * writes backups next to its data. The literal is only a fallback for the
-     * case where the manager is used before the plugin is initialised.
-     */
-    public static String BACKUP_FOLDER = "plugins/LWC/backups/";
+    private static final String DEFAULT_BACKUP_FOLDER = "plugins/LWC/backups/";
 
     /**
      * The date format to name backup files with by default
@@ -98,7 +100,7 @@ public class BackupManager {
     /**
      * The folder backups are stored in
      */
-    private File backupFolder = new File(BACKUP_FOLDER);
+    private File backupFolder = new File(DEFAULT_BACKUP_FOLDER);
 
     /**
      * The files a background thread is writing right now.
@@ -137,8 +139,7 @@ public class BackupManager {
         LWC lwc = LWC.getInstance();
 
         if (lwc != null && lwc.getPlugin() != null && lwc.getPlugin().getDataFolder() != null) {
-            BACKUP_FOLDER = new File(lwc.getPlugin().getDataFolder(), "backups").getAbsolutePath() + File.separator;
-            backupFolder = new File(BACKUP_FOLDER);
+            backupFolder = new File(lwc.getPlugin().getDataFolder(), "backups");
         }
 
         if (!backupFolder.exists()) {
@@ -301,7 +302,7 @@ public class BackupManager {
         File file;
 
         // Try to load the compressed version
-        file = new File(BACKUP_FOLDER, name + FILE_EXTENSION_COMPRESSED);
+        file = new File(backupFolder, name + FILE_EXTENSION_COMPRESSED);
 
         if (file.exists()) {
             if (isBeingWritten(file)) {
@@ -314,7 +315,7 @@ public class BackupManager {
         }
 
         // Try uncompressed
-        file = new File(BACKUP_FOLDER, name + FILE_EXTENSION_UNCOMPRESSED);
+        file = new File(backupFolder, name + FILE_EXTENSION_UNCOMPRESSED);
 
         if (file.exists()) {
             if (isBeingWritten(file)) {
