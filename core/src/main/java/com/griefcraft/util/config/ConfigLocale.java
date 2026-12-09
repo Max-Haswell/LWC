@@ -28,6 +28,8 @@
 
 package com.griefcraft.util.config;
 
+import java.util.List;
+
 /**
  * Set the language in a config template without losing its comments.
  * <p/>
@@ -115,6 +117,148 @@ public final class ConfigLocale {
 
         return content.substring(0, lineStart) + indent + "locale: " + language.trim() + ending
                 + content.substring(lineStop);
+    }
+
+    /**
+     * Insert lines right after the given key's line.
+     *
+     * @param content the file
+     * @param key     the key, as it appears in the file after its indentation,
+     *                e.g. "blocks:" or "locale:"
+     * @param lines   the lines to add, already indented
+     * @return the updated file, or the original one when the key is missing
+     */
+    public static String insertAfterKey(String content, String key, List<String> lines) {
+        int at = findKeyLine(content, key);
+
+        if (at < 0 || lines == null || lines.isEmpty()) {
+            return content;
+        }
+
+        int insert = lineEnd(content, at);
+        String ending = lineBreak(content, insert);
+        StringBuilder added = new StringBuilder();
+
+        for (String line : lines) {
+            added.append(ending).append(line);
+        }
+
+        return content.substring(0, insert) + added + content.substring(insert);
+    }
+
+    /**
+     * Append lines to the block of the given key, right after its last line.
+     * <p/>
+     * Used for a list that LWC adds an entry to (the hopper block list): the entry
+     * has to join the list, not land somewhere below it, and YAML list items are
+     * written at the indentation of their key.
+     *
+     * @param content the file
+     * @param key     the key, as it appears in the file after its indentation
+     * @param lines   the lines to add, already indented
+     * @return the updated file, or the original one when the key is missing
+     */
+    public static String appendToKey(String content, String key, List<String> lines) {
+        int at = findKeyLine(content, key);
+
+        if (at < 0 || lines == null || lines.isEmpty()) {
+            return content;
+        }
+
+        int indent = keyIndent(content, at);
+        int insert = lineEnd(content, at);
+        int current = insert < content.length() ? insert + 1 : content.length();
+
+        // the block of the key: its list items and anything indented deeper. Blank
+        // lines and comments inside it are skipped without moving the insertion
+        // point, so the entry joins the list and the comment below it is not
+        // separated from its key.
+        while (current < content.length()) {
+            int stop = lineEnd(content, current);
+            String trimmed = content.substring(current, stop).trim();
+            int lineIndent = keyIndent(content, current);
+
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                current = stop;
+                continue;
+            }
+
+            boolean listItem = trimmed.startsWith("- ");
+
+            // only the key's own list items and anything indented deeper belong to
+            // it; the next key at the same indentation does not
+            if (lineIndent < indent || (lineIndent == indent && !listItem)) {
+                break;
+            }
+
+            insert = stop;
+            current = stop;
+        }
+
+        String ending = lineBreak(content, insert);
+        StringBuilder added = new StringBuilder();
+
+        for (String line : lines) {
+            added.append(ending).append(line);
+        }
+
+        return content.substring(0, insert) + added + content.substring(insert);
+    }
+
+    /**
+     * Find the line that holds exactly this key.
+     *
+     * @param content the file
+     * @param key     the key, without indentation
+     * @return the index of the key inside the line, or -1
+     */
+    private static int findKeyLine(String content, String key) {
+        if (content == null || key == null || key.isEmpty()) {
+            return -1;
+        }
+
+        int lineStart = 0;
+
+        while (lineStart <= content.length()) {
+            int stop = lineEnd(content, lineStart);
+            String line = content.substring(lineStart, stop);
+
+            if (line.trim().equals(key)) {
+                return lineStart + line.indexOf(key);
+            }
+
+            if (stop >= content.length()) {
+                return -1;
+            }
+
+            lineStart = stop + 1;
+        }
+
+        return -1;
+    }
+
+    /**
+     * The indentation of the line that contains the given index.
+     *
+     * @param content the file
+     * @param at      an index inside the line
+     * @return the number of leading spaces/tabs
+     */
+    private static int keyIndent(String content, int at) {
+        int lineStart = at;
+
+        while (lineStart > 0 && content.charAt(lineStart - 1) != '\n') {
+            lineStart--;
+        }
+
+        int indent = 0;
+
+        while (lineStart + indent < content.length()
+                && (content.charAt(lineStart + indent) == ' ' || content.charAt(lineStart + indent) == '\t')) {
+            indent++;
+        }
+
+        return indent;
     }
 
     /**

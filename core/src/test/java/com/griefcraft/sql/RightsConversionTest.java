@@ -60,6 +60,24 @@ public class RightsConversionTest {
     }
 
     @Test
+    public void theSchemaVersionIsTheLastStep() throws Exception {
+        String source = read(sourceFile("PhysDB.java"));
+        String body = between(source, "private void performMigrationSteps(LWC lwc) {", "\n    /**");
+
+        assertTrue(body != null);
+
+        // the constant is what startup prints; if a new step is added and the
+        // constant is not moved, the log tells the admin a version that is not the
+        // one the database is actually being brought to
+        int last = body.lastIndexOf("if (databaseVersion == ");
+        String step = body.substring(last, body.indexOf(")", last));
+        int expected = Integer.parseInt(step.replace("if (databaseVersion == ", "").trim()) + 1;
+
+        assertTrue("SCHEMA_VERSION does not match the last migration step (" + step + ")",
+                source.contains("public static final int SCHEMA_VERSION = " + expected + ";"));
+    }
+
+    @Test
     public void theMigrationKeepsThePrecacheAwayFromTheSchema() throws Exception {
         String source = read(sourceFile("PhysDB.java"));
 

@@ -39,6 +39,7 @@ import com.griefcraft.scripting.Module;
 import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.UUIDRegistry;
+import com.griefcraft.util.config.ConfigLocale;
 import com.griefcraft.util.config.Configuration;
 import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.entity.Player;
@@ -46,12 +47,20 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -95,6 +104,12 @@ public class PhysDB extends Database {
      * TRUE once this instance has created or migrated the schema.
      */
     private boolean schemaReady = false;
+
+    /**
+     * The schema version this build brings a database to (the last
+     * {@code databaseVersion == n} step in {@link #performMigrationSteps}).
+     */
+    public static final int SCHEMA_VERSION = 7;
 
     /**
      * The number of protections that should exist
@@ -778,8 +793,13 @@ public class PhysDB extends Database {
             migrating = false;
         }
 
+        // say which schema this build expects, not the row that was just written:
+        // "version 7" of an internal counter told the admin nothing, and on a
+        // fresh install it was the only line that mentioned a version at all
         if (databaseVersion != startingVersion) {
-            log(ServerLanguage.message("startup.schema.version", databaseVersion));
+            log(ServerLanguage.message("startup.schema.migrated", databaseVersion, SCHEMA_VERSION));
+        } else {
+            log(ServerLanguage.message("startup.schema.version", SCHEMA_VERSION));
         }
     }
 
@@ -845,7 +865,15 @@ public class PhysDB extends Database {
             if (!blacklistedBlocks.contains(hopperId)) {
                 blacklistedBlocks.add(hopperId);
                 lwc.getConfiguration().setProperty("optional.blacklistedBlocks", blacklistedBlocks);
-                lwc.getConfiguration().save();
+
+                // The key is written into the comment layout of the file instead of
+                // through Configuration.save(), which rewrites the whole YAML and
+                // drops every explanation above every key: the first start of a
+                // fresh install would otherwise leave the admin with an
+                // undocumented config (the same rewriting happens in steps 5 and 6).
+                saveConfigText("core.yml", ConfigLocale.appendToKey(readConfigText("core.yml"),
+                        "blacklistedBlocks:", Arrays.asList("    - " + hopperId)));
+
                 Configuration.reload();
 
                 lwc.log(ServerLanguage.message("startup.schema.hopper.added"));
@@ -880,7 +908,14 @@ public class PhysDB extends Database {
             if (!foundTrappedChest) {
                 lwc.getConfiguration().setProperty("protections.blocks.trapped_chest.enabled", true);
                 lwc.getConfiguration().setProperty("protections.blocks.trapped_chest.autoRegister", "private");
-                lwc.getConfiguration().save();
+
+                // inserted above the first block of protections.blocks: the file
+                // keeps one shape no matter what the admin has configured, and
+                // every comment above it stays where it was
+                saveConfigText("core.yml", ConfigLocale.insertAfterKey(readConfigText("core.yml"),
+                        "blocks:", Arrays.asList("        trapped_chest:", "            enabled: true",
+                                "            autoRegister: private")));
+
                 Configuration.reload();
 
                 lwc.log(ServerLanguage.message("startup.schema.trapped.added"));
@@ -894,6 +929,80 @@ public class PhysDB extends Database {
         if (databaseVersion == 6) {
             convertPlayerNamesToUUIDs();
             incrementDatabaseVersion();
+        }
+    }
+
+    /**
+     * Read one of LWC's config files as text.
+     *
+     * @param name the file name in the plugin folder
+     * @return its content, or null when it cannot be read
+     */
+    private String readConfigText(String name) {
+        LWC lwc = LWC.getInstance();
+
+        if (lwc == null || lwc.getConfiguration() == null) {
+            return null;
+        }
+
+        File file = new File(lwc.getConfiguration().getFile().getParentFile(), name);
+        InputStream stream = null;
+
+        try {
+            stream = new FileInputStream(file);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            return null;
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (IOException e) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Write one of LWC's config files as text.
+     * <p/>
+     * Failures are not propagated: the value is already in the in-memory
+     * configuration, so a config file that cannot be written costs the comment
+     * layout of this change, not the startup.
+     *
+     * @param name    the file name in the plugin folder
+     * @param content the new content, or null to keep the file as it is
+     */
+    private void saveConfigText(String name, String content) {
+        LWC lwc = LWC.getInstance();
+
+        if (content == null || lwc == null || lwc.getConfiguration() == null) {
+            return;
+        }
+
+        File file = new File(lwc.getConfiguration().getFile().getParentFile(), name);
+        OutputStream stream = null;
+
+        try {
+            stream = new FileOutputStream(file);
+            stream.write(content.getBytes("UTF-8"));
+        } catch (IOException e) {
+            log("Could not write " + name + ": " + e.getMessage());
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (IOException e) {
+                }
+            }
         }
     }
 

@@ -441,11 +441,13 @@ public class LWCPlugin extends JavaPlugin {
      * (and <code>locale: en</code> in it, so even the in-game messages stayed
      * English although the server said "ru").
      * <p/>
-     * Only the files that do not exist yet are written, and only when the
-     * requested language actually has a translated template: an existing config
-     * is never touched, so <code>locale: en</code> there stays as the admin set
-     * it, and a server without the property keeps the English template exactly as
-     * before.
+     * Only files that do not exist yet are written (an existing config belongs to
+     * the admin, so <code>locale: en</code> there stays as it was set), and only
+     * when the requested language actually has a translated template. The one
+     * exception is <code>core.yml</code>: without a translation its English
+     * template is extracted and its <code>locale:</code> still follows the
+     * server, so that a fresh install answers players in the language the server
+     * was started with even when the explanations stay English.
      */
     private void applyServerLanguage() {
         String language = ServerLanguage.get();
@@ -464,31 +466,43 @@ public class LWCPlugin extends JavaPlugin {
                 continue;
             }
 
-            String resource = "/config/" + language + "/" + file;
+            // Plain JavaPlugin#getResource() is passed a path without a leading
+            // slash (the jar entry names carry none either): with the slash the
+            // lookup silently answers null, and every file then fell back to the
+            // English template. That is exactly the "deleted the LWC folder, it
+            // came back in English" case.
+            String resource = "config/" + language + "/" + file;
 
-            if (getResource(resource) == null) {
-                // this file has no translation: the English template is used, and
-                // the config updater adds the missing keys later
+            boolean copied = resourceExists(resource) && copyResource(resource, target);
+
+            if (file.equals("core.yml") && !copied) {
+                // core.yml is always written here: without a translated template
+                // the English one is extracted and only its language (not its
+                // explanations) follows the server, so a fresh install still
+                // answers its players in the language the server was started with
+                extractConfig(target);
+                copied = target.exists();
+            }
+
+            if (copied) {
+                if (file.equals("core.yml")) {
+                    // The in-game messages too: the shipped core.yml says locale: en,
+                    // so a Russian server answered its players in English even though
+                    // the server said "ru" in the launch flags.
+                    //
+                    // The line is rewritten in the file, not through
+                    // Configuration.save(): that one dumps the parsed YAML back and
+                    // every explanation above every key - i.e. the whole reason the
+                    // language-specific template exists - is lost.
+                    overrideLocale(target, language);
+                }
+
                 continue;
             }
 
-            if (!copyResource(resource, target)) {
-                // the English file is extracted instead, so a broken translation
-                // never costs the admin their config
-                continue;
-            }
-
-            if (file.equals("core.yml")) {
-                // The in-game messages too: the shipped core.yml says locale: en,
-                // so a Russian server answered its players in English even though
-                // the server said "ru" in the launch flags.
-                //
-                // The line is rewritten in the file, not through
-                // Configuration.save(): that one dumps the parsed YAML back and
-                // every explanation above every key - i.e. the whole reason the
-                // language-specific template exists - is lost.
-                overrideLocale(target, language);
-            }
+            // A file without a translated template is left to extractFile(): it
+            // writes the English one, with its English explanations. Parts of a
+            // file in two languages would be worse.
         }
     }
 
@@ -504,7 +518,12 @@ public class LWCPlugin extends JavaPlugin {
         OutputStream output = null;
 
         try {
-            stream = getResource(resource);
+            stream = getJarEntry(resource);
+
+            if (stream == null) {
+                throw new IOException("Missing resource: " + resource);
+            }
+
             output = new FileOutputStream(target);
 
             byte[] buffer = new byte[4096];
@@ -532,6 +551,81 @@ public class LWCPlugin extends JavaPlugin {
                 } catch (IOException e) {
                 }
             }
+        }
+    }
+
+    /**
+     * Write the shipped English core.yml into the data folder.
+     *
+     * @param target the file to create
+     */
+    private void extractConfig(File target) {
+        if (!copyResource("config/core.yml", target)) {
+            getLogger().warning(ServerLanguage.message("startup.config.write-failed", target.getName(),
+                    "config/core.yml is missing from the jar"));
+        }
+    }
+
+    /**
+     * Does the plugin jar contain this entry?
+     *
+     * @param path the entry path, without a leading slash
+     * @return TRUE when it is there
+     */
+    private boolean resourceExists(String path) {
+        JarFile file = null;
+
+        try {
+            file = new JarFile(getFile());
+
+            return file.getJarEntry(path) != null;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            if (file != null) {
+                try {
+                    file.close();
+                } catch (IOException e) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Open an entry of the plugin jar.
+     * <p/>
+     * This is read straight out of the jar instead of through
+     * {@link org.bukkit.plugin.Plugin#getResource(String)}: the entries are then
+     * looked up by their exact name, and a missing one is a plain null instead of
+     * depending on how the server resolves the path.
+     *
+     * @param path the entry path, without a leading slash
+     * @return the stream, or null when the jar does not contain the entry
+     */
+    private InputStream getJarEntry(String path) {
+        JarFile file = null;
+
+        try {
+            file = new JarFile(getFile());
+            java.util.zip.ZipEntry entry = file.getJarEntry(path);
+
+            if (entry == null) {
+                file.close();
+                return null;
+            }
+
+            // the stream keeps reading from an open ZipFile, so it has to stay
+            // open: it is closed by the caller when the stream is closed
+            return file.getInputStream(entry);
+        } catch (IOException e) {
+            if (file != null) {
+                try {
+                    file.close();
+                } catch (IOException ignored) {
+                }
+            }
+
+            return null;
         }
     }
 

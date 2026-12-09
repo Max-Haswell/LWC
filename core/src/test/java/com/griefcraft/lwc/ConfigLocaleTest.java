@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -116,6 +117,41 @@ public class ConfigLocaleTest {
     }
 
     @Test
+    public void aListItemJoinsItsList() throws IOException {
+        // step 4 of the schema adds the hopper id to optional.blacklistedBlocks.
+        // Writing the file through Configuration.save() dropped every comment, and
+        // inserting the item "somewhere in the section" produces invalid YAML
+        // (a list item at the indentation of the section header).
+        String english = read("core.yml");
+        String updated = ConfigLocale.appendToKey(english, "blacklistedBlocks:", Arrays.asList("    - 154"));
+
+        assertTrue("the item did not join the list",
+                updated.contains("    blacklistedBlocks:\n    - 166\n    - 154\n"));
+        assertTrue("the comments of the file were lost", comments(updated) == comments(english));
+
+        assertEquals("the list has one item too many or too few", 1,
+                occurrences(updated, "    - 154"));
+    }
+
+    @Test
+    public void theTrappedChestGoesIntoTheBlocksSection() throws IOException {
+        String english = read("core.yml");
+        String updated = ConfigLocale.insertAfterKey(english, "blocks:", Arrays.asList(
+                "        trapped_chest:", "            enabled: true"));
+
+        assertTrue(updated, updated.contains("    blocks:\n        trapped_chest:\n            enabled: true\n        chest:"));
+        assertTrue("the comments of the file were lost", comments(updated) == comments(english));
+    }
+
+    @Test
+    public void theHelpersLeaveAMissingKeyAlone() {
+        String template = "core:\n    locale: en\n";
+
+        assertEquals(template, ConfigLocale.appendToKey(template, "blacklistedBlocks:", Arrays.asList("    - 154")));
+        assertEquals(template, ConfigLocale.insertAfterKey(template, "blocks:", Arrays.asList("        trapped_chest:")));
+    }
+
+    @Test
     public void everyShippedConfigHasARussianTemplate() throws IOException {
         for (String name : new String[]{"core.yml", "limits.yml", "limitsv2.yml", "doors.yml",
                 "magnet.yml", "worldguard.yml", "iconomy.yml"}) {
@@ -126,6 +162,42 @@ public class ConfigLocaleTest {
             assertTrue("config/ru/" + name + " has an English explanation left: " + russian,
                     russian.contains("а") || russian.contains("е") || russian.contains("и"));
         }
+    }
+
+    /**
+     * How many comment lines the file has (i.e. how much documentation an update
+     * would have to preserve).
+     *
+     * @param yaml the file content
+     * @return the number of comment lines
+     */
+    private static int comments(String yaml) {
+        int count = 0;
+
+        for (String line : yaml.split("\n")) {
+            if (line.trim().startsWith("#")) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /**
+     * @param haystack the text to search
+     * @param needle   what to look for
+     * @return how often it occurs
+     */
+    private static int occurrences(String haystack, String needle) {
+        int count = 0;
+        int index = haystack.indexOf(needle);
+
+        while (index >= 0) {
+            count++;
+            index = haystack.indexOf(needle, index + needle.length());
+        }
+
+        return count;
     }
 
     /**

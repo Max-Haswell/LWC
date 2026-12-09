@@ -60,6 +60,12 @@ public class ConfigUpdater {
     );
 
     /**
+     * The config templates LWC ships (the ones the updater can add keys to).
+     */
+    private static final String[] REFERENCE_CONFIGS = {"core.yml", "limits.yml", "limitsv2.yml",
+            "doors.yml", "magnet.yml", "worldguard.yml", "iconomy.yml"};
+
+    /**
      * The cache for the reference config files
      */
     private final Map<String, Configuration> referenceConfigFileCache = new HashMap<String, Configuration>();
@@ -78,7 +84,26 @@ public class ConfigUpdater {
         // Load our jar file. It has to be closed: an open ZipFile holds a
         // handle on the plugin jar, which on Windows prevents the jar from being
         // replaced (a plugin update) until the server is restarted.
-        ZipFile jarFile = new ZipFile(URLDecoder.decode(LWC.getInstance().getPlugin().getFile().getPath(), "UTF-8"));
+        String jarPath = URLDecoder.decode(LWC.getInstance().getPlugin().getFile().getPath(), "UTF-8");
+
+        // A launcher that keeps a handle on the plugin jar (a server started from
+        // an IDE, or the file being scanned at that moment) makes the open() below
+        // fail with a sharing violation, and the reference configs were then not
+        // loaded at all. Reading the same entries through the class loader needs
+        // no handle on the file.
+        ZipFile jarFile = null;
+
+        try {
+            jarFile = new ZipFile(jarPath);
+        } catch (IOException e) {
+            jarFile = null;
+        }
+
+        if (jarFile == null) {
+            loadReferenceConfigsFromClassLoader();
+
+            return referenceConfigFileCache;
+        }
 
         try {
             // Begin loading the files
@@ -112,6 +137,34 @@ public class ConfigUpdater {
         }
 
         return referenceConfigFileCache;
+    }
+
+    /**
+     * The same as {@link #loadReferenceConfigFiles()}, read through the plugin's
+     * class loader instead of opening the jar as a file.
+     *
+     * @throws IOException when the class loader cannot provide a config either
+     */
+    private void loadReferenceConfigsFromClassLoader() throws IOException {
+        ClassLoader loader = LWC.getInstance().getPlugin().getClass().getClassLoader();
+
+        for (String name : REFERENCE_CONFIGS) {
+            InputStream stream = loader.getResourceAsStream("config/" + name);
+
+            if (stream == null) {
+                continue;
+            }
+
+            Configuration configuration = new Configuration(null);
+
+            try {
+                configuration.load(stream);
+            } finally {
+                stream.close();
+            }
+
+            referenceConfigFileCache.put(name, configuration);
+        }
     }
 
     /**
@@ -154,7 +207,16 @@ public class ConfigUpdater {
                 }
             }
 
-            // Save the file if it was modified
+            // Save the file if it was modified, and only then.
+            //
+            // save() writes the parsed YAML back, i.e. every explanation above
+            // every key is dropped. LWC's config files are meant to be read, and
+            // the shipped templates explain each parameter: rewriting a file that
+            // is already up to date turned a freshly extracted core.yml from a
+            // documented template into a bare list of keys on the very next
+            // start - for no reason at all. The templates are kept in sync with
+            // the code, so "nothing was added and nothing was removed" really is
+            // "nothing to write".
             if (modified) {
                 configuration.save();
             }
