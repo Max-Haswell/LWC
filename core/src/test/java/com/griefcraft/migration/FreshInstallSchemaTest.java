@@ -162,7 +162,13 @@ public class FreshInstallSchemaTest {
                 step.contains("\n        return true;\n    }"));
 
         assertTrue("the flags conversion must report whether the column was dropped, "
-                + "or a half-converted database counts as migrated", step.contains("dropColumn("));
+                        + "or a half-converted database counts as migrated",
+                step.contains("dropColumn(") || step.contains("dropColumnForStep("));
+
+        // the LWC3 indexes have to go first: SQLite refuses to drop a column an
+        // index still covers (see FlagsColumnDropTest)
+        assertTrue("doUpdate400_5() drops the flags column before the index on it",
+                step.indexOf("dropIndex(") >= 0 && step.indexOf("dropIndex(") < step.indexOf("dropColumn"));
     }
 
     @Test
