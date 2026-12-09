@@ -201,6 +201,28 @@ public abstract class Database {
     }
 
     /**
+     * Use this connection instead of {@link #connect()}.
+     * <p/>
+     * For a database that is already open (the backup helpers open their own
+     * handle), and for the tests that run a schema step against an in-memory
+     * SQLite database.
+     *
+     * @param connection the connection to use
+     */
+    public void setConnection(Connection connection) {
+        this.connection = connection;
+    }
+
+    /**
+     * Set the table prefix.
+     *
+     * @param prefix the prefix every table name starts with
+     */
+    public void setPrefix(String prefix) {
+        this.prefix = prefix == null ? "" : prefix;
+    }
+
+    /**
      * Allow a statement taken by {@link #lockStatement} to be handed out again.
      */
     public void releaseStatement() {

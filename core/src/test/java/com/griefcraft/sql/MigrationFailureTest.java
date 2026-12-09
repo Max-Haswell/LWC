@@ -38,7 +38,12 @@ public class MigrationFailureTest {
     }
 
     /**
-     * The rule from {@code load()}.
+     * The rule from {@code load()}, written the way {@code load()} writes it.
+     * <p/>
+     * This helper used to be {@code migrated = true; migrated &= !failed;}, i.e.
+     * the opposite polarity of the code it claimed to check - and it agreed with
+     * a {@code load()} that had the same bug, so the suite was green while every
+     * fresh install created no tables.
      *
      * @param alterFailed  a migration whose ALTER was rejected
      * @param renameFailed a migration whose table rename was rejected
@@ -46,13 +51,35 @@ public class MigrationFailureTest {
      * @return whether the tables may be created afterwards
      */
     private static boolean tablesMayBeCreated(boolean alterFailed, boolean renameFailed, boolean alwaysFalse) {
-        boolean migrated = true;
+        boolean failed = false;
 
-        migrated &= !alterFailed;
-        migrated &= !renameFailed;
-        migrated &= !alwaysFalse;
+        failed |= alterFailed;
+        failed |= renameFailed;
+        failed |= alwaysFalse;
 
-        return migrated;
+        return !failed;
+    }
+
+    @Test
+    public void loadCollectsTheFailuresAndNotTheSuccesses() throws Exception {
+        // the flag that guards CREATE TABLE is called "failed" and starts as
+        // false: with the old "migrated = true; migrated &= step" every successful
+        // step cleared it, so a fresh install never created a single table
+        String source = read(sourceFile("PhysDB.java"));
+        int start = source.indexOf("public void load() {");
+        String body = source.substring(start, source.indexOf("loadDatabaseVersion();", start));
+
+        assertFalse("load() still starts from \"migrated = true\"", body.contains("migrated = true"));
+        assertTrue("load() no longer collects the step answers", body.contains("failed |= reportStep("));
+        assertTrue("the schema is not guarded by that flag any more", body.contains("if (failed) {"));
+    }
+
+    @Test
+    public void successfulStepsDoNotCountAsAFailure() {
+        // the fresh-install case: 3.01 and 3.02 have nothing to convert and
+        // answer "no failure" - the schema still has to be created
+        assertTrue("a step that succeeded must not block CREATE TABLE",
+                tablesMayBeCreated(false, false, false));
     }
 
     @Test

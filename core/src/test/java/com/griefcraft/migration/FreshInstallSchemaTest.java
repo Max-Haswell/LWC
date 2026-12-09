@@ -68,13 +68,13 @@ public class FreshInstallSchemaTest {
      * @return true when the schema may be created
      */
     private static boolean schemaMayBeCreated(boolean existing, int rejected) {
-        boolean migrated = true;
+        boolean failed = false;
 
         if (existing) {
-            migrated = rejected == 0;
+            failed = rejected > 0;
         }
 
-        return migrated;
+        return !failed;
     }
 
     @Test

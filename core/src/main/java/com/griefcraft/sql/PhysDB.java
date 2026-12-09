@@ -466,7 +466,14 @@ public class PhysDB extends Database {
          * it succeeds, load() reports success, and every SELECT of that column
          * fails from then on - the server came up with no protections at all.
          */
-        boolean migrated = true;
+        // FALSE once a step has been rejected: the CREATE TABLE below must not run
+        // then. (The flag used to start as TRUE and be combined with &= against
+        // the "this step failed" answers, i.e. a single successful step - always
+        // the case on a fresh database, where 3.01 and 3.02 have nothing to do -
+        // turned it FALSE and skipped creating the schema. The install then
+        // disabled itself with "the database migration failed", and the admin was
+        // told to fix a connection that was fine.)
+        boolean failed = false;
 
         // Each step is asked separately so that the log can name the one that was
         // rejected: "a database migration failed" on its own leaves an admin with
@@ -479,8 +486,8 @@ public class PhysDB extends Database {
         // database to the configured prefix, and the lookups below only ask for the
         // prefixed names. Skipping it because no prefixed table exists means the
         // old tables are never renamed and a fresh schema is created next to them.
-        migrated &= reportStep("3.01 (limits table)", doUpdate301());
-        migrated &= reportStep("3.02 (LWC3 table names)", doUpdate302());
+        failed |= reportStep("3.01 (limits table)", doUpdate301());
+        failed |= reportStep("3.02 (LWC3 table names)", doUpdate302());
 
         // Is this an existing LWC database at all?
         //
@@ -493,16 +500,16 @@ public class PhysDB extends Database {
         final boolean existing = hasExistingTables();
 
         if (existing) {
-            migrated &= reportStep("3.30 (last_accessed column)", doUpdate330());
-            migrated &= reportStep("4.0.0_1 (rights column)", doUpdate400_1());
+            failed |= reportStep("3.30 (last_accessed column)", doUpdate330());
+            failed |= reportStep("4.0.0_1 (rights column)", doUpdate400_1());
 
             // 4.0.0_2 runs from performDatabaseUpdates() (it converts rows, not
             // only columns, and moves the database version on): its answer is
             // reported there.
 
-            migrated &= reportStep("4.0.0_4 (data column)", doUpdate400_4());
-            migrated &= reportStep("4.0.0_5 (flags column)", doUpdate400_5());
-            migrated &= reportStep("4.0.0_6 (history coordinates)", doUpdate400_6());
+            failed |= reportStep("4.0.0_4 (data column)", doUpdate400_4());
+            failed |= reportStep("4.0.0_5 (flags column)", doUpdate400_5());
+            failed |= reportStep("4.0.0_6 (history coordinates)", doUpdate400_6());
         }
 
         Column column;
@@ -636,7 +643,7 @@ public class PhysDB extends Database {
             internal.add(column);
         }
 
-        if (!migrated) {
+        if (failed) {
             log(ServerLanguage.message("startup.schema.migration-failed"));
 
             // ... and say so. Everything below this point (loadDatabaseVersion,
@@ -856,7 +863,16 @@ public class PhysDB extends Database {
         }
 
         if (databaseVersion == 4) {
-            List<String> blacklistedBlocks = lwc.getConfiguration().getStringList("optional.blacklistedBlocks", new ArrayList<String>());
+            // a database with rows whose internal table has no version yet
+            // (restored dump, a step that failed halfway); the config can also be
+            // absent in a test or a backup helper that loads a schema on its own,
+            // and a NullPointerException here reads like a broken database
+            List<String> blacklistedBlocks = lwc == null || lwc.getConfiguration() == null ? new ArrayList<String>()
+                    : lwc.getConfiguration().getStringList("optional.blacklistedBlocks", new ArrayList<String>());
+
+            if (blacklistedBlocks == null) {
+                blacklistedBlocks = new ArrayList<String>();
+            }
 
             // 154 is the hopper block id on every 1.7/1.8 API; Material#getId() does
             // not exist there, so the id is kept as a literal
@@ -864,7 +880,10 @@ public class PhysDB extends Database {
 
             if (!blacklistedBlocks.contains(hopperId)) {
                 blacklistedBlocks.add(hopperId);
-                lwc.getConfiguration().setProperty("optional.blacklistedBlocks", blacklistedBlocks);
+
+                if (lwc != null && lwc.getConfiguration() != null) {
+                    lwc.getConfiguration().setProperty("optional.blacklistedBlocks", blacklistedBlocks);
+                }
 
                 // The key is written into the comment layout of the file instead of
                 // through Configuration.save(), which rewrites the whole YAML and
@@ -876,9 +895,11 @@ public class PhysDB extends Database {
 
                 Configuration.reload();
 
-                lwc.log(ServerLanguage.message("startup.schema.hopper.added"));
-                lwc.log(ServerLanguage.message("startup.schema.hopper.explain"));
-                lwc.log(ServerLanguage.message("startup.schema.hopper.remove", hopperId));
+                if (lwc != null) {
+                    lwc.log(ServerLanguage.message("startup.schema.hopper.added"));
+                    lwc.log(ServerLanguage.message("startup.schema.hopper.explain"));
+                    lwc.log(ServerLanguage.message("startup.schema.hopper.remove", hopperId));
+                }
             }
 
             incrementDatabaseVersion();
@@ -889,10 +910,10 @@ public class PhysDB extends Database {
             // node, so a full path never matched and the section was re-added even
             // when the server owner had already configured or removed it. Numeric
             // ids (146) are still accepted for older core.yml files.
-            Configuration configuration = lwc.getConfiguration();
-            boolean foundTrappedChest = false;
+            Configuration configuration = lwc == null ? null : lwc.getConfiguration();
+            boolean foundTrappedChest = configuration == null;
 
-            List<String> blockKeys = configuration.getKeys("protections.blocks");
+            List<String> blockKeys = configuration == null ? null : configuration.getKeys("protections.blocks");
 
             if (blockKeys != null) {
                 for (String key : blockKeys) {
@@ -906,8 +927,10 @@ public class PhysDB extends Database {
             }
 
             if (!foundTrappedChest) {
-                lwc.getConfiguration().setProperty("protections.blocks.trapped_chest.enabled", true);
-                lwc.getConfiguration().setProperty("protections.blocks.trapped_chest.autoRegister", "private");
+                if (configuration != null) {
+                    configuration.setProperty("protections.blocks.trapped_chest.enabled", true);
+                    configuration.setProperty("protections.blocks.trapped_chest.autoRegister", "private");
+                }
 
                 // inserted above the first block of protections.blocks: the file
                 // keeps one shape no matter what the admin has configured, and
@@ -918,9 +941,11 @@ public class PhysDB extends Database {
 
                 Configuration.reload();
 
-                lwc.log(ServerLanguage.message("startup.schema.trapped.added"));
-                lwc.log(ServerLanguage.message("startup.schema.trapped.explain"));
-                lwc.log(ServerLanguage.message("startup.schema.trapped.remove"));
+                if (lwc != null) {
+                    lwc.log(ServerLanguage.message("startup.schema.trapped.added"));
+                    lwc.log(ServerLanguage.message("startup.schema.trapped.explain"));
+                    lwc.log(ServerLanguage.message("startup.schema.trapped.remove"));
+                }
             }
 
             incrementDatabaseVersion();
