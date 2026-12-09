@@ -17,7 +17,7 @@ jobs:
       - name: Build and capture
         run: |
           mvn -B -Dmaven.javadoc.skip=true clean package > build.log 2>&1 || true
-          tail -n 200 build.log > build-tail.log
+          tail -n 120 build.log > build-tail.log; grep -cE "Tests run: 49" build.log > tests-count.log
       - name: Commit the log
         run: |
           git config user.name "diag"
