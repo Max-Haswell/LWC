@@ -1,0 +1,22 @@
+# Модуль WorldGuard: защиты LWC внутри регионов WorldGuard
+worldguard:
+    enabled: false
+
+    # Если true, права защиты могут браться из региона WorldGuard: списки
+    # участников региона используются как список доступа к блоку
+    allowRegionPermissions: true
+
+    # Если true, защиты разрешены и вне регионов
+    allowProtectionsOutsideRegions: true
+
+    # Нужно ли игроку право на строительство в регионе, чтобы защищать блоки
+    # через LWC
+    requireBuildRights: true
+
+    # Регионы, в которых защиты LWC РАЗРЕШЕНЫ ('*' — любые)
+    regions:
+        - '*'
+
+    # Регионы, в которых защиты LWC ЗАПРЕЩЕНЫ
+    blacklistedRegions:
+        - 'Region1'

@@ -35,6 +35,7 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.Database;
 import com.griefcraft.sql.PhysDB;
 import com.griefcraft.util.Colors;
+import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
@@ -227,7 +228,7 @@ public class AdminCleanup extends JavaModule {
                 try {
                     statement.close();
                 } catch (SQLException e) {
-                    System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
+                    System.out.println(ServerLanguage.message("backup.cleanup.close", e.getMessage()));
                 }
             }
         }
@@ -339,7 +340,7 @@ public class AdminCleanup extends JavaModule {
                     try {
                         result.close();
                     } catch (SQLException e) {
-                        System.out.println("Exception caught closing cleanup result set: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.cleanup.result", e.getMessage()));
                     }
 
                     result = null;
@@ -349,7 +350,7 @@ public class AdminCleanup extends JavaModule {
                     try {
                         resultStatement.close();
                     } catch (SQLException e) {
-                        System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.cleanup.close", e.getMessage()));
                     }
 
                     resultStatement = null;
@@ -383,7 +384,7 @@ public class AdminCleanup extends JavaModule {
                     try {
                         cacheReset.get();
                     } catch (Exception e) {
-                        System.out.println("Exception caught resetting the protection cache: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.cleanup.cache", e.getMessage()));
                     }
 
                     lwc.getPhysicalDatabase().refreshProtectionCount();
@@ -391,7 +392,7 @@ public class AdminCleanup extends JavaModule {
 
                 sender.sendMessage("Cleanup completed. Removed " + removed + " protections out of " + checked + " checked protections.");
             } catch (Exception e) { // database.connect() throws Exception
-                System.out.println("Exception caught during cleanup: " + e.getMessage());
+                System.out.println(ServerLanguage.message("database.cleanup.failed", e.getMessage()));
             } finally {
                 // closed here instead of on the happy path: a world lookup that
                 // threw left the streaming cursor open on this connection, and
@@ -401,7 +402,7 @@ public class AdminCleanup extends JavaModule {
                     try {
                         result.close();
                     } catch (SQLException e) {
-                        System.out.println("Exception caught closing cleanup result set: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.cleanup.result", e.getMessage()));
                     }
                 }
 
@@ -409,7 +410,7 @@ public class AdminCleanup extends JavaModule {
                     try {
                         resultStatement.close();
                     } catch (SQLException e) {
-                        System.out.println("Exception caught closing cleanup statement: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.cleanup.close", e.getMessage()));
                     }
                 }
 

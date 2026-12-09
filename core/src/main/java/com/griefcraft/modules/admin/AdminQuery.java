@@ -35,6 +35,7 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.PhysDB;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.StringUtil;
+import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.command.CommandSender;
 
 import java.sql.ResultSet;
@@ -53,7 +54,7 @@ public class AdminQuery extends JavaModule {
             try {
                 statement.close();
             } catch (SQLException e) {
-                System.out.println("Exception caught closing query statement: " + e.getMessage());
+                System.out.println(ServerLanguage.message("backup.query.close", e.getMessage()));
             }
         }
     }

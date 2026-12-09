@@ -33,6 +33,7 @@ import com.griefcraft.model.Flag;
 import com.griefcraft.model.Permission;
 import com.griefcraft.model.Protection;
 import com.griefcraft.sql.PhysDB;
+import com.griefcraft.util.locale.ServerLanguage;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -112,8 +113,7 @@ public class RestorableProtection implements Restorable {
         Protection.Type[] types = Protection.Type.values();
 
         if (protectionType < 0 || protectionType >= types.length) {
-            System.out.println("[Backup] Skipping protection at " + world + " " + x + "," + y + "," + z
-                    + ": unknown protection type " + protectionType);
+            System.out.println(ServerLanguage.message("backup.restore.unknown-type", world, x, y, z, protectionType));
             return;
         }
 
@@ -141,8 +141,7 @@ public class RestorableProtection implements Restorable {
         PhysDB database = lwc.getPhysicalDatabase();
 
         if (database == null) {
-            System.out.println("[Backup] Cannot restore protection at " + world + " " + x + "," + y + "," + z
-                    + ": LWC is not connected to a database");
+            System.out.println(ServerLanguage.message("backup.restore.no-database", world, x, y, z));
             return;
         }
 
@@ -159,7 +158,7 @@ public class RestorableProtection implements Restorable {
         }
 
         if (protection == null) {
-            System.out.println("[Backup] Could not restore protection at " + world + " " + x + "," + y + "," + z);
+            System.out.println(ServerLanguage.message("backup.restore.failed", world, x, y, z));
             return;
         }
 
@@ -224,7 +223,7 @@ public class RestorableProtection implements Restorable {
                     }
                 } catch (Exception e) {
                     // a single unreadable entry must not cost the whole protection
-                    System.out.println("[Backup] Skipping unreadable right in " + world + " " + x + "," + y + "," + z);
+                    System.out.println(ServerLanguage.message("backup.restore.right", world, x, y, z));
                 }
             }
         }
@@ -244,7 +243,7 @@ public class RestorableProtection implements Restorable {
                         protection.addFlag(flag);
                     }
                 } catch (Exception e) {
-                    System.out.println("[Backup] Skipping unreadable flag in " + world + " " + x + "," + y + "," + z);
+                    System.out.println(ServerLanguage.message("backup.restore.flag", world, x, y, z));
                 }
             }
         }
@@ -297,7 +296,7 @@ public class RestorableProtection implements Restorable {
             // for a null/empty date) made wrapProtection() return null, and the
             // caller then threw on the null it was handed - inside a catch that
             // only logs. So a backup could silently miss whole protections.
-            System.out.println("Failed to wrap protection: " + protection + " " + e.getMessage());
+            System.out.println(ServerLanguage.message("backup.wrap.failed", protection, e.getMessage()));
             return null;
         }
     }

@@ -33,6 +33,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.Statistics;
 import com.griefcraft.util.config.Configuration;
+import com.griefcraft.util.locale.ServerLanguage;
 
 import java.io.File;
 import java.sql.Connection;
@@ -152,9 +153,59 @@ public abstract class Database {
     protected String prefix = "";
 
     /**
-     * If the high level statement cache should be used. If this is false, already cached statements are ignored
+     * If the high level statement cache should be used. If this is false, already cached statements are ignored.
+     * <p/>
+     * Volatile because {@link com.griefcraft.util.DatabaseThread} turns it off
+     * for the duration of a flush (to get its own handles) while the statement
+     * cache itself is shared by every thread: without it a reader is not
+     * guaranteed to see either value, and a flush that missed the "off" write
+     * reused a handle that another thread was executing.
      */
-    private boolean useStatementCache = true;
+    private volatile boolean useStatementCache = true;
+
+    /**
+     * The statement that is currently open for one row at a time.
+     * <p/>
+     * A cached statement is handed out again by {@link #prepare(String)}, and
+     * executing it again closes the {@code ResultSet} of the previous execution.
+     * Reading two of them in the same call therefore silently truncated the first
+     * one. {@link #lockStatement} marks the one statement that may stay open, so
+     * that a second cached statement is handed out as a private copy instead.
+     */
+    private PreparedStatement reservedStatement;
+
+    /**
+     * Take a cached statement for exclusive use until {@link #releaseStatement}.
+     * <p/>
+     * Re-entering it (the same statement asked for twice) drops the reservation:
+     * two open statements of the same SQL would otherwise share one handle again,
+     * and the caller then gets a private copy, which is what it needs.
+     *
+     * @param declared the statement returned by {@link #prepare(String)}
+     * @return the statement to use - the cached one, or a fresh copy
+     * @throws SQLException when a copy could not be prepared
+     */
+    public PreparedStatement lockStatement(PreparedStatement declared) throws SQLException {
+        if (declared == null) {
+            return null;
+        }
+
+        // the same statement is already open: give this caller its own handle
+        if (reservedStatement == declared) {
+            reservedStatement = null;
+            return connection.prepareStatement(declared.toString());
+        }
+
+        reservedStatement = declared;
+        return declared;
+    }
+
+    /**
+     * Allow a statement taken by {@link #lockStatement} to be handed out again.
+     */
+    public void releaseStatement() {
+        reservedStatement = null;
+    }
 
     public Database() {
         currentType = DefaultType;
@@ -198,7 +249,7 @@ public abstract class Database {
             // logging the failure left the server without a database until it
             // was restarted. reconnect() is not enough here: the dead connection
             // is not reported as closed, so a new one has to be forced.
-            log("Keepalive packet (ping) failed: " + e.getMessage());
+            log(ServerLanguage.message("database.ping.failed", e.getMessage()));
             openNewConnection();
         } finally {
             try {
@@ -264,7 +315,7 @@ public abstract class Database {
         }
 
         if (currentType == null || currentType == Type.NONE) {
-            log("Invalid database engine");
+            log(ServerLanguage.message("startup.database.engine-invalid"));
             return false;
         }
 
@@ -306,7 +357,7 @@ public abstract class Database {
             try {
                 driver = DriverManager.getDriver("jdbc:" + currentType.toString().toLowerCase() + ":");
             } catch (SQLException e) {
-                log("The " + currentType + " driver is not available: " + e.getMessage());
+                log(ServerLanguage.message("startup.database.driver-missing", currentType, e.getMessage()));
                 return false;
             }
         }
@@ -333,10 +384,10 @@ public abstract class Database {
             connected = true;
             return true;
         } catch (SQLException e) {
-            log("Failed to connect to " + currentType + ": " + e.getErrorCode() + " - " + e.getMessage());
+            log(ServerLanguage.message("startup.database.connect-failed", currentType, e.getErrorCode(), e.getMessage()));
 
             if (e.getCause() != null) {
-                log("Connection failure cause: " + e.getCause().getMessage());
+                log(ServerLanguage.message("startup.database.connect-cause", e.getCause().getMessage()));
             }
             return false;
         }
@@ -365,7 +416,7 @@ public abstract class Database {
         File parent = file.getParentFile();
 
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            log("Could not create the folder for the SQLite database: " + parent);
+            log(ServerLanguage.message("startup.database.sqlite-folder", parent));
         }
 
         return file.getPath();
@@ -418,7 +469,7 @@ public abstract class Database {
      * @return true if there is a usable connection afterwards
      */
     public boolean openNewConnection() {
-        log("The database connection was lost, reconnecting...");
+        log(ServerLanguage.message("database.connection.lost"));
 
         // statement handles belong to the dead connection and must not be reused
         statementCache.clear();
@@ -436,15 +487,15 @@ public abstract class Database {
 
         try {
             if (!connect()) {
-                log("Reconnecting to the database failed, will retry on the next keepalive.");
+                log(ServerLanguage.message("database.connection.reconnect-retry"));
                 return false;
             }
         } catch (Exception e) {
-            log("Reconnecting to the database failed: " + e.getMessage());
+            log(ServerLanguage.message("database.connection.reconnect-failed", e.getMessage()));
             return false;
         }
 
-        log("Reconnected to the database.");
+        log(ServerLanguage.message("database.connection.reconnected"));
         return true;
     }
 
@@ -518,6 +569,33 @@ public abstract class Database {
     }
 
     /**
+     * Prepare a statement that is executed once and closed by the caller, out of
+     * the statement cache.
+     * <p/>
+     * The cache hands out the same handle for the same SQL, and executing a
+     * cached statement again closes the {@code ResultSet} of the previous
+     * execution. That is fine for the usual "prepare, use, forget" call, but not
+     * for the readers that walk a large cursor (the full protection scan of a
+     * backup or a cleanup, see PhysDB.loadProtections()).
+     *
+     * @param sql the SQL to prepare
+     * @return a statement that is not in the cache; the caller must close it
+     */
+    public PreparedStatement prepareUncached(String sql) {
+        if (connection == null) {
+            throw new IllegalStateException(ServerLanguage.message("database.not-connected.prepare"));
+        }
+
+        try {
+            Statistics.addQuery();
+
+            return connection.prepareStatement(sql);
+        } catch (SQLException e) {
+            throw new ModuleException(e);
+        }
+    }
+
+    /**
      * Prepare a statement unless it's already cached (and if so, just return it)
      *
      * @param sql
@@ -541,7 +619,7 @@ public abstract class Database {
         // "the database is not connected" (upstream #444 and friends). Fail
         // with something that says what actually happened.
         if (connection == null) {
-            throw new IllegalStateException("Cannot prepare a statement: the database is not connected");
+            throw new IllegalStateException(ServerLanguage.message("database.not-connected.prepare"));
         }
 
         if (useStatementCache && !returnGeneratedKeys) {
@@ -560,7 +638,10 @@ public abstract class Database {
             // row for good.
             PreparedStatement cached = statementCache.get(sql);
 
-            if (cached != null) {
+            // A statement that is already open is not handed out again: the
+            // driver closes the ResultSet of the previous execution, which
+            // truncated the caller's cursor. That caller gets a private copy.
+            if (cached != null && reservedStatement != cached) {
                 Statistics.addQuery();
                 return cached;
             }

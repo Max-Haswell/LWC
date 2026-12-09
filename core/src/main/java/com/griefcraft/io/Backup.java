@@ -222,15 +222,15 @@ public class Backup {
                 // whole restore with a stack trace. Skipping the entry costs one
                 // stack instead.
                 if (itemId <= 0 || amount <= 0 || slot < 0) {
-                    System.out.println("[Backup] Skipping an unreadable item (id " + itemId + ", amount " + amount + ") in the block at "
-                            + rblock.getWorld() + " " + rblock.getX() + "," + rblock.getY() + "," + rblock.getZ());
+                    System.out.println(ServerLanguage.message("backup.skip.item", itemId, amount,
+                            rblock.getWorld() + " " + rblock.getX() + "," + rblock.getY() + "," + rblock.getZ()));
                     continue;
                 }
 
                 try {
                     rblock.setSlot(slot, new ItemStack(itemId, amount, damage));
                 } catch (RuntimeException e) {
-                    System.out.println("[Backup] Skipping an unreadable item (id " + itemId + ", amount " + amount + "): " + e.getMessage());
+                    System.out.println(ServerLanguage.message("backup.skip.item.reason", itemId, amount, e.getMessage()));
                 }
             }
 

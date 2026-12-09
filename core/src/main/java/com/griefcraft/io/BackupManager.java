@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.sql.Database;
 import com.griefcraft.sql.PhysDB;
+import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.block.Block;
@@ -162,13 +163,13 @@ public class BackupManager {
 
             return restoreBackup(backup);
         } catch (IOException e) {
-            System.out.println("[BackupManager] Caught: " + e.getMessage());
+            System.out.println(ServerLanguage.message("backup.read.failed", e.getMessage()));
             return Result.FAILURE;
         } catch (RuntimeException e) {
             // loadBackup() reads no bytes, but new Backup(..) can still reject a
             // file (an archive that is not a gzip stream); that surfaced as a
             // RuntimeException out of "/lwc admin backup load"
-            System.out.println("[BackupManager] Could not open the backup " + name + ": " + e);
+            System.out.println(ServerLanguage.message("backup.open.failed", name, e));
             return Result.FAILURE;
         }
     }
@@ -189,8 +190,7 @@ public class BackupManager {
             // old code did not look at the revision at all and would decode
             // garbage, i.e. restore nonsense or nothing, with no explanation.
             if (backup.getRevision() > Backup.CURRENT_REVISION) {
-                System.out.println("[BackupManager] Refusing to restore: the backup is revision " + backup.getRevision()
-                        + ", this build understands up to " + Backup.CURRENT_REVISION + ". Update LWC and try again.");
+                System.out.println(ServerLanguage.message("backup.revision.unsupported", backup.getRevision(), Backup.CURRENT_REVISION));
                 return Result.FAILURE;
             }
 
@@ -203,7 +203,7 @@ public class BackupManager {
                 restorable.restore();
 
                 if (count % 2000 == 0) {
-                    System.out.println("[Backup] Restored restorables: " + count);
+                    System.out.println(ServerLanguage.message("backup.restore.progress", count));
                 }
                 count ++;
 
@@ -215,7 +215,7 @@ public class BackupManager {
                 }
             }
 
-            System.out.println(String.format("[BackupManager] Restored %d restorables. %d were protections, %d blocks.", count, protectionCount, blockCount));
+            System.out.println(ServerLanguage.message("backup.restore.done", count, protectionCount, blockCount));
 
             // A restore writes rows straight through registerProtection(), not
             // through the events the limits module listens to, and it can bring
@@ -230,7 +230,7 @@ public class BackupManager {
 
             return Result.OK;
         } catch (IOException e) {
-            System.out.println("[BackupManager] Caught: " + e.getMessage());
+            System.out.println(ServerLanguage.message("backup.read.failed", e.getMessage()));
             return Result.FAILURE;
         } catch (RuntimeException e) {
             // readRestorable() reports an unknown record type with an
@@ -240,7 +240,7 @@ public class BackupManager {
             // IOException was caught, so a damaged backup file threw out of the
             // command and left the "in progress" bookkeeping to the finally
             // below only by luck. A restore that cannot finish is a failure.
-            System.out.println("[BackupManager] Could not restore the backup: " + e);
+            System.out.println(ServerLanguage.message("backup.failed", e));
             return Result.FAILURE;
         } finally {
             // the file handle used to stay open for the rest of the server's life
@@ -248,7 +248,7 @@ public class BackupManager {
             try {
                 backup.close();
             } catch (IOException e) {
-                System.out.println("[BackupManager] Could not close the backup: " + e.getMessage());
+                System.out.println(ServerLanguage.message("backup.close.failed", e.getMessage()));
             }
         }
     }
@@ -287,7 +287,7 @@ public class BackupManager {
      */
     private static void deletePartialBackup(File file) {
         if (file != null && file.exists() && !file.delete()) {
-            System.out.println("[Backup] Could not remove the incomplete backup " + file.getName());
+            System.out.println(ServerLanguage.message("backup.remove.partial", file.getName()));
         }
     }
 
@@ -305,7 +305,7 @@ public class BackupManager {
 
         if (file.exists()) {
             if (isBeingWritten(file)) {
-                System.out.println("[BackupManager] The backup " + file.getName() + " is still being written, refusing to restore it.");
+                System.out.println(ServerLanguage.message("backup.busy", file.getName()));
                 return null;
             }
 
@@ -318,7 +318,7 @@ public class BackupManager {
 
         if (file.exists()) {
             if (isBeingWritten(file)) {
-                System.out.println("[BackupManager] The backup " + file.getName() + " is still being written, refusing to restore it.");
+                System.out.println(ServerLanguage.message("backup.busy", file.getName()));
                 return null;
             }
 
@@ -395,7 +395,7 @@ public class BackupManager {
                     writeProtection(backup, protection);
                 }
             } catch (Exception e) {
-                System.out.println("Caught: " + e.getMessage() + ". Carrying on...");
+                System.out.println(ServerLanguage.message("backup.continue", e.getMessage()));
             }
         }
     }
@@ -418,8 +418,7 @@ public class BackupManager {
         RestorableProtection restorable = RestorableProtection.wrapProtection(protection);
 
         if (restorable == null) {
-            System.out.println("[Backup] Could not encode the protection " + protection
-                    + ", it is missing from this backup (the reason is logged above)");
+            System.out.println(ServerLanguage.message("backup.encode.failed", protection));
             return;
         }
 
@@ -464,7 +463,7 @@ public class BackupManager {
                     ResultSet result = null;
 
                     try {
-                        System.out.println("Processing backup request now in a separate thread");
+                        System.out.println(ServerLanguage.message("backup.start"));
 
                         // The main database handle can be gone by now: the task is
                         // queued, and "/lwc admin reload database" or a disable
@@ -472,7 +471,7 @@ public class BackupManager {
                         // count and the engine type, both of which the backup's own
                         // connection answers just as well.
                         if (lwc.getPhysicalDatabase() == null) {
-                            System.out.println("[Backup] LWC is no longer connected to a database, aborting the backup");
+                            System.out.println(ServerLanguage.message("backup.no-database"));
                             throw new IllegalStateException("database unavailable");
                         }
 
@@ -497,7 +496,7 @@ public class BackupManager {
                         // problem (the MySQL server refusing a second connection
                         // is the usual one).
                         if (!database.connect()) {
-                            System.out.println("[Backup] Could not open a second database connection for the backup, aborting");
+                            System.out.println(ServerLanguage.message("backup.second-connection"));
                             throw new IllegalStateException("database connection failed");
                         }
 
@@ -518,7 +517,7 @@ public class BackupManager {
                             final Protection tprotection = database.resolveProtection(result);
 
                             if (count % 2000 == 0) {
-                                System.out.println("[Backup] Parsed protections: " + count + "/" + totalProtections);
+                                System.out.println(ServerLanguage.message("backup.parsed", count, totalProtections));
                             }
                             count ++;
 
@@ -557,9 +556,9 @@ public class BackupManager {
                         // close the backup file
                         backup.close();
 
-                        System.out.println("Backup completed!");
+                        System.out.println(ServerLanguage.message("backup.completed"));
                     } catch (Exception e) { // database.connect() throws Exception
-                        System.out.println("Backup exception caught: " + e.getMessage());
+                        System.out.println(ServerLanguage.message("backup.failed", e.getMessage()));
 
                         // The file holds a header and possibly part of the data.
                         // Leaving it there means the next automatic backup with
@@ -574,7 +573,7 @@ public class BackupManager {
                             try {
                                 result.close();
                             } catch (SQLException e) {
-                                System.out.println("[Backup] Could not close the result set: " + e.getMessage());
+                                System.out.println(ServerLanguage.message("backup.close.result", e.getMessage()));
                             }
                         }
 
@@ -582,7 +581,7 @@ public class BackupManager {
                             try {
                                 resultStatement.close();
                             } catch (SQLException e) {
-                                System.out.println("[Backup] Could not close the statement: " + e.getMessage());
+                                System.out.println(ServerLanguage.message("backup.close.statement", e.getMessage()));
                             }
                         }
 
@@ -591,7 +590,7 @@ public class BackupManager {
                         try {
                             backup.close();
                         } catch (IOException e) {
-                            System.out.println("[Backup] Could not close the backup: " + e.getMessage());
+                            System.out.println(ServerLanguage.message("backup.close.failed", e.getMessage()));
                         }
 
                         if (database != null) {

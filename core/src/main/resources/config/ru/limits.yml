@@ -1,0 +1,35 @@
+# Ограничения на количество защит (старый формат, модуль limits)
+#
+# type:
+#    default = LIMIT считает ВСЕ защиты по умолчанию (chest:, furnace: и т.п.
+#              игнорируются)
+#    custom  = LIMIT становится общим лимитом для блоков по умолчанию, а
+#              chest:, furnace: и т.п. задают лимит НА БЛОК
+#              (например: 0 печей, 2 сундука)
+#
+# chest: unlimited и т.п. показаны в master только для того, чтобы было
+# понятно: эти ключи можно использовать и здесь.
+
+master:
+    limit: unlimited
+    type: custom
+    chest: unlimited
+    furnace: unlimited
+    dispenser: unlimited
+    wooden_door: unlimited
+    iron_door: unlimited
+
+# Переопределения для групп прав
+groups:
+    # Группе Example: 5 сундуков, 2 печи, 1 раздатчик, остальное — 0
+    Example:
+        limit: 0
+        type: custom
+        chest: 5
+        furnace: 2
+        dispenser: 1
+
+players:
+    # Игроку Notch — защиты без ограничений
+    Notch:
+        limit: unlimited

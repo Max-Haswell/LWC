@@ -56,24 +56,15 @@ public class FreshInstallSchemaTest {
      * @return true when the migration steps have something to work on
      */
     private static boolean hasExistingTables(Tables tables, String prefix) {
-        if (tables.has(prefix + "internal") || tables.has(prefix + "protections")
-                || tables.has(prefix + "history")) {
-            return true;
-        }
-
-        // pre-4.0 tables carry no prefix; 3.02 renames them
-        if (prefix.length() > 0) {
-            return tables.has("protections");
-        }
-
-        return false;
+        return tables.has(prefix + "internal") || tables.has(prefix + "protections")
+                || tables.has(prefix + "history");
     }
 
     /**
      * The value of {@code migrated} after the upgrade list.
      *
      * @param existing the answer of hasExistingTables()
-     * @param rejected how many of the steps said "failed"
+     * @param rejected how many of the ALTER steps said "failed"
      * @return true when the schema may be created
      */
     private static boolean schemaMayBeCreated(boolean existing, int rejected) {
@@ -89,14 +80,14 @@ public class FreshInstallSchemaTest {
     @Test
     public void aFreshInstallCreatesTheSchema() {
         // the clean install from the report: empty file, prefix "lwc_", and
-        // every probe of every step fails because the tables do not exist
+        // every probe of every ALTER step fails because the tables do not exist
         assertFalse(hasExistingTables(new Tables(), "lwc_"));
         assertTrue("a fresh install must create the tables, or LWC disables itself",
-                schemaMayBeCreated(hasExistingTables(new Tables(), "lwc_"), 8));
+                schemaMayBeCreated(hasExistingTables(new Tables(), "lwc_"), 4));
 
         // ... the same with the default (empty) prefix
         assertFalse(hasExistingTables(new Tables(), ""));
-        assertTrue(schemaMayBeCreated(hasExistingTables(new Tables(), ""), 8));
+        assertTrue(schemaMayBeCreated(hasExistingTables(new Tables(), ""), 4));
     }
 
     @Test
@@ -109,11 +100,28 @@ public class FreshInstallSchemaTest {
         assertFalse("a rejected upgrade on a live database must not be hidden",
                 schemaMayBeCreated(hasExistingTables(lwc4, "lwc_"), 1));
 
-        // an LWC 3.x install: unprefixed tables that 3.02 has to rename
-        Tables lwc3 = new Tables("protections", "rights");
+        // an LWC 3.x install: unprefixed tables, which 3.02 renames. That step
+        // runs before this decision is made, so the decision itself is only asked
+        // about the prefixed names - and if the rename worked, they are there.
+        assertFalse(hasExistingTables(new Tables("protections", "rights"), "lwc_"));
+        assertTrue(hasExistingTables(new Tables("lwc_protections", "lwc_rights"), "lwc_"));
+    }
 
-        assertTrue(hasExistingTables(lwc3, "lwc_"));
-        assertFalse(schemaMayBeCreated(hasExistingTables(lwc3, "lwc_"), 1));
+    @Test
+    public void theRenameRunsOnEveryDatabase() throws Exception {
+        String source = read(PhysDBSource());
+        String body = between(source, "public void load() {", "\n    /**");
+
+        assertTrue(body != null);
+
+        // 3.02 used to be behind the hasExistingTables() lookup, which only asks
+        // for the PREFIXED names: a pre-4.0 database has none, so its tables were
+        // never renamed and a second, empty schema was created next to them
+        assertTrue("3.02 (the LWC3 table rename) has to run before the existing-database check",
+                body.indexOf("doUpdate302()") < body.indexOf("hasExistingTables()"));
+
+        assertTrue("3.01 still has to run before the existing-database check",
+                body.indexOf("doUpdate301()") < body.indexOf("hasExistingTables()"));
     }
 
     @Test

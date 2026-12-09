@@ -110,6 +110,19 @@ public class LimitsModule extends JavaModule {
     }
 
     /**
+     * Is there a limits.yml behind this module?
+     * <p/>
+     * The 3.x conversion in {@code PhysDB.doUpdate301()} reads this: with no
+     * file there is nowhere to write the converted values, and converting anyway
+     * would drop the table and lose them.
+     *
+     * @return TRUE when the limits configuration could be loaded
+     */
+    public boolean hasConfiguration() {
+        return configuration != null;
+    }
+
+    /**
      * Set a config value in the configuration
      *
      * @param path

@@ -41,6 +41,7 @@ import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
+import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.entity.Player;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
@@ -65,12 +66,36 @@ public class PhysDB extends Database {
     /**
      * The JSON Parser object
      */
+    /**
+     * Guards against two threads reading protections at once (see
+     * {@link #loadProtections(String, List)}): the statements of this class are
+     * cached and shared, so a second thread that executes one closes the
+     * ResultSet the first one is walking.
+     */
+    private static final Object RESULT_SET_LOCK = new Object();
+
     private final JSONParser jsonParser = new JSONParser();
 
     /**
      * The database version
      */
     private int databaseVersion = 0;
+
+    /**
+     * TRUE while a migration step runs.
+     * <p/>
+     * The row conversions of the 4.x steps load protections, and every load
+     * fills the protection cache, which is sized from the configuration and
+     * starts with {@code precache()} - i.e. with queries on the very tables the
+     * migration is still altering. The flag keeps those lookups off the schema
+     * until the steps are done.
+     */
+    private boolean migrating = false;
+
+    /**
+     * TRUE once this instance has created or migrated the schema.
+     */
+    private boolean schemaReady = false;
 
     /**
      * The number of protections that should exist
@@ -412,7 +437,7 @@ public class PhysDB extends Database {
         // get a NullPointerException out of the middle of a migration step, which
         // reads like a schema problem instead of "not connected".
         if (connection == null) {
-            throw new ModuleException("Cannot load the LWC database: it is not connected");
+            throw new ModuleException(ServerLanguage.message("startup.schema.not-connected"));
         }
 
         /**
@@ -427,30 +452,43 @@ public class PhysDB extends Database {
          * it succeeds, load() reports success, and every SELECT of that column
          * fails from then on - the server came up with no protections at all.
          */
-        // Is this an existing LWC database at all?
-        //
-        // The upgrades below probe for legacy tables ("limits", "protections"
-        // without the configured prefix, ...). On a FRESH install none of them
-        // exists, which is not a failure - but every probe answered "failed" and
-        // the flag then suppressed the CREATE TABLE below. A clean install with
-        // the shipped core.yml (database.prefix: 'lwc_') therefore came up with
-        // no tables at all and disabled itself with "no such table:
-        // lwc_internal". A probe only counts as a failed migration when the
-        // database already holds LWC data.
-        final boolean existing = hasExistingTables();
-
         boolean migrated = true;
 
-        // Nothing to upgrade on a database without LWC tables: every probe below
-        // would fail (no table to ALTER), which is not a rejected migration.
+        // Each step is asked separately so that the log can name the one that was
+        // rejected: "a database migration failed" on its own leaves an admin with
+        // no idea what to look at, and the steps log their reason in words a
+        // server owner can act on.
+        //
+        // 3.01 and 3.02 run unconditionally. On a fresh install they find nothing
+        // to convert and answer "no failure" - but they must not be skipped on the
+        // strength of a table lookup, either: 3.02 is what renames a pre-4.0
+        // database to the configured prefix, and the lookups below only ask for the
+        // prefixed names. Skipping it because no prefixed table exists means the
+        // old tables are never renamed and a fresh schema is created next to them.
+        migrated &= reportStep("3.01 (limits table)", doUpdate301());
+        migrated &= reportStep("3.02 (LWC3 table names)", doUpdate302());
+
+        // Is this an existing LWC database at all?
+        //
+        // The steps below ALTER tables. On a FRESH install none of them exists,
+        // which is not a failure - but every probe answered "failed" and the flag
+        // then suppressed the CREATE TABLE below. A clean install with the shipped
+        // core.yml (database.prefix: 'lwc_') therefore came up with no tables at
+        // all and disabled itself with "no such table: lwc_internal". A probe only
+        // counts as a failed migration when the database already holds LWC data.
+        final boolean existing = hasExistingTables();
+
         if (existing) {
-            migrated &= !doUpdate301();
-            migrated &= !doUpdate302();
-            migrated &= !doUpdate330();
-            migrated &= !doUpdate400_1();
-            migrated &= !doUpdate400_4();
-            migrated &= !doUpdate400_5();
-            migrated &= !doUpdate400_6();
+            migrated &= reportStep("3.30 (last_accessed column)", doUpdate330());
+            migrated &= reportStep("4.0.0_1 (rights column)", doUpdate400_1());
+
+            // 4.0.0_2 runs from performDatabaseUpdates() (it converts rows, not
+            // only columns, and moves the database version on): its answer is
+            // reported there.
+
+            migrated &= reportStep("4.0.0_4 (data column)", doUpdate400_4());
+            migrated &= reportStep("4.0.0_5 (flags column)", doUpdate400_5());
+            migrated &= reportStep("4.0.0_6 (history coordinates)", doUpdate400_6());
         }
 
         Column column;
@@ -585,16 +623,13 @@ public class PhysDB extends Database {
         }
 
         if (!migrated) {
-            log("A database migration failed, so the schema is left as it is "
-                    + "(no CREATE TABLE). Fix the database connection and restart: "
-                    + "creating the tables now would hide the missing migration.");
+            log(ServerLanguage.message("startup.schema.migration-failed"));
 
             // ... and say so. Everything below this point (loadDatabaseVersion,
             // performDatabaseUpdates, the precache) reads tables that were just
             // not created, so on a fresh install the plugin used to carry on and
             // disable itself with "no such table: lwc_internal".
-            throw new ModuleException("The LWC database could not be migrated; "
-                    + "see the log for the step that failed");
+            throw new ModuleException(ServerLanguage.message("startup.schema.migration-failed.short"));
         } else {
             protections.execute();
             history.execute();
@@ -610,7 +645,23 @@ public class PhysDB extends Database {
         // get the amount of protections
         protectionCount = getProtectionCount();
 
+        schemaReady = true;
         loaded = true;
+    }
+
+    /**
+     * Log the outcome of one migration step and pass its answer on.
+     *
+     * @param step   the step, as it appears in the schema version history
+     * @param failed TRUE if the step was rejected
+     * @return the same answer
+     */
+    private boolean reportStep(String step, boolean failed) {
+        if (failed) {
+            log(ServerLanguage.message("startup.schema.step-rejected", step));
+        }
+
+        return failed;
     }
 
     /**
@@ -631,15 +682,17 @@ public class PhysDB extends Database {
             convertedProtections = convertColumn("protections", "id", "owner");
             convertedHistory = convertColumn("history", "id", "player");
         } catch (SQLException e) {
-            printException(e);
+            // a conversion that could not read a column is not a reason to throw
+            // out of load(): the names keep working through the name branch of the
+            // lookup, and the next start tries again
+            log(ServerLanguage.message("startup.schema.convert.uuids.failed", e.getMessage()));
             return;
         }
 
         if (convertedProtections > 0 || convertedHistory > 0) {
-            log("Converted player names to UUIDs: " + convertedProtections + " protections, "
-                    + convertedHistory + " history entries");
+            log(ServerLanguage.message("startup.schema.convert.uuids", convertedProtections, convertedHistory));
         } else {
-            log("All player names are already stored as UUIDs");
+            log(ServerLanguage.message("startup.schema.convert.uuids.done"));
         }
     }
 
@@ -715,10 +768,32 @@ public class PhysDB extends Database {
 
         int startingVersion = databaseVersion;
 
+        // The steps below convert rows, and converting a row loads protections
+        // (which fills the cache, and the cache precaches from the database on
+        // creation): none of that may reach a table that is still being altered.
+        migrating = true;
+
+        try {
+            performMigrationSteps(lwc);
+        } finally {
+            migrating = false;
+        }
+
+        if (databaseVersion != startingVersion) {
+            log(ServerLanguage.message("startup.schema.version", databaseVersion));
+        }
+    }
+
+    /**
+     * The migration steps themselves, in version order.
+     *
+     * @param lwc the plugin instance
+     */
+    private void performMigrationSteps(LWC lwc) {
         // Indexes
         if (databaseVersion == 0) {
             // Drop old, old indexes
-            log("Dropping old indexes (One time, may take a while!)");
+            log(ServerLanguage.message("startup.schema.index.dropping"));
             dropIndex("protections", "in1");
             dropIndex("protections", "in6");
             dropIndex("protections", "in7");
@@ -730,7 +805,7 @@ public class PhysDB extends Database {
             dropIndex("history", "in14");
 
             // Create our updated (good) indexes
-            log("Creating new indexes (One time, may take a while!)");
+            log(ServerLanguage.message("startup.schema.index.creating"));
             createIndex("protections", "protections_main", "x, y, z, world");
             createIndex("protections", "protections_utility", "owner");
             createIndex("history", "history_main", "protectionId");
@@ -742,14 +817,18 @@ public class PhysDB extends Database {
         }
 
         if (databaseVersion == 1) {
-            log("Creating index on internal");
+            log(ServerLanguage.message("startup.schema.index.internal"));
             createIndex("internal", "internal_main", "name");
             incrementDatabaseVersion();
         }
 
         if (databaseVersion == 2) {
-            doUpdate400_2();
-            incrementDatabaseVersion();
+            // a rejected step must not advance the version: the next start then
+            // tries it again instead of leaving the old rights/flags columns
+            // behind for good
+            if (!doUpdate400_2()) {
+                incrementDatabaseVersion();
+            }
         }
 
         if (databaseVersion == 3) {
@@ -770,9 +849,9 @@ public class PhysDB extends Database {
                 lwc.getConfiguration().save();
                 Configuration.reload();
 
-                lwc.log("Added Hoppers to Blacklisted Blocks in core.yml (optional.blacklistedBlocks)");
-                lwc.log("This means that Hoppers CANNOT be placed around protections a player does not have access to");
-                lwc.log("If you DO NOT want this feature, simply remove " + hopperId + " (Hoppers) from blacklistedBlocks :-)");
+                lwc.log(ServerLanguage.message("startup.schema.hopper.added"));
+                lwc.log(ServerLanguage.message("startup.schema.hopper.explain"));
+                lwc.log(ServerLanguage.message("startup.schema.hopper.remove", hopperId));
             }
 
             incrementDatabaseVersion();
@@ -805,9 +884,9 @@ public class PhysDB extends Database {
                 lwc.getConfiguration().save();
                 Configuration.reload();
 
-                lwc.log("Added Trapped Chests to core.yml as default protectable (ENABLED & AUTO REGISTERED)");
-                lwc.log("Trapped chests are nearly the same as reg chests but can light up! They can also be double chests.");
-                lwc.log("If you DO NOT want this as protected, simply remove it from core.yml! (search/look for trapped_chests under protections -> blocks");
+                lwc.log(ServerLanguage.message("startup.schema.trapped.added"));
+                lwc.log(ServerLanguage.message("startup.schema.trapped.explain"));
+                lwc.log(ServerLanguage.message("startup.schema.trapped.remove"));
             }
 
             incrementDatabaseVersion();
@@ -816,10 +895,6 @@ public class PhysDB extends Database {
         if (databaseVersion == 6) {
             convertPlayerNamesToUUIDs();
             incrementDatabaseVersion();
-        }
-
-        if (databaseVersion != startingVersion) {
-            log("Database schema is up to date with version " + databaseVersion);
         }
     }
 
@@ -868,7 +943,7 @@ public class PhysDB extends Database {
             LWC lwc = LWC.getInstance();
 
             if (lwc != null) {
-                lwc.log("Could not store the database version (" + databaseVersion + "): " + e.getMessage());
+                lwc.log(ServerLanguage.message("startup.schema.version.unstored", databaseVersion, e.getMessage()));
             }
         }
     }
@@ -1320,6 +1395,16 @@ public class PhysDB extends Database {
      * Caches the most recent protections
      */
     public void precache() {
+        // called from the 4.x migration steps as well, on an instance whose
+        // schema is still being altered (and from the cache's own constructor,
+        // which runs before this handle is even connected): there is nothing to
+        // read there, and reading anyway ran a query on a table without the new
+        // columns - the SQLException it threw aborted the conversion that had
+        // just written the rows
+        if (migrating || !schemaReady) {
+            return;
+        }
+
         LWC lwc = LWC.getInstance();
         ProtectionCache cache = lwc.getProtectionCache();
 
@@ -1410,7 +1495,7 @@ public class PhysDB extends Database {
         } catch (Exception e) {
             // server shutting down, or the task was rejected: the cache is then
             // simply not pre-filled, which only costs database lookups
-            System.out.println("Cannot fill the protection cache on the main thread: " + e.getMessage());
+            System.out.println(ServerLanguage.message("cache.fill.failed", e.getMessage()));
         }
     }
 
@@ -1446,7 +1531,7 @@ public class PhysDB extends Database {
         } catch (Exception e) {
             // the server is shutting down and can no longer schedule tasks:
             // clearing the cache is best effort at that point
-            System.out.println("Cannot reset the protection cache on the main thread: " + e.getMessage());
+            System.out.println(ServerLanguage.message("cache.reset.failed", e.getMessage()));
         }
     }
 
@@ -1521,9 +1606,23 @@ public class PhysDB extends Database {
      */
     public List<Protection> loadProtections() {
         try {
-            PreparedStatement statement = prepare("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
+            // not the cached statement: this is the full table scan, it takes the
+            // longest to read, and every caller of it runs on its own thread
+            // (backup, cleanup, /lwc admin) - with a shared handle, a player
+            // lookup on the main thread truncated the scan mid-way and the backup
+            // silently held only the rows read so far
+            synchronized (RESULT_SET_LOCK) {
+                PreparedStatement statement = prepareUncached("SELECT id, owner, type, x, y, z, data, blockId, world, password, date, last_accessed, entity FROM " + prefix + "protections");
 
-            return resolveProtections(statement);
+                try {
+                    return resolveProtections(statement);
+                } finally {
+                    try {
+                        statement.close();
+                    } catch (SQLException e) {
+                    }
+                }
+            }
         } catch (Exception e) {
             printException(e);
         }
@@ -1588,7 +1687,11 @@ public class PhysDB extends Database {
             statement.setInt(6, baseZ - radius);
             statement.setInt(7, baseZ + radius);
 
-            return resolveProtections(statement);
+            // same reason as loadProtections(): this one can return many rows and
+            // is called from the cleanup/backup threads as well
+            synchronized (RESULT_SET_LOCK) {
+                return resolveProtections(statement);
+            }
         } catch (Exception e) {
             printException(e);
         }
@@ -1734,7 +1837,7 @@ public class PhysDB extends Database {
             LWC lwc = LWC.getInstance();
 
             if (lwc != null) {
-                lwc.log("Unknown protection type " + type + " in the database, reading it as PRIVATE");
+                lwc.log(ServerLanguage.message("startup.schema.type-unknown", type));
             }
 
             return Protection.Type.PRIVATE;
@@ -2383,7 +2486,7 @@ public class PhysDB extends Database {
         if (connection == null) {
             // /lwc admin clear right after a dispose(): the dereference below
             // threw an NPE out of the command
-            log("Cannot remove all protections: the database is not connected");
+            log(ServerLanguage.message("database.not-connected.remove-all"));
             return;
         }
 
@@ -2515,12 +2618,9 @@ public class PhysDB extends Database {
             }
         }
 
-        // No LWC table under the prefix. A pre-4.0 install has the unprefixed
-        // ones, which 3.02 renames - so that case is not "fresh" either.
-        if (prefix != null && prefix.length() > 0) {
-            return !isTableMissing("protections");
-        }
-
+        // Nothing under the prefix. A pre-4.0 install was renamed by 3.02, which
+        // runs before this check, so its tables are found above - there is nothing
+        // left to look for without the prefix.
         return false;
     }
 
@@ -2594,16 +2694,30 @@ public class PhysDB extends Database {
         Module rawModule = lwc == null ? null : lwc.getModuleLoader().getModule(LimitsModule.class);
 
         if (rawModule == null) {
-            log("Failed to load the Limits module. Something is wrong!");
+            log(ServerLanguage.message("startup.schema.legacy.limits.module-missing"));
             return true;
         }
 
         if (!(rawModule instanceof LimitsModule)) {
-            log("The Limits module is not a LimitsModule. Something is wrong!");
+            log(ServerLanguage.message("startup.schema.legacy.limits.not-module"));
             return true;
         }
 
         LimitsModule limits = (LimitsModule) rawModule;
+
+        // limits.yml is loaded without extraction: on a server that does not
+        // have the file (the 3.x limits were never used, or an admin deleted it)
+        // there is nowhere to write the converted values. Converting the table
+        // anyway would DROP it and lose every limit, so the table is left alone -
+        // but that is not a failed migration either: the CREATE TABLE below does
+        // not depend on it, and answering "failed" disabled LWC on a database
+        // that is perfectly fine.
+        if (!limits.hasConfiguration()) {
+            log(ServerLanguage.message("startup.schema.legacy.limits.no-config"));
+            return false;
+        }
+
+        log(ServerLanguage.message("startup.schema.legacy.limits.migrating"));
 
         // start going through the database
         PreparedStatement statement = prepare("SELECT * FROM limits");
@@ -2639,13 +2753,13 @@ public class PhysDB extends Database {
             }
         } catch (SQLException e) {
             // printException() rethrows, and this step has to answer instead
-            log("Converting the LWC3 limits table failed: " + e);
+            log(ServerLanguage.message("startup.schema.legacy.limits.failed", e));
             return true;
         } catch (RuntimeException e) {
             // a conversion that threw (module notification failing, yaml write
             // refused, ...) used to escape load() and leave the schema
             // half-migrated; it is a failed step like any other
-            log("Converting the LWC3 limits table failed: " + e);
+            log(ServerLanguage.message("startup.schema.legacy.limits.failed", e));
             return true;
         } finally {
             // this runs once, at startup, on the live connection
@@ -2699,7 +2813,7 @@ public class PhysDB extends Database {
             failed |= renameIfExists("menu_styles", prefix + "menu_styles");
 
             if (failed) {
-                log("Could not rename the LWC3 tables to the prefix \"" + prefix + "\"");
+                log(ServerLanguage.message("startup.schema.legacy.rename-failed", prefix));
                 return true;
             }
         } finally {
@@ -2720,6 +2834,14 @@ public class PhysDB extends Database {
      * @return true if a migration step failed
      */
     private boolean doUpdate330() {
+        // No protections table means the 3.02 rename above did not run (a fresh
+        // database, or an install whose tables never had the LWC3 names): the
+        // CREATE TABLE below builds it with this column already, and an ALTER on
+        // a table that does not exist can only fail.
+        if (isTableMissing(prefix + "protections")) {
+            return false;
+        }
+
         Statement statement = null;
         try {
             statement = connection.createStatement();
@@ -2768,92 +2890,32 @@ public class PhysDB extends Database {
     }
 
     /**
-     * 4.0.0, update 2
+     * 4.0.0, update 2 - convert the LWC3 <code>rights</code> table.
+     * <p/>
+     * Returns whether a step it tried to apply was rejected, like every other
+     * migration: the old signature was void and the body swallowed every
+     * RuntimeException, so a conversion that failed half way left the
+     * <code>rights</code> table in place, <code>doUpdate400_4()</code> then
+     * dropped the <code>rights</code> column it may have just added, and the
+     * schema version moved on regardless. Nothing was ever reported.
+     * <p/>
+     * The protections are read inside the same loop with a plain SELECT instead
+     * of {@code loadProtection()}: that call goes through the cached statements
+     * of this class, and re-executing one of them closes the ResultSet this
+     * method is walking (see {@code Database.lockStatement}).
+     *
+     * @return true if a migration step failed
      */
-    private void doUpdate400_2() {
-        LWC lwc = LWC.getInstance();
+    private boolean doUpdate400_2() {
         Statement statement = null;
+
         try {
             statement = connection.createStatement();
             statement.execute("SELECT id FROM " + prefix + "rights LIMIT 1");
-
-            log("Migrating LWC3 rights to LWC4 format");
-
-            // it exists ..!
-            Statement stmt = null;
-            ResultSet set = null;
-
-            try {
-                stmt = connection.createStatement();
-                set = stmt.executeQuery("SELECT * FROM " + prefix + "rights");
-
-                // keep a mini-cache of protections, max size of 100k should be OK!
-                LRUCache<Integer, Protection> cache = new LRUCache<Integer, Protection>(1000 * 100);
-
-                while (set.next()) {
-                    // load the data we will be using
-                    int protectionId = set.getInt("chest");
-                    String entity = set.getString("entity");
-                    int access = set.getInt("rights");
-                    int type = set.getInt("type");
-
-                    // begin loading the protection
-                    Protection protection = null;
-
-                    // check cache
-                    if (cache.containsKey(protectionId)) {
-                        protection = cache.get(protectionId);
-                    } else {
-                        // else, load it...
-                        protection = loadProtection(protectionId);
-
-                        if (protection == null) {
-                            continue;
-                        }
-
-                        cache.put(protectionId, protection);
-                    }
-
-                    if (protection == null) {
-                        continue;
-                    }
-
-                    // create the permission
-                    Permission permission = new Permission(entity, Permission.typeAt(type), Permission.accessAt(access));
-
-                    // add it to the protection and queue it for saving!
-                    protection.addPermission(permission);
-                }
-
-                // Save all of the protections
-                for (Protection protection : cache.values()) {
-                    protection.saveNow();
-                }
-            } finally {
-                // Both used to be closed on the happy path only, and reading a
-                // row that threw (bad rights value, etc.) skipped past that: the
-                // migration then left a live cursor on the connection it was
-                // about to drop tables with.
-                if (set != null) {
-                    try {
-                        set.close();
-                    } catch (SQLException e) {
-                    }
-                }
-
-                if (stmt != null) {
-                    try {
-                        stmt.close();
-                    } catch (SQLException e) {
-                    }
-                }
-            }
-
-            // drop the rights table
-            dropTable(prefix + "rights");
-            precache();
         } catch (SQLException e) {
-            // no need to convert!
+            // The table is not there, so there is nothing to convert. That is the
+            // normal answer for every database that never ran LWC 3.x.
+            return false;
         } finally {
             if (statement != null) {
                 try {
@@ -2862,6 +2924,161 @@ public class PhysDB extends Database {
                 }
             }
         }
+
+        log(ServerLanguage.message("startup.schema.legacy.rights.migrating"));
+
+        // The rows are grouped by protection (ORDER BY chest) and written to the
+        // JSON "data" column of the protection rows it is walking - deliberately
+        // not through the protection load/save path: those go through the
+        // cached statements (re-executing one closes this ResultSet) and through
+        // the protection cache, i.e. they fill LWC's cache with objects that are
+        // still being converted.
+        Statement stmt = null;
+        ResultSet set = null;
+
+        try {
+            stmt = connection.createStatement();
+            set = stmt.executeQuery("SELECT chest, entity, rights, type FROM " + prefix + "rights ORDER BY chest");
+
+            PreparedStatement update = connection.prepareStatement("UPDATE " + prefix + "protections SET data = ? WHERE id = ?");
+
+            try {
+                int lastId = Integer.MIN_VALUE;
+                List<Permission> converted = new ArrayList<Permission>();
+
+                while (set.next()) {
+                    int protectionId = set.getInt("chest");
+
+                    // the rows of one protection arrive together: write them once
+                    // they are complete
+                    if (protectionId != lastId) {
+                        if (lastId != Integer.MIN_VALUE) {
+                            writeConvertedRights(update, lastId, converted);
+                        }
+
+                        lastId = protectionId;
+                        converted = new ArrayList<Permission>();
+                    }
+
+                    String entity = set.getString("entity");
+
+                    // a row without an entity is not an access right
+                    if (entity == null || entity.trim().isEmpty()) {
+                        continue;
+                    }
+
+                    converted.add(new Permission(entity, Permission.typeAt(set.getInt("type")), Permission.accessAt(set.getInt("rights"))));
+                }
+
+                if (lastId != Integer.MIN_VALUE) {
+                    writeConvertedRights(update, lastId, converted);
+                }
+            } finally {
+                try {
+                    update.close();
+                } catch (SQLException e) {
+                }
+            }
+        } catch (SQLException e) {
+            // printException() rethrows; this runs during startup and has to
+            // answer instead. The rights table is left alone, so the next start
+            // converts it again.
+            log(ServerLanguage.message("startup.schema.legacy.rights.failed", e.getMessage()));
+            return true;
+        } catch (RuntimeException e) {
+            // a bad rights value, an unreadable row: same answer, and the same
+            // retry on the next start
+            log(ServerLanguage.message("startup.schema.legacy.rights.failed", e));
+            return true;
+        } finally {
+            if (set != null) {
+                try {
+                    set.close();
+                } catch (SQLException e) {
+                }
+            }
+
+            if (stmt != null) {
+                try {
+                    stmt.close();
+                } catch (SQLException e) {
+                }
+            }
+        }
+
+        // every row was converted: a table that cannot be dropped is a failed
+        // step, and the next start converts the same rows again
+        if (dropTable(prefix + "rights")) {
+            log(ServerLanguage.message("startup.schema.legacy.rights.undropped"));
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Add the rights of one converted LWC3 row set to the protection row.
+     * <p/>
+     * The JSON column is read and rewritten in place, so the flags of the
+     * protection (and anything else stored in it) are kept: only "rights" is
+     * replaced. A protection that no longer exists is skipped - the rights table
+     * keeps rows of deleted protections, and that is not an error.
+     *
+     * @param update       the statement writing the data column
+     * @param protectionId the protection the rights belong to
+     * @param permissions  the rights of that protection, already converted
+     * @throws SQLException when the write fails
+     */
+    private void writeConvertedRights(PreparedStatement update, int protectionId, List<Permission> permissions) throws SQLException {
+        if (permissions.isEmpty()) {
+            return;
+        }
+
+        JSONObject data = new JSONObject();
+        PreparedStatement read = connection.prepareStatement("SELECT data FROM " + prefix + "protections WHERE id = ?");
+
+        try {
+            read.setInt(1, protectionId);
+
+            ResultSet current = read.executeQuery();
+
+            try {
+                if (!current.next()) {
+                    return;
+                }
+
+                String existing = current.getString("data");
+
+                if (existing != null && !existing.trim().isEmpty()) {
+                    try {
+                        Object root = jsonParser.parse(existing);
+
+                        if (root instanceof JSONObject) {
+                            // keep the flags (and whatever else the row carries)
+                            data.putAll((JSONObject) root);
+                        }
+                    } catch (Exception e) {
+                        // an unreadable column is replaced, not appended to
+                    }
+                }
+            } finally {
+                current.close();
+            }
+        } finally {
+            read.close();
+        }
+
+        JSONArray rights = new JSONArray();
+
+        for (Permission permission : permissions) {
+            rights.add(permission.encodeToJSON());
+        }
+
+        data.put("rights", rights);
+
+        update.setString(1, data.toJSONString());
+        update.setInt(2, protectionId);
+        update.executeUpdate();
     }
 
     /**
@@ -2941,7 +3158,7 @@ public class PhysDB extends Database {
             // is the "already migrated" case, not a failure
             return false;
         } catch (RuntimeException e) {
-            log("Converting the LWC3 flags column failed: " + e);
+            log(ServerLanguage.message("startup.schema.legacy.flags.failed", e));
             return true;
         } finally {
             if (statement != null) {

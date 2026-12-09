@@ -116,6 +116,7 @@ import com.griefcraft.util.Statistics;
 import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
+import com.griefcraft.util.locale.ServerLanguage;
 import com.griefcraft.util.matchers.DoubleChestMatcher;
 import org.apache.commons.lang.StringUtils;
 import org.bukkit.Bukkit;
@@ -2248,9 +2249,9 @@ public class LWC {
         // Say exactly where the data lives: for SQLite that is a local file in
         // the plugin folder, for MySQL/MariaDB the server and database name.
         if (Database.DefaultType == Database.Type.SQLite) {
-            log("Connecting to SQLite (local file: " + physicalDatabase.getDatabasePath() + ")");
+            log(ServerLanguage.message("startup.database.path.sqlite", physicalDatabase.getDatabasePath()));
         } else {
-            log("Connecting to " + Database.DefaultType + " (" + physicalDatabase.getDatabasePath() + ")");
+            log(ServerLanguage.message("startup.database.path.server", Database.DefaultType, physicalDatabase.getDatabasePath()));
         }
         try {
             // before the connection exists, so the keepalive thread knows that
@@ -2653,8 +2654,7 @@ public class LWC {
                 // null; load() then ran its schema steps against nothing,
                 // every one of them "failed", and the reload was reported as a
                 // failed migration instead of the connection error it was.
-                plugin.getLogger().severe("The database could not be reconnected; LWC keeps running "
-                        + "without it until the next reload (see the connection error above)");
+                plugin.getLogger().severe(ServerLanguage.message("startup.database.not-connected"));
                 return;
             }
 
@@ -2663,7 +2663,7 @@ public class LWC {
         } catch (ModuleException e) {
             // the schema could not be brought up to date: say which step, the
             // message already names the reason logged by the database
-            plugin.getLogger().severe("The database could not be reloaded: " + e.getMessage());
+            plugin.getLogger().severe(ServerLanguage.message("startup.database.reload-failed", e.getMessage()));
         } catch (Exception e) {
             e.printStackTrace();
         }

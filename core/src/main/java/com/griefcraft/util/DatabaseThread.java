@@ -31,6 +31,7 @@ package com.griefcraft.util;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Protection;
 import com.griefcraft.sql.Database;
+import com.griefcraft.util.locale.ServerLanguage;
 
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -239,7 +240,7 @@ public class DatabaseThread implements Runnable {
      */
     private void logException(RuntimeException e) {
         Throwable cause = e.getCause() != null ? e.getCause() : e;
-        lwc.log("Database flush failed: " + cause.getMessage());
+        lwc.log(ServerLanguage.message("database.flush.failed", cause.getMessage()));
 
         if (!(cause instanceof java.sql.SQLException)) {
             // not a plain database error: keep the trace, it is a real bug

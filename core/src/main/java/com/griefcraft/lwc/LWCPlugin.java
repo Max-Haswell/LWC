@@ -37,8 +37,10 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.sql.Database;
 import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.Updater;
+import com.griefcraft.util.config.ConfigLocale;
 import com.griefcraft.util.locale.LWCResourceBundle;
 import com.griefcraft.util.locale.LocaleClassLoader;
+import com.griefcraft.util.locale.ServerLanguage;
 import com.griefcraft.util.locale.UTF8Control;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -47,10 +49,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.PropertyResourceBundle;
@@ -73,6 +79,12 @@ public class LWCPlugin extends JavaPlugin {
      * LWC updater
      */
     private Updater updater;
+
+    /**
+     * The config files LWC ships a template for (see applyServerLanguage()).
+     */
+    private static final String[] CONFIG_FILES = {"core.yml", "limits.yml", "limitsv2.yml", "doors.yml",
+            "magnet.yml", "worldguard.yml", "iconomy.yml"};
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String commandLabel, String[] args) {
@@ -245,12 +257,12 @@ public class LWCPlugin extends JavaPlugin {
             message = cause.getClass().getName();
         }
 
-        getLogger().severe("LWC could not start: " + message);
-        getLogger().severe("Fix the problem above and restart the server; LWC is disabled until then.");
+        getLogger().severe(ServerLanguage.message("startup.failed", message));
+        getLogger().severe(ServerLanguage.message("startup.failed.hint"));
 
         if (cause instanceof NoSuchMethodError || cause instanceof NoClassDefFoundError) {
-            getLogger().severe("This is a class conflict with another plugin: two plugins ship the same");
-            getLogger().severe("package and the server picked the wrong copy. Report it with this log line:");
+            getLogger().severe(ServerLanguage.message("startup.failed.classconflict"));
+            getLogger().severe(ServerLanguage.message("startup.failed.classconflict.hint"));
             getLogger().severe("  " + cause);
         }
     }
@@ -271,7 +283,7 @@ public class LWCPlugin extends JavaPlugin {
         Database.DefaultType = type == null ? Database.Type.SQLite : type;
 
         if (database != null && !database.trim().isEmpty() && type == null) {
-            log("Unknown database.adapter \"" + database.trim() + "\", using sqlite. Valid values are sqlite, mysql and mariadb.");
+            log(ServerLanguage.message("startup.database.invalid-adapter", database.trim()));
         }
     }
 
@@ -291,7 +303,7 @@ public class LWCPlugin extends JavaPlugin {
         try {
             localization = getCurrentLocale();
         } catch (RuntimeException e) {
-            log("Could not read core.locale, using the built-in English messages: " + e.getMessage());
+            log(ServerLanguage.message("startup.locale.fallback", e.getMessage()));
             localization = "en";
         }
 
@@ -347,17 +359,17 @@ public class LWCPlugin extends JavaPlugin {
                 locale.addExtensionBundle(optionalBundle);
             }
         } catch (MissingResourceException e) {
-            log("We are missing the default locale in LWC.jar.. What happened to it? :-(");
+            log(ServerLanguage.message("startup.locale.default-missing"));
             throw e;
         } catch (IOException e) {
-            log("Uh-oh: " + e.getMessage());
+            log(ServerLanguage.message("startup.locale.jar-unreadable", e.getMessage()));
             return;
         } finally {
             if (file != null) {
                 try {
                     file.close();
                 } catch (IOException e) {
-                    log("Could not close the LWC jar after loading locales: " + e.getMessage());
+                    log(ServerLanguage.message("startup.locale.jar-not-closed", e.getMessage()));
                 }
             }
         }
@@ -411,6 +423,183 @@ public class LWCPlugin extends JavaPlugin {
         }
 
         ModuleLoader.ROOT_PATH = dataFolder;
+
+        // and the language the config files are created in. This has to happen
+        // here: LWC's constructor loads core.yml, which extracts the shipped
+        // file the first time, and that is the only moment where the default can
+        // still be chosen (see applyServerLanguage()).
+        getDataFolder().mkdirs();
+        applyServerLanguage();
+    }
+
+    /**
+     * Create the config files in the server's language.
+     * <p/>
+     * A HaswellCore-based server passes <code>-Dhaswellcore.language=ru</code>,
+     * and the shipped <code>core.yml</code> is a template with an English
+     * explanation above every key - i.e. a Russian server got an English config
+     * (and <code>locale: en</code> in it, so even the in-game messages stayed
+     * English although the server said "ru").
+     * <p/>
+     * Only the files that do not exist yet are written, and only when the
+     * requested language actually has a translated template: an existing config
+     * is never touched, so <code>locale: en</code> there stays as the admin set
+     * it, and a server without the property keeps the English template exactly as
+     * before.
+     */
+    private void applyServerLanguage() {
+        String language = ServerLanguage.get();
+
+        if (ServerLanguage.DEFAULT.equals(language)) {
+            // the English template is what extractFile() would copy anyway
+            return;
+        }
+
+        for (String file : CONFIG_FILES) {
+            File target = new File(getDataFolder(), file);
+
+            if (target.exists()) {
+                // an existing config belongs to the admin: neither its comments
+                // nor its locale are touched
+                continue;
+            }
+
+            String resource = "/config/" + language + "/" + file;
+
+            if (getResource(resource) == null) {
+                // this file has no translation: the English template is used, and
+                // the config updater adds the missing keys later
+                continue;
+            }
+
+            if (!copyResource(resource, target)) {
+                // the English file is extracted instead, so a broken translation
+                // never costs the admin their config
+                continue;
+            }
+
+            if (file.equals("core.yml")) {
+                // The in-game messages too: the shipped core.yml says locale: en,
+                // so a Russian server answered its players in English even though
+                // the server said "ru" in the launch flags.
+                //
+                // The line is rewritten in the file, not through
+                // Configuration.save(): that one dumps the parsed YAML back and
+                // every explanation above every key - i.e. the whole reason the
+                // language-specific template exists - is lost.
+                overrideLocale(target, language);
+            }
+        }
+    }
+
+    /**
+     * Copy a resource out of the jar.
+     *
+     * @param resource the path inside the jar
+     * @param target   the file to write
+     * @return TRUE when the file was written
+     */
+    private boolean copyResource(String resource, File target) {
+        InputStream stream = null;
+        OutputStream output = null;
+
+        try {
+            stream = getResource(resource);
+            output = new FileOutputStream(target);
+
+            byte[] buffer = new byte[4096];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                output.write(buffer, 0, length);
+            }
+
+            return true;
+        } catch (IOException e) {
+            getLogger().warning(ServerLanguage.message("startup.config.write-failed", target.getName(), e.getMessage()));
+            return false;
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (IOException e) {
+                }
+            }
+
+            if (output != null) {
+                try {
+                    output.close();
+                } catch (IOException e) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Set <code>core.locale</code> in a freshly copied core.yml, keeping the file
+     * exactly as it is otherwise (comments, order, indentation, line endings).
+     * <p/>
+     * Only the <code>locale:</code> line inside the <code>core:</code> section is
+     * replaced, and this is only ever called on a file that was written a moment
+     * ago from the template - a value an admin set by hand is never touched.
+     *
+     * @param file     the config file
+     * @param language the language to write
+     */
+    private void overrideLocale(File file, String language) {
+        try {
+            writeFile(file, ConfigLocale.withLocale(readFile(file), language));
+        } catch (IOException e) {
+            getLogger().warning(ServerLanguage.message("startup.config.locale-not-set", e.getMessage()));
+        }
+    }
+
+    /**
+     * Read a text file as UTF-8.
+     *
+     * @param file the file
+     * @return its content
+     * @throws IOException when it cannot be read
+     */
+    private String readFile(File file) throws IOException {
+        InputStream stream = new FileInputStream(file);
+
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return out.toString("UTF-8");
+        } finally {
+            try {
+                stream.close();
+            } catch (IOException e) {
+            }
+        }
+    }
+
+    /**
+     * Write a text file as UTF-8.
+     *
+     * @param file    the file
+     * @param content what to write
+     * @throws IOException when it cannot be written
+     */
+    private void writeFile(File file, String content) throws IOException {
+        OutputStream stream = new FileOutputStream(file);
+
+        try {
+            stream.write(content.getBytes("UTF-8"));
+        } finally {
+            try {
+                stream.close();
+            } catch (IOException e) {
+            }
+        }
     }
 
     /**
