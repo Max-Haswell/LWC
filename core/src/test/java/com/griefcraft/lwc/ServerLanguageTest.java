@@ -18,6 +18,12 @@ import static org.junit.Assert.assertTrue;
  */
 public class ServerLanguageTest {
 
+    /**
+     * The languages LWC ships a translation for (see core/src/main/resources/lang).
+     */
+    private static final String[] BUNDLED = {"en", "ru", "cz", "da", "de", "es", "fr", "hu", "it",
+            "nl", "pl", "sv"};
+
     @After
     public void clearProperty() {
         System.clearProperty(ServerLanguage.PROPERTY);
@@ -95,6 +101,30 @@ public class ServerLanguageTest {
         assertTrue(message, message.contains("db.lwc"));
         assertFalse("a placeholder was left in the message: " + message, message.contains("%1%"));
         assertFalse("a placeholder was left in the message: " + message, message.contains("%2%"));
+    }
+
+    @Test
+    public void everyBundledLanguageHasAGameLocale() {
+        // ServerLanguage#isBundled() answers from lang/lwc_<code>.properties, and
+        // the console bundle is looked up separately: the two lists have to agree,
+        // or a language looks installed and its admin still reads the key
+        for (String language : BUNDLED) {
+            assertTrue("game locale missing for " + language,
+                    ServerLanguage.class.getResourceAsStream("/lang/lwc_" + language + ".properties") != null);
+        }
+    }
+
+    @Test
+    public void aLanguageWithoutConsoleMessagesSpeaksEnglishOne() {
+        // only en and ru ship a console bundle; the others get the English lines,
+        // never the bare key
+        System.setProperty(ServerLanguage.PROPERTY, "de");
+        ServerLanguage.reset();
+
+        String message = ServerLanguage.message("startup.schema.version", 7);
+
+        assertFalse("the key came back instead of a message: " + message, message.equals("startup.schema.version"));
+        assertTrue(message, message.contains("7"));
     }
 
     @Test
