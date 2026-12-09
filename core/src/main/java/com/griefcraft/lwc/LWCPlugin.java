@@ -514,37 +514,26 @@ public class LWCPlugin extends JavaPlugin {
      * @return TRUE when the file was written
      */
     private boolean copyResource(String resource, File target) {
-        InputStream stream = null;
+        byte[] content = readJarEntry(resource);
+
+        if (content == null) {
+            getLogger().warning(ServerLanguage.message("startup.config.write-failed", target.getName(),
+                    resource + " is missing from the jar"));
+
+            return false;
+        }
+
         OutputStream output = null;
 
         try {
-            stream = getJarEntry(resource);
-
-            if (stream == null) {
-                throw new IOException("Missing resource: " + resource);
-            }
-
             output = new FileOutputStream(target);
-
-            byte[] buffer = new byte[4096];
-            int length;
-
-            while ((length = stream.read(buffer)) > 0) {
-                output.write(buffer, 0, length);
-            }
+            output.write(content);
 
             return true;
         } catch (IOException e) {
             getLogger().warning(ServerLanguage.message("startup.config.write-failed", target.getName(), e.getMessage()));
             return false;
         } finally {
-            if (stream != null) {
-                try {
-                    stream.close();
-                } catch (IOException e) {
-                }
-            }
-
             if (output != null) {
                 try {
                     output.close();
@@ -592,7 +581,7 @@ public class LWCPlugin extends JavaPlugin {
     }
 
     /**
-     * Open an entry of the plugin jar.
+     * Read an entry of the plugin jar into memory.
      * <p/>
      * This is read straight out of the jar instead of through
      * {@link org.bukkit.plugin.Plugin#getResource(String)}: the entries are then
@@ -600,9 +589,9 @@ public class LWCPlugin extends JavaPlugin {
      * depending on how the server resolves the path.
      *
      * @param path the entry path, without a leading slash
-     * @return the stream, or null when the jar does not contain the entry
+     * @return the entry's bytes, or null when the jar does not contain it
      */
-    private InputStream getJarEntry(String path) {
+    private byte[] readJarEntry(String path) {
         JarFile file = null;
 
         try {
@@ -610,22 +599,33 @@ public class LWCPlugin extends JavaPlugin {
             java.util.zip.ZipEntry entry = file.getJarEntry(path);
 
             if (entry == null) {
-                file.close();
                 return null;
             }
 
-            // the stream keeps reading from an open ZipFile, so it has to stay
-            // open: it is closed by the caller when the stream is closed
-            return file.getInputStream(entry);
+            InputStream stream = file.getInputStream(entry);
+
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                int length;
+
+                while ((length = stream.read(buffer)) > 0) {
+                    out.write(buffer, 0, length);
+                }
+
+                return out.toByteArray();
+            } finally {
+                stream.close();
+            }
         } catch (IOException e) {
+            return null;
+        } finally {
             if (file != null) {
                 try {
                     file.close();
-                } catch (IOException ignored) {
+                } catch (IOException e) {
                 }
             }
-
-            return null;
         }
     }
 
