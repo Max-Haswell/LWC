@@ -2250,6 +2250,16 @@ public class LWC {
         // the plugin folder, for MySQL/MariaDB the server and database name.
         if (Database.DefaultType == Database.Type.SQLite) {
             log(ServerLanguage.message("startup.database.path.sqlite", physicalDatabase.getDatabasePath()));
+
+            // which engine is really loaded, not the one the pom asks for: the
+            // server can put its own older org.sqlite.JDBC in front of the
+            // bundled one, and then ALTER TABLE ... DROP COLUMN is rejected with
+            // a syntax error nobody can explain from the log
+            try {
+                log(physicalDatabase.describeSQLiteEngine());
+            } catch (Throwable e) {
+                // diagnostics must never keep the plugin from starting
+            }
         } else {
             log(ServerLanguage.message("startup.database.path.server", Database.DefaultType, physicalDatabase.getDatabasePath()));
         }

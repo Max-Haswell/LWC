@@ -41,6 +41,7 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Map;
 import java.util.Properties;
@@ -538,6 +539,93 @@ public abstract class Database {
         // true after dispose() made the ping run against a connection that is
         // no longer there
         connected = false;
+    }
+
+    /**
+     * Describe the SQLite engine that is actually in use.
+     * <p/>
+     * A 4.5.97 startup log said <code>near "DROP": syntax error</code> for
+     * <code>ALTER TABLE ... DROP COLUMN</code>, which only an engine older than
+     * 3.35 answers - yet this jar bundles sqlite-jdbc 3.36. Which engine was
+     * loaded was simply not knowable from the log, and the honest answer had to
+     * be guessed at. The engine version, the driver version and the jar the
+     * driver class came from are all one call away, so print them.
+     * <p/>
+     * It also matters for its own sake: the server can put its own, older
+     * <code>org.sqlite.JDBC</code> in front of the bundled one (the parent class
+     * loader wins on 1.7.10), and then nothing behaves the way the dependency
+     * list says.
+     *
+     * @return a line for the startup log
+     */
+    public String describeSQLiteEngine() {
+        String engine;
+
+        try {
+            // SELECT sqlite_version() answers the library version of the loaded
+            // driver - the only place it is visible without a native handle
+            engine = scalar("SELECT sqlite_version()");
+        } catch (Exception e) {
+            engine = "unknown";
+        }
+
+        String driver;
+
+        try {
+            driver = org.sqlite.JDBC.class.getPackage().getImplementationVersion();
+        } catch (Throwable e) {
+            driver = null;
+        }
+
+        if (driver == null) {
+            driver = "unknown";
+        }
+
+        String origin;
+
+        try {
+            java.security.CodeSource source = org.sqlite.JDBC.class.getProtectionDomain().getCodeSource();
+
+            origin = source == null || source.getLocation() == null ? "unknown" : source.getLocation().getPath();
+        } catch (Throwable e) {
+            origin = "unknown";
+        }
+
+        return ServerLanguage.message("startup.database.sqlite.engine", engine, driver, origin);
+    }
+
+    /**
+     * Run a query that answers a single string.
+     *
+     * @param query the SQL
+     * @return the first column of the first row, or null
+     */
+    private String scalar(String query) {
+        Statement statement = null;
+        ResultSet set = null;
+
+        try {
+            statement = connection.createStatement();
+            set = statement.executeQuery(query);
+
+            return set.next() ? set.getString(1) : null;
+        } catch (SQLException e) {
+            return null;
+        } finally {
+            if (set != null) {
+                try {
+                    set.close();
+                } catch (SQLException e) {
+                }
+            }
+
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (SQLException e) {
+                }
+            }
+        }
     }
 
     /**
