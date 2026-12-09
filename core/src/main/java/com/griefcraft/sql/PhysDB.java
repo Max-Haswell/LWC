@@ -112,6 +112,19 @@ public class PhysDB extends Database {
     public static final int SCHEMA_VERSION = 7;
 
     /**
+     * Internal key recording that the LWC3 <code>flags</code> column has been
+     * converted.
+     * <p/>
+     * Needed because the column cannot always be dropped: engines older than
+     * SQLite 3.35 / MySQL 5.6 do not implement <code>ALTER ... DROP COLUMN</code>,
+     * so the column stays and the <code>SELECT flags</code> probe above keeps
+     * finding it. Without this mark every start would convert the same rows
+     * again - harmless, but it walks the whole table and rewrites rows for
+     * nothing, forever.
+     */
+    private static final String LEGACY_FLAGS_CONVERTED = "legacy.flags.converted";
+
+    /**
      * The number of protections that should exist
      */
     private int protectionCount = 0;
@@ -3289,6 +3302,13 @@ public class PhysDB extends Database {
             statement = connection.createStatement();
             statement.executeQuery("SELECT flags FROM " + prefix + "protections LIMIT 1");
 
+            // Converted on an earlier start, and the column could not be dropped
+            // because the engine is too old for ALTER ... DROP COLUMN. The rows
+            // are already in the JSON column, so there is nothing left to do.
+            if ("1".equals(getInternal(LEGACY_FLAGS_CONVERTED))) {
+                return false;
+            }
+
             // The flags column is still there ..!
             // instead of looping through every protection, let's do this a better way
             PreparedStatement pStatement = prepare("SELECT * FROM " + prefix + "protections WHERE flags = 8"); // exempt
@@ -3332,24 +3352,15 @@ public class PhysDB extends Database {
             // column: no such column: flags" - and the index drops were in
             // performMigrationSteps(), which runs after this method and only
             // when databaseVersion is 0. An install whose version had already
-            // moved on therefore kept its LWC3 index on flags forever, and every
-            // single start failed this step and disabled the plugin, with no
-            // message saying why. Dropping them here is idempotent (IF EXISTS)
-            // and the same names are dropped there.
+            // moved on therefore kept its LWC3 index on flags forever. Dropping
+            // them here is idempotent (IF EXISTS) and the same names are dropped
+            // there.
             dropIndex("protections", "in1");
             dropIndex("protections", "in6");
             dropIndex("protections", "in7");
             dropIndex("protections", "in10");
 
-            String rejected = dropColumnForStep(prefix + "protections", "flags");
-
-            if (rejected != null) {
-                log(ServerLanguage.message("startup.schema.legacy.flags.failed", rejected));
-
-                return true;
-            }
-
-            return false;
+            return !removeLegacyFlagsColumn();
         } catch (SQLException e) {
             // the SELECT above failed, so the flags column is not there: this
             // is the "already migrated" case, not a failure
@@ -3365,6 +3376,78 @@ public class PhysDB extends Database {
                 }
             }
         }
+    }
+
+    /**
+     * Drop the LWC3 <code>flags</code> column if the engine allows it.
+     * <p/>
+     * <code>ALTER TABLE ... DROP COLUMN</code> is SQL 2003, but SQLite only
+     * learned it in 3.35.0 (2021) and MySQL in 5.6. Every older engine answers
+     * <code>near "DROP": syntax error</code>, and the step then reported a
+     * failed migration forever - the plugin never started again, although the
+     * rows had already been converted and the column simply stayed there. This
+     * is not a theoretical case: the SQLite the server ships is loaded from the
+     * server's own libraries on many setups, and plenty of those are older than
+     * 2021.
+     * <p/>
+     * Leaving the column behind is harmless. Nothing reads it any more (the
+     * rights and flags live in the JSON <code>data</code> column since 4.0),
+     * and the <code>INSERT</code> statements name their columns, so an extra
+     * integer that defaults to null changes nothing. The step therefore only
+     * fails when the column is still there <b>and</b> the engine refused to
+     * remove it for a reason other than not knowing the syntax.
+     *
+     * @return TRUE when the step has to be reported as failed
+     */
+    private boolean removeLegacyFlagsColumn() {
+        String rejected = dropColumnForStep(prefix + "protections", "flags");
+
+        if (rejected == null) {
+            return false;
+        }
+
+        // the engine does not implement ALTER ... DROP COLUMN at all: the column
+        // stays, which is fine, see the javadoc above
+        if (isUnsupportedAlter(rejected)) {
+            // the rows are converted and the column is dead weight from now on:
+            // remember that, or this whole method runs again on every start
+            setInternal(LEGACY_FLAGS_CONVERTED, "1");
+
+            log(ServerLanguage.message("startup.schema.legacy.flags.kept"));
+
+            return false;
+        }
+
+        log(ServerLanguage.message("startup.schema.legacy.flags.failed", rejected));
+
+        return true;
+    }
+
+    /**
+     * Is this driver error the engine saying it does not know the syntax?
+     * <p/>
+     * SQLite before 3.35 answers <code>near "DROP": syntax error</code>; MySQL
+     * before 5.6 answers <code>You have an error in your SQL syntax ... near
+     * 'DROP COLUMN'</code>. Both are matched on the words rather than on a
+     * version number, so a driver that is newer than we know about is not
+     * misjudged.
+     *
+     * @param reason the driver's message
+     * @return TRUE if the statement was not understood, rather than refused
+     */
+    private static boolean isUnsupportedAlter(String reason) {
+        if (reason == null) {
+            return false;
+        }
+
+        String message = reason.toLowerCase();
+
+        if (!message.contains("syntax")) {
+            return false;
+        }
+
+        // "syntax error" from SQLite, "You have an error in your SQL syntax" from MySQL
+        return message.contains("drop") || message.contains("column");
     }
 
     /**
