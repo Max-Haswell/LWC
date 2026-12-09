@@ -559,10 +559,14 @@ public class PhysDB extends Database {
             column.setType("INTEGER");
             protections.add(column);
 
-            column = new Column("flags");
-            column.setType("INTEGER");
-            protections.add(column);
-
+            // The LWC3 integer "flags" column is deliberately NOT part of this
+            // schema. Rights and flags have lived in the JSON "data" column since
+            // 4.0, nothing reads "flags" any more, and every INSERT names its
+            // columns. Declaring it here made step 4.0.0_5 find a flags column on
+            // a database it had just created itself: it converted nothing, then
+            // tried to drop the column, and on an engine older than SQLite 3.35
+            // (no ALTER ... DROP COLUMN) it reported a failed migration - so the
+            // SECOND start of a perfectly good install disabled the plugin.
             column = new Column("data");
             column.setType("TEXT");
             protections.add(column);

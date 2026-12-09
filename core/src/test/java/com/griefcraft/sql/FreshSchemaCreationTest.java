@@ -7,6 +7,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -49,6 +50,14 @@ public class FreshSchemaCreationTest {
 
             // the schema version row is what the next start reads
             assertTrue("the database version was not stored", version(connection) > 0);
+
+            // the LWC3 integer "flags" column must not be part of a schema this
+            // build creates: step 4.0.0_5 looks for it and tries to drop it, and
+            // an engine without ALTER ... DROP COLUMN (SQLite before 3.35) then
+            // reports a failed migration on the SECOND start
+            assertFalse("the new schema still declares the dead LWC3 flags column, "
+                            + "so step 4.0.0_5 trips over the schema this build just created",
+                    hasColumn(connection, "lwc_protections", "flags"));
         } finally {
             connection.close();
         }
@@ -79,6 +88,19 @@ public class FreshSchemaCreationTest {
             assertTrue(exists(connection, "lwc_protections"));
         } finally {
             connection.close();
+        }
+    }
+
+    private static boolean hasColumn(Connection connection, String table, String column) throws Exception {
+        Statement statement = connection.createStatement();
+
+        try {
+            statement.executeQuery("SELECT " + column + " FROM " + table + " LIMIT 1").close();
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            statement.close();
         }
     }
 
