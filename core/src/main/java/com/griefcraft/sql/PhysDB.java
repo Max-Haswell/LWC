@@ -3004,8 +3004,12 @@ public class PhysDB extends Database {
             statement = connection.createStatement();
             statement.execute("SELECT last_accessed FROM " + prefix + "protections LIMIT 1");
         } catch (SQLException e) {
-            if (addColumn(prefix + "protections", "last_accessed", "INTEGER")) {
+            String rejected = addColumnForStep(prefix + "protections", "last_accessed", "INTEGER");
+
+            if (rejected != null) {
                 // an ALTER that failed means the column still is not there
+                log(ServerLanguage.message("startup.schema.column.failed", prefix + "protections", "last_accessed", rejected));
+
                 return true;
             }
         } finally {
@@ -3031,7 +3035,11 @@ public class PhysDB extends Database {
             statement = connection.createStatement();
             statement.execute("SELECT rights FROM " + prefix + "protections LIMIT 1");
         } catch (SQLException e) {
-            if (addColumn(prefix + "protections", "rights", "TEXT")) {
+            String rejected = addColumnForStep(prefix + "protections", "rights", "TEXT");
+
+            if (rejected != null) {
+                log(ServerLanguage.message("startup.schema.column.failed", prefix + "protections", "rights", rejected));
+
                 return true;
             }
         } finally {
@@ -3251,7 +3259,11 @@ public class PhysDB extends Database {
         } catch (SQLException e) {
             dropColumn(prefix + "protections", "rights");
 
-            if (addColumn(prefix + "protections", "data", "TEXT")) {
+            String rejected = addColumnForStep(prefix + "protections", "data", "TEXT");
+
+            if (rejected != null) {
+                log(ServerLanguage.message("startup.schema.column.failed", prefix + "protections", "data", rejected));
+
                 return true;
             }
         } finally {
@@ -3309,7 +3321,35 @@ public class PhysDB extends Database {
             // migration failed and load() skipped the CREATE TABLE. What is a
             // failure is a flags column that could not be dropped: the next
             // start then converts the same rows again.
-            return dropColumn(prefix + "protections", "flags");
+            //
+            // The reason is logged by the caller before the step is reported as
+            // rejected. It used to be swallowed by executeUpdateNoException(),
+            // so an admin was pointed at "the message above" that was never
+            // printed and there was nothing to act on.
+            //
+            // The old indexes have to go FIRST. SQLite refuses to drop a column
+            // that an index still covers - "error in index in10 after drop
+            // column: no such column: flags" - and the index drops were in
+            // performMigrationSteps(), which runs after this method and only
+            // when databaseVersion is 0. An install whose version had already
+            // moved on therefore kept its LWC3 index on flags forever, and every
+            // single start failed this step and disabled the plugin, with no
+            // message saying why. Dropping them here is idempotent (IF EXISTS)
+            // and the same names are dropped there.
+            dropIndex("protections", "in1");
+            dropIndex("protections", "in6");
+            dropIndex("protections", "in7");
+            dropIndex("protections", "in10");
+
+            String rejected = dropColumnForStep(prefix + "protections", "flags");
+
+            if (rejected != null) {
+                log(ServerLanguage.message("startup.schema.legacy.flags.failed", rejected));
+
+                return true;
+            }
+
+            return false;
         } catch (SQLException e) {
             // the SELECT above failed, so the flags column is not there: this
             // is the "already migrated" case, not a failure
@@ -3341,9 +3381,18 @@ public class PhysDB extends Database {
             //  add x, y, z
             boolean failed = false;
 
-            failed |= addColumn(prefix + "history", "x", "INTEGER");
-            failed |= addColumn(prefix + "history", "y", "INTEGER");
-            failed |= addColumn(prefix + "history", "z", "INTEGER");
+            // every column is asked separately: the reason a rejected ALTER was
+            // swallowed here too, so the "see the message above" line had
+            // nothing above it
+            for (String column : new String[]{"x", "y", "z"}) {
+                String rejected = addColumnForStep(prefix + "history", column, "INTEGER");
+
+                if (rejected != null) {
+                    log(ServerLanguage.message("startup.schema.column.failed", prefix + "history", column, rejected));
+
+                    failed = true;
+                }
+            }
 
             if (failed) {
                 return true;

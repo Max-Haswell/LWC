@@ -1,3 +1,27 @@
+### 4.5.96
+Разбор лога со старта 4.5.92 на чистой установке Windows:
+
+```
+[INFO] Подключение к SQLite (локальный файл: ...\TEST\plugins\LWC\lwc.db)
+[INFO] Шаг миграции базы 4.0.0_5 (flags column) не выполнен; причина — в сообщении выше
+[ERROR] LWC не удалось запустить
+```
+
+Сообщение отправляет администратора к «причине в сообщении выше» — **а выше причины нет**. Нашлись две независимые ошибки, из-за которых 4.0.0_5 отклоняется на каждой базе, и третья, из-за которой об этом нельзя было узнать.
+
+* **FIX** (`sql/Database.java`, `executeUpdateNoException`): причина отклонения `ALTER TABLE` уничтожалась в самом низу SQL-слоя — `catch (SQLException e) { exception = true; }`, без логирования. Поэтому все шаги, которые снимают или добавляют колонку, рапортовали «шаг не выполнен» без единой строки о том, почему. Добавлены `executeUpdateForStep()` (возвращает причину вместо boolean) и обёртки `addColumnForStep()`/`dropColumnForStep()`; `executeUpdateNoException()` оставлен как был. Шаги 3.30, 4.0.0_1, 4.0.0_4, 4.0.0_5 и 4.0.0_6 теперь пишут в лог новую строку `startup.schema.column.failed` / `startup.schema.legacy.flags.failed` с именем колонки и текстом от драйвера
+* **FIX** (`sql/PhysDB.java`, `doUpdate400_5()`, главная причина): `DROP COLUMN flags` выполнялся **раньше**, чем снимались индексы LWC3, а SQLite отказывается снимать колонку, которую ещё покрывает индекс. Воспроизведено на том же `sqlite-jdbc` 3.36:
+  ```
+  ALTER TABLE lwc_protections DROP COLUMN flags
+  -> error in index in10 after drop column: no such column: flags
+  ```
+  Снятие индексов `in1`/`in6`/`in7`/`in10` живёт в `performMigrationSteps()`, то есть **после** этого шага и только при `databaseVersion == 0`. На базе, чья версия уже сдвинута (любая 4.x-установка, пережившая обновление), индекс `in10` оставался навсегда: каждый старт валил 4.0.0_5, `load()` бросал `ModuleException`, плагин отключался. Теперь индексы снимаются в начале шага (`DROP INDEX IF EXISTS`, идемпотентно; те же имена снимаются и в `performMigrationSteps()`)
+* **FIX** (`sql/PhysDB.java`, шаг 4.0.0_6): три `addColumn()` объединялись через `|=` в один «шаг не выполнен», поэтому какая из колонок `x`/`y`/`z` не добавилась, из лога понять было нельзя. Теперь каждая проверяется отдельно и называет себя
+
+* **Проверено** (`sql/Table.java`, продолжение 4.5.95): `CREATE TABLE` больше не глушится — ответ `execute()` проверяется в `load()`, при отказе пишется `startup.schema.table.failed`. Вместе с этим релизом конец цепочки «молчаливый сбой схемы» закрыт целиком: и создание таблиц, и ALTER-шаги теперь называют таблицу, колонку и текст ошибки драйвера
+
+**Тесты:** новый `FlagsColumnDropTest` (3) — на **настоящем** SQLite: (1) движок действительно отказывает в `DROP COLUMN` на индексированной колонке, то есть порядок из исправления не выдуман; (2) после снятия индексов `DROP COLUMN` проходит и колонки больше нет; (3) сканирование исходника: `dropIndex(...in10)` в `doUpdate400_5()` идёт раньше `dropColumnForStep(`, и причина логируется. `TableCreationFailureTest` (2) из 4.5.95. Сборка и весь набор — CI.
+
 ### 4.5.95
 Продолжение разбора: дочитаны `util/matchers/DoorMatcher`, `util/ProtectionFinder`, середина `lwc/LWC.java` (`findProtection`, `adjustChestDirection`, `depositItems`, `isProtectable`, `materialToString`), а также `cache/LRUCache`, `sql/Table`, `sql/Column`, `migration/DatabaseMigrator`, `migration/MySQLPost200`, `lwc/SimpleMessageParser`, `util/config/Configuration`/`ConfigUpdater`, `model/Flag`, `model/Action`, `cache/MethodCounter` и валютные интеграции. Найден один дефект — в создании схемы.
 

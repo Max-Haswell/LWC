@@ -706,6 +706,18 @@ public abstract class Database {
     }
 
     /**
+     * Add a column to a table, reporting why the ALTER was rejected.
+     *
+     * @param table
+     * @param column
+     * @param type
+     * @return null when the column was added, the driver's reason otherwise
+     */
+    public String addColumnForStep(String table, String column, String type) {
+        return executeUpdateForStep("ALTER TABLE " + table + " ADD " + column + " " + type);
+    }
+
+    /**
      * Add a column to a table
      *
      * @param table
@@ -713,6 +725,23 @@ public abstract class Database {
      */
     public boolean dropColumn(String table, String column) {
         return executeUpdateNoException("ALTER TABLE " + table + " DROP COLUMN " + column);
+    }
+
+    /**
+     * Drop a column from a table, reporting why the ALTER was rejected.
+     * <p/>
+     * A rejected DROP COLUMN is the one failure of step 4.0.0_5 that matters:
+     * the rows are converted, the column stays, and the next start converts
+     * them again. The reason (a locked database file, an index or a trigger
+     * still using the column, a database user without ALTER rights) is exactly
+     * what the admin needs and it used to be swallowed.
+     *
+     * @param table
+     * @param column
+     * @return null when the column is gone, the driver's reason otherwise
+     */
+    public String dropColumnForStep(String table, String column) {
+        return executeUpdateForStep("ALTER TABLE " + table + " DROP COLUMN " + column);
     }
 
     /**
@@ -741,22 +770,45 @@ public abstract class Database {
      * @return true if an exception was thrown
      */
     public boolean executeUpdateNoException(String query) {
+        return executeUpdateForStep(query) != null;
+    }
+
+    /**
+     * Execute one of the statements a migration step is made of.
+     * <p/>
+     * The schema steps have to answer "this statement did not happen", and the
+     * plain {@link #executeUpdateNoException(String)} answer is a boolean: the
+     * driver's message was dropped on the floor. That is why a rejected
+     * <code>ALTER TABLE ... DROP COLUMN</code> produced the log line "the
+     * migration step 4.0.0_5 (flags column) was rejected; see the line above
+     * for the reason" - and there was no line above, because nothing ever
+     * printed it. The message is what an admin needs (a locked file, an index
+     * on the column, a database user without ALTER rights), so it is returned
+     * to the caller instead.
+     *
+     * @param query the statement
+     * @return null when the statement was applied, the reason it was not otherwise
+     */
+    public String executeUpdateForStep(String query) {
         if (connection == null) {
             // used by the migrations, which run right after connecting; a
             // connection that is gone must come back as "this statement failed"
             // (the schema steps ignore that answer) and not as an
             // NullPointerException out of the middle of load()
-            return true;
+            return ServerLanguage.message("database.not-connected.prepare");
         }
 
         Statement statement = null;
-        boolean exception = false;
 
         try {
             statement = connection.createStatement();
             statement.executeUpdate(query);
+
+            return null;
         } catch (SQLException e) {
-            exception = true;
+            String reason = e.getMessage();
+
+            return reason == null || reason.trim().isEmpty() ? e.getClass().getSimpleName() : reason;
         } finally {
             try {
                 if (statement != null) {
@@ -765,8 +817,6 @@ public abstract class Database {
             } catch (SQLException e) {
             }
         }
-
-        return exception;
     }
 
     /**
