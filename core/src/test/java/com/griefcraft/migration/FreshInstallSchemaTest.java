@@ -188,7 +188,12 @@ public class FreshInstallSchemaTest {
                 body.contains("if (failed) {"));
         assertFalse("load() went back to the inverted 'migrated' flag",
                 body.contains("boolean migrated") || body.contains("migrated &="));
-        assertTrue(body.contains("protections.execute();"));
+        // and a CREATE TABLE that was rejected must stop the start as well: the
+        // tables below are read further down either way
+        assertTrue("load() ignores whether the CREATE TABLE statements succeeded: a "
+                        + "read-only database or a table owned by another user then "
+                        + "surfaces as \"no such table\" from an unrelated query",
+                body.contains("protections.execute() ||") || body.contains("!protections.execute()"));
 
         // the rename step has to ignore a missing source table
         String rename = between(source, "private boolean doUpdate302() {", "\n    /**");

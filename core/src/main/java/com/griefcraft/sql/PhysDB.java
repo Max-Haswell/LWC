@@ -652,9 +652,16 @@ public class PhysDB extends Database {
             // disable itself with "no such table: lwc_internal".
             throw new ModuleException(ServerLanguage.message("startup.schema.migration-failed.short"));
         } else {
-            protections.execute();
-            history.execute();
-            internal.execute();
+            // A CREATE TABLE can still be rejected (a read-only file, a table
+            // owned by another database user, a prefix that is not valid SQL),
+            // and Table.execute() used to print the stack trace and answer
+            // nothing. Everything below this point reads these very tables, so
+            // the failure has to stop the start here - with the statement that
+            // failed - instead of surfacing as "no such table" from an
+            // unrelated query later on.
+            if (!protections.execute() || !history.execute() || !internal.execute()) {
+                throw new ModuleException(ServerLanguage.message("startup.schema.migration-failed.short"));
+            }
         }
 
         // Load the database version

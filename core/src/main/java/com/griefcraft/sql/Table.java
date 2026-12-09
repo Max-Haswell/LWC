@@ -30,6 +30,7 @@ package com.griefcraft.sql;
 
 import com.griefcraft.sql.Database.Type;
 import com.griefcraft.util.Statistics;
+import com.griefcraft.util.locale.ServerLanguage;
 
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -147,17 +148,35 @@ public class Table {
     }
 
     /**
-     * Create the table
+     * Create the table.
+     * <p/>
+     * The failure is reported, not printed and swallowed: on a fresh install
+     * this is the only statement that creates the schema, and the caller then
+     * went on to read a table that does not exist. A read-only database, a table
+     * owned by another user, or a prefix that is not valid SQL all ended in "no
+     * such table: lwc_protections" from a completely unrelated query, with a bare
+     * stack trace and no statement of what was being created.
+     *
+     * @return TRUE when the table exists afterwards
      */
-    public void execute() {
+    public boolean execute() {
         // execute it directly to the database
         Statement statement = null;
         try {
             statement = database.getConnection().createStatement();
             statement.executeUpdate(toSQL());
+
+            // add the query to performance
+            Statistics.addQuery();
+
+            return true;
         } catch (SQLException e) {
-            e.printStackTrace();
+            database.log(ServerLanguage.message("startup.schema.table.failed", name, e.getMessage()));
+
+            return false;
         } finally {
+            // database.log("Synched table " + prefix + name + " (" + columns.size() + " columns)");
+
             if (statement != null) {
                 try {
                     statement.close();
@@ -165,11 +184,6 @@ public class Table {
                 }
             }
         }
-
-        // database.log("Synched table " + prefix + name + " (" + columns.size() + " columns)");
-
-        // add the query to performance
-        Statistics.addQuery();
     }
 
     /**
