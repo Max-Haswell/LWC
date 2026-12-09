@@ -100,16 +100,23 @@ public class FlagsColumnDropTest {
         String body = source.substring(start, source.indexOf("\n    /**", start));
 
         int dropIndexAt = body.indexOf("dropIndex(\"protections\", \"in10\")");
-        int dropColumnAt = body.indexOf("dropColumnForStep(");
+        int dropColumnAt = body.indexOf("removeLegacyFlagsColumn()");
 
         assertTrue("doUpdate400_5() no longer drops the LWC3 indexes", dropIndexAt >= 0);
         assertTrue("doUpdate400_5() drops the flags column before the index that covers it, "
                         + "so SQLite rejects the ALTER on every start",
-                dropIndexAt < dropColumnAt);
+                dropColumnAt >= 0 && dropIndexAt < dropColumnAt);
+
+        // the drop is in the helper since 4.5.97
+        String helper = source.substring(source.indexOf("private boolean removeLegacyFlagsColumn() {"));
+        helper = helper.substring(0, helper.indexOf("\n    /**"));
 
         assertTrue("the reason the column could not be dropped has to be logged: the "
                         + "step-rejected line points the admin at it",
-                body.contains("startup.schema.legacy.flags.failed"));
+                helper.contains("startup.schema.legacy.flags.failed"));
+
+        assertTrue("an engine without ALTER ... DROP COLUMN has to be told apart from a "
+                        + "real refusal, or the plugin never starts", helper.contains("isUnsupportedAlter("));
     }
 
     private static File physDBSource() {

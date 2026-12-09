@@ -161,14 +161,23 @@ public class FreshInstallSchemaTest {
                         + "(see the 4.5.73 changelog entry)",
                 step.contains("\n        return true;\n    }"));
 
-        assertTrue("the flags conversion must report whether the column was dropped, "
+        // the drop itself lives in removeLegacyFlagsColumn() since 4.5.97, so the
+        // body only has to hand its answer on
+        assertTrue("the flags conversion must report whether the column could be dropped, "
                         + "or a half-converted database counts as migrated",
-                step.contains("dropColumn(") || step.contains("dropColumnForStep("));
+                step.contains("removeLegacyFlagsColumn()"));
+
+        String helper = between(source, "private boolean removeLegacyFlagsColumn() {", "\n    /**");
+
+        assertTrue("removeLegacyFlagsColumn() was not found - the scan proves nothing", helper != null);
+        assertTrue("the helper no longer tells an engine without ALTER ... DROP COLUMN "
+                + "apart from a real refusal", helper.contains("isUnsupportedAlter("));
 
         // the LWC3 indexes have to go first: SQLite refuses to drop a column an
         // index still covers (see FlagsColumnDropTest)
         assertTrue("doUpdate400_5() drops the flags column before the index on it",
-                step.indexOf("dropIndex(") >= 0 && step.indexOf("dropIndex(") < step.indexOf("dropColumn"));
+                step.indexOf("dropIndex(") >= 0
+                        && step.indexOf("dropIndex(") < step.indexOf("removeLegacyFlagsColumn()"));
     }
 
     @Test
