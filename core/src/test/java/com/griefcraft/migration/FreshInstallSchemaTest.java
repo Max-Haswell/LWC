@@ -181,8 +181,13 @@ public class FreshInstallSchemaTest {
                         + "the schema steps on a null connection",
                 body.contains("if (connection == null) {"));
 
-        // and the tables may only be created when no step was rejected
-        assertTrue(body.contains("if (!migrated) {"));
+        // and the tables may only be created when a step was actually rejected.
+        // The flag is "failed" and starts FALSE: the old "migrated = true" was
+        // cleared by every successful step, so a fresh install never got a schema
+        assertTrue("the schema is not guarded by the collected step failures",
+                body.contains("if (failed) {"));
+        assertFalse("load() went back to the inverted 'migrated' flag",
+                body.contains("boolean migrated") || body.contains("migrated &="));
         assertTrue(body.contains("protections.execute();"));
 
         // the rename step has to ignore a missing source table
