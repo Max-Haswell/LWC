@@ -91,30 +91,30 @@ public class LWCPlugin extends JavaPlugin {
                 aliasArgs = new String[]{"public"};
             } else if (commandName.equals("cpassword")) {
                 aliasCommand = "create";
-                aliasArgs = ("password " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("password " + argString, " ");
             } else if (commandName.equals("cprivate") || commandName.equals("lock")) {
                 aliasCommand = "create";
-                aliasArgs = ("private " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("private " + argString, " ");
             } else if (commandName.equals("cdonation")) {
                 aliasCommand = "create";
-                aliasArgs = ("donation " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("donation " + argString, " ");
             } else if (commandName.equals("cmodify")) {
                 aliasCommand = "modify";
-                aliasArgs = argString.isEmpty() ? new String[0] : argString.split(" ");
+                aliasArgs = argString.isEmpty() ? new String[0] : StringUtil.splitLiteral(argString, " ");
             } else if (commandName.equals("cinfo")) {
                 aliasCommand = "info";
             } else if (commandName.equals("cunlock")) {
                 aliasCommand = "unlock";
-                aliasArgs = argString.isEmpty() ? new String[0] : argString.split(" ");
+                aliasArgs = argString.isEmpty() ? new String[0] : StringUtil.splitLiteral(argString, " ");
             } else if (commandName.equals("cremove") || commandName.equals("unlock")) {
                 aliasCommand = "remove";
                 aliasArgs = new String[]{"protection"};
             } else if (commandName.equals("climits")) {
                 aliasCommand = "limits";
-                aliasArgs = argString.isEmpty() ? new String[0] : argString.split(" ");
+                aliasArgs = argString.isEmpty() ? new String[0] : StringUtil.splitLiteral(argString, " ");
             } else if (commandName.equals("cadmin")) {
                 aliasCommand = "admin";
-                aliasArgs = argString.isEmpty() ? new String[0] : argString.split(" ");
+                aliasArgs = argString.isEmpty() ? new String[0] : StringUtil.splitLiteral(argString, " ");
             } else if (commandName.equals("cremoveall")) {
                 aliasCommand = "remove";
                 aliasArgs = new String[]{"allprotections"};
@@ -123,34 +123,34 @@ public class LWCPlugin extends JavaPlugin {
             // Flag aliases
             if (commandName.equals("credstone")) {
                 aliasCommand = "flag";
-                aliasArgs = ("redstone " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("redstone " + argString, " ");
             } else if (commandName.equals("cmagnet")) {
                 aliasCommand = "flag";
-                aliasArgs = ("magnet " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("magnet " + argString, " ");
             } else if (commandName.equals("cexempt")) {
                 aliasCommand = "flag";
-                aliasArgs = ("exemption " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("exemption " + argString, " ");
             } else if (commandName.equals("cautoclose")) {
                 aliasCommand = "flag";
-                aliasArgs = ("autoclose " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("autoclose " + argString, " ");
             } else if (commandName.equals("callowexplosions") || commandName.equals("ctnt")) {
                 aliasCommand = "flag";
-                aliasArgs = ("allowexplosions " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("allowexplosions " + argString, " ");
             } else if (commandName.equals("chopper")) {
                 aliasCommand = "flag";
-                aliasArgs = ("hopper " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("hopper " + argString, " ");
             }
 
             // Mode aliases
             if (commandName.equals("cdroptransfer")) {
                 aliasCommand = "mode";
-                aliasArgs = ("droptransfer " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("droptransfer " + argString, " ");
             } else if (commandName.equals("cpersist")) {
                 aliasCommand = "mode";
-                aliasArgs = ("persist " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("persist " + argString, " ");
             } else if (commandName.equals("cnospam")) {
                 aliasCommand = "mode";
-                aliasArgs = ("nospam " + argString).split(" ");
+                aliasArgs = StringUtil.splitLiteral("nospam " + argString, " ");
             }
 
             if (aliasCommand != null) {
@@ -165,7 +165,10 @@ public class LWCPlugin extends JavaPlugin {
         }
 
         ///// Dispatch command to modules
-        LWCCommandEvent evt = new LWCCommandEvent(sender, args[0].toLowerCase(), args.length > 1 ? StringUtil.join(args, 1).split(" ") : new String[0]);
+        // the remaining arguments can be free text as well ("/lwc -c password a.*b"
+        // is split here), so the separator has to be literal
+        LWCCommandEvent evt = new LWCCommandEvent(sender, args[0].toLowerCase(), args.length > 1
+                ? StringUtil.splitLiteral(StringUtil.join(args, 1), " ") : new String[0]);
         lwc.getModuleLoader().dispatchEvent(evt);
 
         if (evt.isCancelled()) {

@@ -429,7 +429,22 @@ public class History {
      * @return a STRING representation of the metadata for use in the database
      */
     public String getSafeMetaData() {
-        return StringUtil.join(getMetadata(), 0, ",");
+        // Plain concatenation, not StringUtil.join(): the values may contain a
+        // space ("destroyer=Notch of the server"), and join() trims the whole
+        // result - which the reader does not (it only trims keys/values), so a
+        // space at either end of an entry was silently lost on every save.
+        StringBuilder builder = new StringBuilder();
+        String[] entries = getMetadata();
+
+        for (int index = 0; index < entries.length; index++) {
+            if (index > 0) {
+                builder.append(',');
+            }
+
+            builder.append(entries[index] == null ? "" : entries[index]);
+        }
+
+        return builder.toString();
     }
 
     /**

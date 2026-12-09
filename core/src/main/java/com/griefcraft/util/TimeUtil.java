@@ -39,7 +39,10 @@ public class TimeUtil {
     public static long parseTime(String time) {
         long seconds = 0L;
 
-        String[] split = time.split(" ");
+        // the value comes from "/lwc admin expire <time>", i.e. from the command
+        // line; split() is a regex match and a stray character in it threw out
+        // of the command
+        String[] split = StringUtil.splitLiteral(time, " ");
 
         for (int index = 0; index < split.length; index++) {
             if (index == 0) {

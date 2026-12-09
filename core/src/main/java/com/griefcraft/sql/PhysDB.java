@@ -38,6 +38,7 @@ import com.griefcraft.model.Protection;
 import com.griefcraft.modules.limits.LimitsModule;
 import com.griefcraft.scripting.Module;
 import com.griefcraft.scripting.ModuleException;
+import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.UUIDRegistry;
 import com.griefcraft.util.config.Configuration;
 import org.bukkit.entity.Player;
@@ -1916,7 +1917,8 @@ public class PhysDB extends Database {
         // before it was added, or by hand) used to throw a NullPointerException
         // out of the whole query, so /lwc history showed nothing at all
         String rawMetadata = set.getString("metadata");
-        String[] metadata = rawMetadata == null || rawMetadata.isEmpty() ? new String[0] : rawMetadata.split(",");
+        String[] metadata = rawMetadata == null || rawMetadata.isEmpty() ? new String[0]
+                : StringUtil.splitLiteral(rawMetadata, ",");
         long timestamp = set.getLong("timestamp");
 
         // A history row can outlive the enum it was written with (the type and

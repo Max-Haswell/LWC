@@ -114,7 +114,22 @@ public class CreateModule extends JavaModule {
         }
 
         String actionData = action.getData();
-        String[] split = actionData.split(" ");
+
+        // the action data is "/lwc -c <type> <rest>" built by LWCPlugin, which
+        // splits the player's line on " " itself; splitting it again here is
+        // unnecessary, but the pieces it produces are handed to the password
+        // and ACL code, so they must not be a regular expression match
+        String[] split = StringUtil.splitLiteral(actionData, " ");
+
+        if (split.length == 0 || split[0].isEmpty()) {
+            // cannot happen with data written by onCommand(), but the action is
+            // a plain object any module may create
+            lwc.sendLocale(player, "protection.interact.create.failed");
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         String protectionType = split[0].toLowerCase();
         String protectionData = StringUtil.join(split, 1);
 
@@ -167,7 +182,10 @@ public class CreateModule extends JavaModule {
                 player.addAccessibleProtection(protection);
             }
         } else if (protectionType.equals("private") || protectionType.equals("donation")) {
-            String[] rights = protectionData.split(" ");
+            // the access list is player input, i.e. free text: split() would
+            // treat a name such as "a.*" as a pattern and throw (and "a|b" as
+            // two names, silently granting the wrong ones)
+            String[] rights = StringUtil.splitLiteral(protectionData, " ");
 
             protection = physDb.registerProtection(block.getTypeId(), Protection.Type.matchType(protectionType), worldName, player.getUniqueId().toString(), "", blockX, blockY, blockZ);
 

@@ -29,6 +29,8 @@
 package com.griefcraft.util;
 
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 
 public class StringUtil {
 
@@ -274,6 +276,52 @@ public class StringUtil {
      */
     public static String join(String[] arr) {
         return join(arr, 0);
+    }
+
+    /**
+     * Split a string on a literal separator.
+     * <p/>
+     * {@link String#split(String)} takes a regular expression, and the argument
+     * handed to it here is always something the user typed: the password, the
+     * access list and the protection type of {@code /lwc -c <type> <data>} come
+     * in as one already-split argument (see {@code LWCPlugin.onCommand}, which
+     * builds {@code ("password " + argString).split(" ")}), and a password such
+     * as {@code a.*b} then threw PatternSyntaxException out of the interaction
+     * handler. A password like {@code "a|" + x} was silently cut in two, so only
+     * part of it was hashed and stored - a protection whose password nobody
+     * could ever type again.
+     * <p/>
+     * The separator is matched literally, one entry per occurrence, and
+     * trailing empty entries are kept so the entry count stays predictable for
+     * the caller.
+     *
+     * @param value     the text to split, may be null
+     * @param separator the literal separator, not a regular expression
+     * @return the pieces, never null
+     */
+    public static String[] splitLiteral(String value, String separator) {
+        List<String> parts = new ArrayList<String>();
+
+        if (value == null) {
+            return parts.toArray(new String[parts.size()]);
+        }
+
+        if (separator == null || separator.isEmpty()) {
+            parts.add(value);
+            return parts.toArray(new String[parts.size()]);
+        }
+
+        int from = 0;
+        int at;
+
+        while ((at = value.indexOf(separator, from)) >= 0) {
+            parts.add(value.substring(from, at));
+            from = at + separator.length();
+        }
+
+        parts.add(value.substring(from));
+
+        return parts.toArray(new String[parts.size()]);
     }
 
     /**

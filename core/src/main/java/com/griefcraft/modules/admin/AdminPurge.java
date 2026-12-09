@@ -71,7 +71,9 @@ public class AdminPurge extends JavaModule {
 
         String players = StringUtil.join(StringUtil.removeIndex(args, removeIndex), 1);
 
-        for (String toRemove : players.split(" ")) {
+        // names come straight from the command line: split() is a regex, and a
+        // name that happens to look like one aborted the whole purge
+        for (String toRemove : StringUtil.splitLiteral(players, " ")) {
             // the check lives in LWC as well; keeping it here means the admin
             // gets a message instead of a silent no-op
             if (!LWC.isSafePlayerName(toRemove)) {

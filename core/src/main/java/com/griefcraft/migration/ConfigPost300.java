@@ -30,6 +30,7 @@ package com.griefcraft.migration;
 
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.modules.pluginsupport.WorldGuard;
+import com.griefcraft.util.StringUtil;
 import org.bukkit.Material;
 
 import java.io.File;
@@ -132,7 +133,11 @@ public class ConfigPost300 implements MigrationUtility {
         String protectionBlacklist = old.getProperty("protection-blacklist", "").trim();
 
         if (!protectionBlacklist.isEmpty()) {
-            String[] split = protectionBlacklist.replaceAll(" ", "_").split(",");
+            // lwc.properties is a hand-written file: its values are not
+            // patterns, so neither the space replacement nor the split may be a
+            // regex (String.replaceAll is one). A name with a stray "(" or "*"
+            // threw out of the migration, and LWC started without any setting.
+            String[] split = StringUtil.splitLiteral(protectionBlacklist.replace(' ', '_'), ",");
 
             for (String protection : split) {
                 int blockId = 0;
@@ -218,7 +223,8 @@ public class ConfigPost300 implements MigrationUtility {
             return regions;
         }
 
-        for (String region : oldRegions.split(",")) {
+        // the list is typed by hand in the old file: match the separator literally
+        for (String region : StringUtil.splitLiteral(oldRegions, ",")) {
             String trimmed = region.trim();
 
             if (trimmed.length() > 0) {

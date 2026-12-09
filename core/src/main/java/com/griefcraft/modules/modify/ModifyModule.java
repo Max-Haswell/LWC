@@ -36,6 +36,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCBlockInteractEvent;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
+import com.griefcraft.util.StringUtil;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -104,7 +105,9 @@ public class ModifyModule extends JavaModule {
             String[] rights = new String[0];
 
             if (data != null && data.length() > 0) {
-                rights = data.split(" ");
+                // the access list is player input: split() treats a name such as
+                // "a.*" as a pattern and throws, so the separator is literal
+                rights = StringUtil.splitLiteral(data, " ");
             }
 
             lwc.removeModes(player);

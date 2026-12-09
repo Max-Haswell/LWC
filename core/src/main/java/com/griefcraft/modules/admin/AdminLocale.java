@@ -71,7 +71,9 @@ public class AdminLocale extends JavaModule {
         // message and slid the remaining words one position: "name Notch" became
         // just "Notch", i.e. a key with no value, and %name% was never bound.
         if (args.length > 2) {
-            localeArgs = StringUtil.join(args, 2).split(" ");
+            // the binds are free text typed by the admin (a value may contain any
+            // character), so the separator must be literal
+            localeArgs = StringUtil.splitLiteral(StringUtil.join(args, 2), " ");
         }
 
         if (localeArgs.length > 0) {
