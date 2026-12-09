@@ -39,6 +39,17 @@ jobs:
       - name: Verify release version
         run: tools/check-release.sh
 
+      # The console messages and the config templates are read by the server as
+      # UTF-8: a broken file compiles fine and only shows up as mojibake (or as a
+      # key in the log) on a live install, so the locales are compared here.
+      #
+      # ru is the one translation that is kept complete; the other eleven are
+      # older and still miss keys (the plugin falls back to English for them),
+      # so only ru is a hard requirement. The console messages and the shipped
+      # templates are always checked.
+      - name: Verify locales
+        run: tools/check-locales.py ru
+
       - name: Build release
         run: mvn -B -Dmaven.javadoc.skip=true clean package
 
@@ -125,6 +136,20 @@ jobs:
           for locale in en ru hu; do
             unzip -p "$jar" "lang/lwc_${locale}.properties" | iconv -f UTF-8 -t UTF-8 > /dev/null
           done
+          # ... and so must the console messages and the config templates, which
+          # are copied into the plugin folder verbatim: a template that lost its
+          # UTF-8 is a config full of mojibake for the admin
+          for file in lang/console_en.properties lang/console_ru.properties; do
+            unzip -p "$jar" "$file" | iconv -f UTF-8 -t UTF-8 > /dev/null
+          done
+          for template in config/core.yml config/ru/core.yml config/ru/doors.yml; do
+            unzip -p "$jar" "$template" | iconv -f UTF-8 -t UTF-8 > /dev/null
+          done
+          # the translated templates have to be where the plugin looks for them
+          # (config/<language>/<file>, no leading slash) - a missing one is not a
+          # build error up there, the server just comes up in English
+          unzip -l "$jar" | grep -q " config/ru/core.yml"
+          unzip -p "$jar" config/ru/core.yml | grep -q "locale: ru"
 
           echo "Artifact LWC-v${version}.jar verified"
 

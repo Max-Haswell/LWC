@@ -55,6 +55,88 @@ def load(path):
     return entries, order, dups
 
 
+def check_console():
+    """Проверяет консольные сообщения (lang/console_*.properties).
+
+    Это отдельный словарь от игровых локалей: строки пишутся только в лог
+    сервера (запуск, миграции схемы, резервные копии), плейсхолдеры у них
+    свои. Ошибка здесь видна только по логу, поэтому набор ключей должен
+    совпадать с английским файлом так же строго, как и в lwc_*.properties.
+
+    Возвращает True, если всё в порядке.
+    """
+    base_path = LANG_DIR / "console_en.properties"
+
+    if not base_path.exists():
+        print("== console: нет %s" % base_path.name)
+        return False
+
+    base, base_order, _ = load(base_path)
+    failed = False
+    files = sorted(LANG_DIR.glob("console_*.properties"))
+
+    for path in files:
+        code = path.stem.replace("console_", "")
+
+        try:
+            entries, order, dups = load(path)
+        except UnicodeDecodeError as e:
+            print("== console %s: НЕ UTF-8 (%s)" % (code, e))
+            failed = True
+            continue
+
+        missing = [k for k in base_order if k not in entries]
+        extra = [k for k in order if k not in base]
+        broken_ph = [k for k in base_order
+                     if k in entries and set(PLACEHOLDER.findall(base[k])) != set(PLACEHOLDER.findall(entries[k]))]
+        empty = [k for k in base_order if k in entries and not entries[k].strip()]
+        problems = len(missing) + len(extra) + len(dups) + len(broken_ph) + len(empty)
+
+        print("== console %s: %s (ключей %d/%d)" % (code, "OK" if problems == 0 else "ПРОБЛЕМЫ",
+                                                    len(entries), len(base)))
+
+        for title, items in (
+            ("нет в файле", missing),
+            ("лишние ключи", extra),
+            ("дубликаты", sorted(set(dups))),
+            ("сломаны плейсхолдеры", broken_ph),
+            ("пустые значения", empty),
+        ):
+            if items:
+                print("   %s (%d): %s" % (title, len(items), ", ".join(items)))
+                failed = True
+
+    return not failed
+
+
+def check_ru_templates():
+    """Проверяет, что у каждого английского шаблона есть русский.
+
+    Шаблоны конфигов (config/*.yml) достаются из jar и копируются в папку
+    плагина: пропавший config/ru/<файл>.yml не ломает сборку, а просто
+    молча оставляет сервер с английскими пояснениями.
+    """
+    english = ROOT / "core/src/main/resources/config"
+    russian = english / "ru"
+    failed = False
+
+    for path in sorted(english.glob("*.yml")):
+        translated = russian / path.name
+
+        if not translated.exists():
+            print("== config/ru: нет %s" % translated.name)
+            failed = True
+            continue
+
+        try:
+            translated.read_text(encoding="utf-8")
+        except UnicodeDecodeError as e:
+            print("== config/ru/%s: НЕ UTF-8 (%s)" % (translated.name, e))
+            failed = True
+
+    return not failed
+
+
 def main():
     codes = sys.argv[1:] or [p.stem.replace("lwc_", "") for p in sorted(LANG_DIR.glob("lwc_*.properties")) if p != BASE]
     base, base_order, _ = load(BASE)
@@ -108,6 +190,14 @@ def main():
 
         if untranslated:
             print("   не переведено (%d): %s" % (len(untranslated), ", ".join(untranslated)))
+
+    # the two checks below print their own result; a failure there is a failure
+    # of the run just like a broken game locale
+    if not check_console():
+        failed = True
+
+    if not check_ru_templates():
+        failed = True
 
     return 1 if failed else 0
 
