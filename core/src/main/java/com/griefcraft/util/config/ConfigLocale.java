@@ -135,15 +135,7 @@ public final class ConfigLocale {
             return content;
         }
 
-        int insert = lineEnd(content, at);
-        String ending = lineBreak(content, insert);
-        StringBuilder added = new StringBuilder();
-
-        for (String line : lines) {
-            added.append(ending).append(line);
-        }
-
-        return content.substring(0, insert) + added + content.substring(insert);
+        return insertLines(content, lineEnd(content, at), lines);
     }
 
     /**
@@ -167,13 +159,23 @@ public final class ConfigLocale {
 
         int indent = keyIndent(content, at);
         int insert = lineEnd(content, at);
-        int current = insert < content.length() ? insert + 1 : content.length();
+        int current = insert;
 
         // the block of the key: its list items and anything indented deeper. Blank
         // lines and comments inside it are skipped without moving the insertion
         // point, so the entry joins the list and the comment below it is not
         // separated from its key.
         while (current < content.length()) {
+            // `current` is left on the line break of the previous line, so step
+            // over it: reading the line twice would keep the loop here for good
+            if (content.charAt(current) == '\n') {
+                current++;
+            }
+
+            if (current >= content.length()) {
+                break;
+            }
+
             int stop = lineEnd(content, current);
             String trimmed = content.substring(current, stop).trim();
             int lineIndent = keyIndent(content, current);
@@ -195,7 +197,25 @@ public final class ConfigLocale {
             current = stop;
         }
 
-        String ending = lineBreak(content, insert);
+        return insertLines(content, insert, lines);
+    }
+
+    /**
+     * Insert full lines after the line that ends at the given index.
+     * <p/>
+     * The index is the line break that ends the line, so the line ending of the
+     * file decides where the lines go: in a CRLF file the <code>\r</code> belongs
+     * to the line above, and the new lines bring their own <code>\r\n</code>.
+     *
+     * @param content   the file
+     * @param lineBreak the index of the line break that ends the line
+     * @param lines     the lines to add, already indented
+     * @return the updated file
+     */
+    private static String insertLines(String content, int lineBreak, List<String> lines) {
+        boolean carriageReturn = lineBreak > 0 && content.charAt(lineBreak - 1) == '\r';
+        String ending = carriageReturn ? "\r\n" : "\n";
+        int insert = carriageReturn ? lineBreak - 1 : lineBreak;
         StringBuilder added = new StringBuilder();
 
         for (String line : lines) {

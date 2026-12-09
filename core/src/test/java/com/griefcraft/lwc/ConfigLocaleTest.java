@@ -144,6 +144,17 @@ public class ConfigLocaleTest {
     }
 
     @Test
+    public void aWindowsFileKeepsItsLineEndings() {
+        // an editor on Windows saves core.yml with CRLF; the added lines have to
+        // end the same way, and the \r of the line above has to stay where it is
+        String template = "core:\r\n    list:\r\n    - 1\r\n\r\n    # note\r\n    next: true\r\n";
+        String updated = ConfigLocale.appendToKey(template, "list:", Arrays.asList("    - 2"));
+
+        assertEquals("core:\r\n    list:\r\n    - 1\r\n    - 2\r\n\r\n    # note\r\n    next: true\r\n",
+                updated);
+    }
+
+    @Test
     public void theHelpersLeaveAMissingKeyAlone() {
         String template = "core:\n    locale: en\n";
 
