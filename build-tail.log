@@ -1,18 +1,40 @@
-[ERROR] COMPILATION ERROR : 
-[ERROR] /home/runner/work/LWC/LWC/core/src/main/java/com/griefcraft/modules/admin/AdminVersion.java:[90,63] local variable lwc is accessed from within inner class; needs to be declared final
-[ERROR] /home/runner/work/LWC/LWC/core/src/main/java/com/griefcraft/modules/admin/AdminVersion.java:[92,30] local variable lwc is accessed from within inner class; needs to be declared final
-[INFO] LWC ................................................ FAILURE [ 16.319 s]
-[INFO] BUILD FAILURE
-[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.8.1:compile (default-compile) on project lwc: Compilation failure: Compilation failure: 
-[ERROR] /home/runner/work/LWC/LWC/core/src/main/java/com/griefcraft/modules/admin/AdminVersion.java:[90,63] local variable lwc is accessed from within inner class; needs to be declared final
-[ERROR] /home/runner/work/LWC/LWC/core/src/main/java/com/griefcraft/modules/admin/AdminVersion.java:[92,30] local variable lwc is accessed from within inner class; needs to be declared final
-[ERROR] -> [Help 1]
-[ERROR] 
-[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
-[ERROR] Re-run Maven using the -X switch to enable full debug logging.
-[ERROR] 
-[ERROR] For more information about the errors and possible solutions, please read the following articles:
-[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
-[ERROR] 
-[ERROR] After correcting the problems, you can resume the build with the command
-[ERROR]   mvn <args> -rf :lwc
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.griefcraft.migration.ConfigPost300Test
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.migration.MigrationTransactionTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.scripting.ModuleLoaderCacheTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.scripting.ModuleLoaderShutdownTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.griefcraft.cache.MethodCounterConcurrencyTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.cache.ProtectionCacheSizingTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in com.griefcraft.integration.permissions.GroupResolutionTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.griefcraft.sql.VersionRowWriteTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.griefcraft.sql.TableCreationFailureTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.079 s -- in com.griefcraft.sql.FreshSchemaCreationTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.sql.MigrationFailureTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.StatementCacheKeyTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.sql.DatabaseStartupStateTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.ProtectionCountTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.FlagsColumnDropTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.RightsConversionTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.ProtectionRowDataTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.PhysDBCountTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in com.griefcraft.sql.VersionReadFailureTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.DatabaseAdapterTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.DatabaseConnectionTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.UnsupportedAlterTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.flag.FlagActionDataTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.doors.DoorsActionTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.setup.LimitPairParsingTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.setup.LimitLookupTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.modules.create.CreateFailureTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.PurgeBannedNameTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.modules.admin.RebuildRatioTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.AdminCommandLookupTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.AdminCleanupBatchTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.history.HistoryOwnerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.history.HistoryMoneyNameTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.modules.history.HistoryPagingTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.entities.EntityHistoryTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.owners.OwnersPageTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.modules.limits.ProtectionCountCacheTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.limits.LimitsV2OrderTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.limits.LimitsV2PermissionSplitTest
+[INFO] Tests run: 496, Failures: 0, Errors: 0, Skipped: 0
