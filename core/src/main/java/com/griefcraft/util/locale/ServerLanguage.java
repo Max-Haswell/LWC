@@ -202,11 +202,15 @@ public final class ServerLanguage {
      * {@link com.griefcraft.lwc.MessageParser}.
      *
      * @param key  the key in <code>lang/console_&lt;language&gt;.properties</code>
-     * @param args values for the %1$s placeholders, may be empty
+     * @param args values for the %1%, %2%, ... placeholders, may be empty
      * @return the message, or the key itself when the bundle does not have it
      */
     public static String message(String key, Object... args) {
-        String value = bundle().getString(key, key);
+        ResourceBundle bundle = bundle();
+
+        // ResourceBundle#getString(String, String) does not exist on Java 8, which
+        // is what LWC is built for: a missing key answers the key itself
+        String value = bundle.containsKey(key) ? bundle.getString(key) : key;
 
         for (int index = 0; index < args.length; index++) {
             value = value.replace("%" + (index + 1) + "%", args[index] == null ? "" : args[index].toString());
@@ -231,7 +235,7 @@ public final class ServerLanguage {
         }
 
         if (stream == null) {
-            return new PropertyResourceBundle(new java.io.StringReader(""));
+            return empty();
         }
 
         try {
@@ -239,7 +243,7 @@ public final class ServerLanguage {
         } catch (IOException e) {
             // cannot happen for a jar resource, but a broken one must not throw
             // out of a log line
-            return new PropertyResourceBundle(new java.io.StringReader(""));
+            return empty();
         } finally {
             try {
                 stream.close();
@@ -272,6 +276,22 @@ public final class ServerLanguage {
         }
 
         return language;
+    }
+
+
+    /**
+     * An empty bundle: every lookup then answers the key itself.
+     *
+     * @return an empty resource bundle
+     */
+    private static ResourceBundle empty() {
+        try {
+            return new PropertyResourceBundle(new java.io.StringReader(""));
+        } catch (IOException e) {
+            // StringReader does not throw; a bundle that cannot be built is not
+            // worth a crash in a log line either
+            throw new IllegalStateException(e);
+        }
     }
 
 }

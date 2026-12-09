@@ -28,7 +28,6 @@
 
 package com.griefcraft.sql;
 
-import com.griefcraft.cache.LRUCache;
 import com.griefcraft.cache.ProtectionCache;
 import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Flag;
