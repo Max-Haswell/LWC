@@ -47,6 +47,29 @@ public class UpdateCheckStateTest {
     }
 
     @Test
+    public void theVersionCommandDoesNotBlockTheMainThread() throws Exception {
+        String source = read("AdminVersion.java");
+
+        // the command runs on the main server thread; the lookup is an HTTP
+        // request with a five second connect timeout and a five second read
+        // timeout, so an unreachable host froze the server for up to ten seconds
+        String body = source.substring(source.indexOf("public void onCommand(LWCCommandEvent event)"));
+
+        assertFalse("the version command asks GitHub on the main thread again: an "
+                        + "unreachable host freezes the server tick for up to ten seconds",
+                body.contains("updater.getLatestVersion()"));
+
+        assertTrue("the command no longer uses the answer of the startup check",
+                body.contains("hasChecked()") && body.contains("getLastKnownLatest()"));
+
+        assertTrue("the command does not move the lookup off the main thread",
+                body.contains("scheduleAsyncDelayedTask("));
+
+        assertTrue("the reply has to come back to the main thread: sendLocale() "
+                        + "touches the Bukkit API", body.contains("scheduleSyncDelayedTask("));
+    }
+
+    @Test
     public void theCheckStoresItsAnswer() throws Exception {
         String source = read("Updater.java");
 

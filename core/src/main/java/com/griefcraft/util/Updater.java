@@ -104,6 +104,24 @@ public class Updater {
     }
 
     /**
+     * Run the update check now, on the calling thread.
+     * <p/>
+     * For a caller that needs an answer <b>right now</b> and is entitled to wait
+     * for it - an async task, never a command on the main thread. Returns the
+     * release that is published, or null when the request failed.
+     *
+     * @return the published release, or null
+     */
+    public Version fetchNow() {
+        Version latest = getLatestVersion();
+
+        lastKnownLatest = latest;
+        checked = true;
+
+        return latest;
+    }
+
+    /**
      * Start the update check asynchronously, if enabled.
      */
     public void init() {
@@ -130,17 +148,14 @@ public class Updater {
             return;
         }
 
-        checked = true;
-
         Version local = LWCInfo.FULL_VERSION;
 
         if (local == null) {
+            checked = true;
             return;
         }
 
-        Version latest = getLatestVersion();
-
-        lastKnownLatest = latest;
+        Version latest = fetchNow();
 
         // The console stays quiet unless there is something to act on: a server
         // without internet access and an up-to-date server both log nothing, so

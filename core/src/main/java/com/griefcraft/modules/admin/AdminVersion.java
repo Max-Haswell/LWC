@@ -35,6 +35,7 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.Updater;
 import com.griefcraft.util.Version;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 
 public class AdminVersion extends JavaModule {
@@ -60,21 +61,62 @@ public class AdminVersion extends JavaModule {
         // we have the right command
         event.setCancelled(true);
 
-        Updater updater = lwc.getPlugin().getUpdater();
+        final Updater updater = lwc.getPlugin().getUpdater();
+        final Version currVersion = LWCInfo.FULL_VERSION;
+
+        // The lookup used to happen right here, i.e. on the main server thread,
+        // and it is an HTTP request with a five second connect timeout and a five
+        // second read timeout: a server whose host is unreachable or whose DNS
+        // hangs froze for up to ten seconds on every "/lwc admin version", with
+        // the watchdog warning about a stalled tick in the log afterwards.
+        //
+        // The startup check already answered this question, so that answer is
+        // used when it is there. Before it is (the check runs on a delayed async
+        // task) the request is made off the main thread and the answer is sent
+        // when it arrives.
+        if (updater.hasChecked()) {
+            send(lwc, sender, currVersion, updater.getLastKnownLatest());
+            return;
+        }
+
+        final CommandSender replyTo = sender;
+
+        Bukkit.getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
+            public void run() {
+                final Version latest = updater.fetchNow();
+
+                // sendLocale() touches the Bukkit API (permissions, the player
+                // handle), so the reply goes back to the main thread
+                Bukkit.getScheduler().scheduleSyncDelayedTask(lwc.getPlugin(), new Runnable() {
+                    public void run() {
+                        send(lwc, replyTo, currVersion, latest);
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * Send the version report.
+     *
+     * @param lwc     the plugin
+     * @param sender  who gets it
+     * @param current the running build, may be null
+     * @param latest  the published release, may be null
+     */
+    private void send(LWC lwc, CommandSender sender, Version current, Version latest) {
         String pluginColor = Colors.Green;
-        Version currVersion = LWCInfo.FULL_VERSION;
-        Version latestVersion = updater.getLatestVersion();
-        String latest = latestVersion == null ? "unknown (update check unavailable)" : latestVersion.toString();
+        String reported = latest == null ? "unknown (update check unavailable)" : latest.toString();
 
         // FULL_VERSION is filled in by onEnable; a command dispatched before that
         // (or from a reload race) used to throw a NullPointerException here,
         // which the server reported as a bare "Unhandled exception executing
         // command 'cadmin'". Compare only when both sides are known.
-        if (currVersion != null && latestVersion != null && latestVersion.newerThan(currVersion)) {
+        if (current != null && latest != null && latest.newerThan(current)) {
             pluginColor = Colors.Red;
         }
 
-        lwc.sendLocale(sender, "protection.admin.version.finalize", "plugin_color", pluginColor, "plugin_version", lwc.getPlugin().getDescription().getVersion(), "latest_plugin", latest);
+        lwc.sendLocale(sender, "protection.admin.version.finalize", "plugin_color", pluginColor, "plugin_version", lwc.getPlugin().getDescription().getVersion(), "latest_plugin", reported);
     }
 
 }
