@@ -163,11 +163,28 @@ public class Updater {
             // that tells the admin the server is running a stale build. At INFO
             // it was indistinguishable from "Flushing protection updates (3)"
             // and was the first thing lost to a level filter.
-            lwc.warn(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.available",
+            //
+            // One warning, not two: the pair was printed as two separate lines
+            // ("...v4.5.99 (you are running v4.5.98)." then "Download it here:
+            // ..."), which read like two unrelated messages in a busy log and
+            // pushed the download link onto a line of its own. Together they are
+            // one actionable sentence.
+            //
+            // The download part is optional: a locale (or an older language file)
+            // that has no protection.update.download key must not leave a dangling
+            // separator, so it is dropped instead of being appended empty.
+            String download = renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.download",
+                    "Download it here: %url%", "url", RELEASES_URL);
+
+            String notice = renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.available",
                     "A new LWC release is available: v%latest% (you are running v%current%).",
-                    "latest", latest, "current", local));
-            lwc.warn(renderUpdateNotice(lwc.getPlugin().getMessageParser(), "protection.update.download",
-                    "Download it here: %url%", "url", RELEASES_URL));
+                    "latest", latest, "current", local);
+
+            if (download != null && !download.trim().isEmpty()) {
+                notice = notice + " " + download.trim();
+            }
+
+            lwc.warn(notice);
         }
     }
 

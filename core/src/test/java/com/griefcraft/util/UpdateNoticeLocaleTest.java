@@ -105,7 +105,13 @@ public class UpdateNoticeLocaleTest {
 
         assertFalse("checkForUpdate() logs the notice at INFO again - it is a warning, not progress output",
                 source.contains("lwc.log(renderUpdateNotice("));
-        assertTrue(source, source.contains("lwc.warn(renderUpdateNotice("));
+        assertTrue(source, source.contains("lwc.warn(notice)"));
+
+        // one warning, not two: the pair used to be printed on two lines, so the
+        // download link sat on a line of its own in a busy log
+        assertEquals("checkForUpdate() warns twice again - the notice and the link "
+                + "belong in one line", 1, count(source, "lwc.warn("));
+
         assertTrue(source, source.contains("\"protection.update.download\""));
     }
 
@@ -159,6 +165,18 @@ public class UpdateNoticeLocaleTest {
                 return message;
             }
         };
+    }
+
+    private static int count(String haystack, String needle) {
+        int found = 0;
+        int index = 0;
+
+        while ((index = haystack.indexOf(needle, index)) >= 0) {
+            found++;
+            index += needle.length();
+        }
+
+        return found;
     }
 
     private static String read(String name) {
