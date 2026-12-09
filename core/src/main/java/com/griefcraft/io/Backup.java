@@ -28,6 +28,7 @@
 
 package com.griefcraft.io;
 
+import com.griefcraft.util.locale.ServerLanguage;
 import org.bukkit.inventory.ItemStack;
 
 import java.io.DataInputStream;
