@@ -302,7 +302,6 @@ public class EconomyHookSourceTest {
     }
 
     @Test
-    @Test
     public void theUsageFeeIsNeverChargedFromTheUnsetSentinel() throws Exception {
         String body = method(read(module()), "public void onProtectionInteract(LWCProtectionInteractEvent event)");
 
