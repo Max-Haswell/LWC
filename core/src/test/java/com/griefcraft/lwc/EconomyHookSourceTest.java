@@ -296,15 +296,23 @@ public class EconomyHookSourceTest {
     }
 
     @Test
-    public void theUsageFeeIsNeverNegativeAndHasNoDiscount() throws Exception {
+    public void theUsageFeeIsNeverChargedFromTheUnsetSentinel() throws Exception {
         String body = method(read(module()), "public void onProtectionInteract(LWCProtectionInteractEvent event)");
 
-        // -1 means "usageFee is not set", and iconomy.yml documents 0.00: charging
-        // the sentinel took one unit per chest open
-        assertFalse("the usage fee is charged without rejecting the -1 sentinel", !body.contains("usageFee <= 0"));
+        // resolveDouble() answers -1 for "usageFee is not set"; the fee is charged
+        // per chest open, so that sentinel must not become a charge of one unit
+        assertTrue("the usage fee is no longer rejected when resolveDouble() reports -1",
+                body.contains("if (usageFee <= 0)"));
 
-        assertFalse("the usage fee is multiplied by a discount somewhere",
-                body.contains("discount") && body.contains("usageFee = "));
+        int guard = body.indexOf("if (usageFee <= 0)");
+        int charge = body.indexOf("removeMoney(player, usageFee)");
+
+        assertTrue("the fee is charged before the sentinel is rejected", guard > 0 && guard < charge);
+
+        // and a discount must not touch it: opening a chest is not a purchase, so
+        // an active discount at price 0 used to make opening free
+        assertFalse("the usage fee is passed through the discount logic",
+                body.contains("usageFee = discount") || body.contains("usageFee *= "));
     }
 
     @Test
