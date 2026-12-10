@@ -331,6 +331,37 @@ public class EconomyHookSourceTest {
                 module.contains("history.addMetaData(\"discountId=\" + discountId)"));
     }
 
+    @Test
+    public void theStringSettingDoesNotDependOnTheGroupOrder() throws Exception {
+        String body = method(read(module()), "private String resolveValue(Player player, String node)");
+
+        // the same defect resolveDouble() had: the first group that answered won,
+        // and the permission plugin's order is not guaranteed
+        assertFalse("a group value is taken from whichever group the permission plugin lists first",
+                body.contains("if (groupName != null && !groupName.isEmpty() && value == null) {"));
+
+        assertTrue("discount.* is not ranked across the player's groups, so a player in a "
+                        + "staff group and a cheap group gets the wrong discount",
+                body.contains("node.startsWith(\"discount.\")"));
+
+        assertTrue("the fallback for a non-numeric setting mixes two ranks: it must take the "
+                        + "first group's value, not the last one it saw",
+                body.contains("if (value == null) {\n                            value = candidate;"));
+    }
+
+    @Test
+    public void theDiscountIdIsTheBuyersNotTheOwners() throws Exception {
+        String post = method(read(module()), "public void onPostRegistration(LWCProtectionRegistrationPostEvent event)");
+
+        // /cmodify add and donation chests: the protection belongs to someone
+        // else, and the discount that was applied was the buyer's
+        assertTrue("the discount id is read from the protection owner again, so a bought-for "
+                        + "player's row is filed under the wrong discount",
+                post.contains("resolveValue(buyer"));
+
+        assertFalse("the discount id is read from the owner", post.contains("protection.getBukkitOwner()"));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

@@ -504,7 +504,13 @@ public class EconomyModule extends JavaModule {
             // The id is written even when it is not configured: the counter asks
             // for DEFAULT_DISCOUNT_ID in that case, and a row without the tag was
             // skipped by it - the discount then never ran out.
-            String discountId = resolveValue(protection.getBukkitOwner(), "discount.id");
+            //
+            // A body protection can have been bought by someone else (a /cmodify
+            // add, a donation chest), so the discount that was applied is the one
+            // of the player who paid - not of the owner, and not the server
+            // default that resolveValue(null, ...) answers when nobody is online.
+            Player buyer = findPlayer(history.getPlayer());
+            String discountId = resolveValue(buyer, "discount.id");
 
             if (discountId.isEmpty()) {
                 discountId = DEFAULT_DISCOUNT_ID;
@@ -954,10 +960,62 @@ public class EconomyModule extends JavaModule {
         value = configuration.getString("players." + player.getName() + "." + node, null);
 
         // try permissions
+        //
+        // The first group that answered decided, regardless of where it sat in
+        // the list the permission plugin returned - and that order is not
+        // guaranteed. This is the same defect resolveDouble() had for prices:
+        // "the player's group setting" was really "whichever group came first".
+        // The groups are ranked here, so the answer is the same on every call:
+        //   discount.* -> the highest value (the friendliest discount), because a
+        //                 discount is per player and the most generous one is the
+        //                 one that was meant for them;
+        //   everything else -> the first group in the permission plugin's order,
+        //                 which is its own ranking (primary group first), and is
+        //                 what an owner reading iconomy.yml expects.
+        List<String> groups = lwc.getPermissions().getGroups(player);
+
         if (value == null) {
-            for (String groupName : lwc.getPermissions().getGroups(player)) {
-                if (groupName != null && !groupName.isEmpty() && value == null) {
-                    value = map("groups." + groupName + "." + node, null);
+            if (node.startsWith("discount.")) {
+                double best = -1;
+
+                for (String groupName : groups) {
+                    if (groupName == null || groupName.isEmpty()) {
+                        continue;
+                    }
+
+                    String candidate = map("groups." + groupName + "." + node, null);
+
+                    if (candidate == null || candidate.isEmpty()) {
+                        continue;
+                    }
+
+                    try {
+                        double numeric = Double.parseDouble(candidate);
+
+                        if (numeric > best) {
+                            best = numeric;
+                            value = candidate;
+                        }
+                    } catch (NumberFormatException e) {
+                        // not a number (discount.type / discount.id): fall back to
+                        // the permission plugin's own order
+                        if (value == null) {
+                            value = candidate;
+                        }
+                    }
+                }
+            } else {
+                for (String groupName : groups) {
+                    if (groupName == null || groupName.isEmpty()) {
+                        continue;
+                    }
+
+                    String candidate = map("groups." + groupName + "." + node, null);
+
+                    if (candidate != null && !candidate.isEmpty()) {
+                        value = candidate;
+                        break;
+                    }
                 }
             }
         }
