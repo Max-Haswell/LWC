@@ -73,7 +73,12 @@ public class AdminForceOwner extends JavaModule {
         }
 
         protection.setOwner(newOwner);
-        protection.save();
+
+        // the click path writes immediately as well: the message below says the
+        // protection now belongs to the new player, and a queued save that never
+        // reaches the database leaves the old owner in place - the message is then
+        // the only thing that was "done"
+        protection.saveNow();
 
         lwc.sendLocale(player, "protection.interact.forceowner.finalize", "player", protection.getFormattedOwnerPlayerName());
         lwc.removeModes(player);
@@ -156,7 +161,14 @@ public class AdminForceOwner extends JavaModule {
                     protection.setOwner(newOwner);
                 }
 
-                protection.save();
+                // saveNow(), not save(): save() only queues the protection on the
+                // database thread, which flushes on its own schedule - the command
+                // answered "done" while the row still had the old owner. If the
+                // server stopped (or the database was reloaded) before that flush,
+                // the change was lost with no trace: the protection then still
+                // belonged to the previous player. Every other admin command that
+                // writes a row writes it immediately for the same reason.
+                protection.saveNow();
 
                 lwc.sendLocale(sender, "protection.interact.forceowner.finalize", "player", UUIDRegistry.formatPlayerName(newOwner));
                 return;

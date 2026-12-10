@@ -87,10 +87,23 @@ public class AdminBackup extends JavaModule {
             final String backupName = StringUtil.join(args, 2);
             sender.sendMessage("Restoring backup " + backupName);
 
+            // the restore runs in an async task, so the answer must not be written
+            // from there: a chat message goes through the locale parser and the
+            // event system, which the main thread is using at the same time, and
+            // the player can have logged out long before a large backup is done
+            final LWC backupLwc = lwc;
+
             lwc.getPlugin().getServer().getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
                 public void run() {
-                    BackupManager.Result result = lwc.getBackupManager().restoreBackup(backupName);
-                    sender.sendMessage("Result: " + result);
+                    BackupManager.Result result = backupLwc.getBackupManager().restoreBackup(backupName);
+
+                    final String answer = "Result: " + result;
+
+                    backupLwc.getPlugin().getServer().getScheduler().scheduleSyncDelayedTask(backupLwc.getPlugin(), new Runnable() {
+                        public void run() {
+                            sender.sendMessage(answer);
+                        }
+                    });
                 }
             });
         }

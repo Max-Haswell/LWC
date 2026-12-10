@@ -29,10 +29,10 @@
 package com.griefcraft.modules.admin;
 
 import com.griefcraft.lwc.LWC;
-import com.griefcraft.util.Colors;
-import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.util.Colors;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 
 public class AdminClear extends JavaModule {
@@ -74,39 +74,122 @@ public class AdminClear extends JavaModule {
         }
 
         if (toClear.equals("protections")) {
-            lwc.getPhysicalDatabase().removeAllProtections();
+            // Two statements against the whole table, run off the main thread:
+            // an admin who issues this on a populated server froze the tick until
+            // the DELETE finished. The protections themselves stopped answering
+            // as soon as the cache was rebuilt below, so the answer to the sender
+            // is sent from the task, not before it.
+            final CommandSender answerTo = sender;
+            final LWC clearLwc = lwc;
 
-            // The rows are gone, but the protections are still cached: every
-            // block kept answering as locked until its cache entry was evicted.
-            lwc.getProtectionCache().clear();
+            Bukkit.getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
+                public void run() {
+                    if (clearLwc.getPhysicalDatabase() == null) {
+                        sendMessageLater(clearLwc, answerTo, Colors.Red + "LWC is not connected to a database right now, nothing was cleared.");
+                        return;
+                    }
 
-            // the bulk DELETE never goes through Protection.remove(), which is
-            // the only place that refreshes the count shown by /lwc admin report
-            lwc.getPhysicalDatabase().refreshProtectionCount();
+                    clearLwc.getPhysicalDatabase().removeAllProtections();
+
+                    // The rows are gone, but the protections are still cached:
+                    // every block kept answering as locked until its cache entry
+                    // was evicted.
+                    clearLwc.getPhysicalDatabase().clearCache();
+
+                    // the bulk DELETE never goes through Protection.remove(),
+                    // which is the only place that refreshes the count shown by
+                    // /lwc admin report
+                    if (clearLwc.getPhysicalDatabase() != null) {
+                        clearLwc.getPhysicalDatabase().refreshProtectionCount();
+                    }
+
+                    sendLocaleLater(clearLwc, answerTo, "protection.admin.clear.protections");
+                }
+            });
+
+            return;
         } else if (toClear.equals("rights")) {
             // This branch never existed: the command answered "Removed all
             // protection rights" and did nothing at all - the access lists were
             // untouched, because Protection#removeAllPermissions() was never
             // called from anywhere.
-            for (Protection protection : lwc.getPhysicalDatabase().loadProtections()) {
-                if (protection == null || protection.getPermissions().isEmpty()) {
-                    continue;
+            //
+            // The fix must not repeat the mistake of the "protections" branch
+            // above: reading every protection and writing each one back is a full
+            // scan plus one UPDATE per row, and it used to run on the main
+            // thread. PhysDB#clearAllRights() does the same work on its own
+            // statements, and this runs off the main thread.
+            final CommandSender answerTo = sender;
+            final LWC clearLwc = lwc;
+
+            Bukkit.getScheduler().scheduleAsyncDelayedTask(lwc.getPlugin(), new Runnable() {
+                public void run() {
+                    if (clearLwc.getPhysicalDatabase() == null) {
+                        sendMessageLater(clearLwc, answerTo, Colors.Red + "LWC is not connected to a database right now, nothing was cleared.");
+                        return;
+                    }
+
+                    int cleared = clearLwc.getPhysicalDatabase().clearAllRights();
+
+                    if (cleared < 0) {
+                        sendMessageLater(clearLwc, answerTo, Colors.Red + "The rights could not be cleared, see the server log.");
+                        return;
+                    }
+
+                    // the cached Protection objects still carry the old access
+                    // lists, and the cache is not thread safe
+                    clearLwc.getPhysicalDatabase().clearCache();
+
+                    sendLocaleLater(clearLwc, answerTo, "protection.admin.clear.rights");
                 }
+            });
 
-                protection.removeAllPermissions();
-                protection.saveNow();
-            }
-
-            // the cached Protection objects still carry the old access lists
-            lwc.getProtectionCache().clear();
+            return;
         } else {
             // anything else used to produce the message for a key that does not
             // exist, i.e. a blank line
             lwc.sendSimpleUsage(sender, "/lwc admin clear <protections|rights>");
             return;
         }
+    }
 
-        lwc.sendLocale(sender, "protection.admin.clear." + toClear);
+    /**
+     * Send a locale key on the server thread.
+     * <p/>
+     * The clear commands answer from an asynchronous task, and a chat message
+     * sent from there is not safe: the message goes through the locale parser and
+     * the event system, both of which are also used by the main thread, and a
+     * player can log out between the task being queued and the message being
+     * written. The hop also means the answer is sent after the cache rebuild.
+     *
+     * @param lwc    the plugin instance
+     * @param sender who gets the message
+     * @param key    the locale key
+     */
+    private static void sendLocaleLater(LWC lwc, final CommandSender sender, final String key) {
+        final LWC messageLwc = lwc;
+
+        Bukkit.getScheduler().scheduleSyncDelayedTask(lwc.getPlugin(), new Runnable() {
+            public void run() {
+                messageLwc.sendLocale(sender, key);
+            }
+        });
+    }
+
+    /**
+     * Send a plain message on the server thread; see
+     * {@link #sendLocaleLater(LWC, CommandSender, String)}.
+     *
+     * @param lwc     the plugin instance
+     * @param sender  who gets the message
+     * @param message the text, already coloured
+     */
+    private static void sendMessageLater(LWC lwc, final CommandSender sender, final String message) {
+        Bukkit.getScheduler().scheduleSyncDelayedTask(lwc.getPlugin(), new Runnable() {
+            public void run() {
+                sender.sendMessage(message);
+            }
+        });
     }
 
 }

@@ -40,6 +40,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
@@ -219,17 +220,36 @@ public class AdminRebuild extends JavaModule {
         LWC lwc = LWC.getInstance();
         Server server = Bukkit.getServer();
 
+        // The same coordinates exist in every world, so a history row that only
+        // carries x/y/z can match a block in several of them - and the loop below
+        // answers with the first match, i.e. with whichever world the server
+        // happens to list first. A rebuild could therefore lock a block in the
+        // overworld for a chest that was in the nether. The history table has no
+        // world column, so there is nothing to match against: the best that can be
+        // done is to say that the answer is ambiguous, in the log, instead of
+        // letting the admin believe the repaired protection is the original one.
+        Block match = null;
+        List<String> worlds = new ArrayList<String>();
+
         for (World world : server.getWorlds()) {
             Block block = world.getBlockAt(x, y, z);
 
             if (lwc.isProtectable(block)) {
-                // Woo!
-                return block;
+                worlds.add(world.getName());
+
+                if (match == null) {
+                    match = block;
+                }
             }
         }
 
+        if (worlds.size() > 1) {
+            System.out.println("LWC rebuild: " + x + "," + y + "," + z + " is a protectable block in "
+                    + worlds + "; using " + worlds.get(0) + " (the history row does not record its world)");
+        }
+
         // Bad news...
-        return null;
+        return match;
     }
 
 }

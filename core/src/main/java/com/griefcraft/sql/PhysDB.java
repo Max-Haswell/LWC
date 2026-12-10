@@ -1674,6 +1674,25 @@ public class PhysDB extends Database {
     }
 
     /**
+     * Drop the protection cache, whatever thread the caller is on.
+     * <p/>
+     * The bulk commands ({@code /lwc admin clear}, {@code /lwc admin cleanup},
+     * a backup restore) delete rows with plain SQL, so nothing evicts the
+     * protections they removed: each block kept answering as locked until its
+     * entry was collected. They all run off the main thread, so the actual clear
+     * has to stay on it - see {@link #clearCacheSafely(LWC, ProtectionCache)}.
+     */
+    public void clearCache() {
+        LWC lwc = LWC.getInstance();
+
+        if (lwc == null) {
+            return;
+        }
+
+        clearCacheSafely(lwc, lwc.getProtectionCache());
+    }
+
+    /**
      * Clear the protection cache on the main thread.
      * <p/>
      * {@code precache()} is reached from asynchronous threads as well -
@@ -2694,6 +2713,187 @@ public class PhysDB extends Database {
 
         // every protection is gone, so every cached count is wrong
         invalidateLimitCounts();
+    }
+
+    /**
+     * Remove every access right of every protection, as a request the caller can
+     * run off the main thread.
+     * <p/>
+     * <code>/lwc admin clear rights</code> used to walk the whole protections
+     * table with {@link #loadProtections()} and then call
+     * <code>Protection#saveNow()</code> per row, on the main thread. That is a
+     * full table scan plus one UPDATE (with a REPLACE, so a full row write) per
+     * protection: on a server with a few thousand protections the command froze
+     * every tick for many seconds, past the server watchdog timeout.
+     * <p/>
+     * Only the <code>data</code> column is touched, and only its
+     * <code>rights</code> entry is cleared: the flags (and anything else stored
+     * there) are kept, as is every other column, so a protection with no flags
+     * is not rewritten at all.
+     *
+     * @return the number of protections that had rights removed, or -1 when the
+     *         statement could not be prepared or executed at all
+     */
+    public int clearAllRights() {
+        if (connection == null) {
+            log(ServerLanguage.message("database.not-connected.remove-all"));
+            return -1;
+        }
+
+        final int pageSize = 200;
+        int updated = 0;
+        int lastId = Integer.MIN_VALUE;
+        PreparedStatement update = null;
+
+        try {
+            // Read one page, close the cursor, then write that page: MySQL and
+            // MariaDB refuse a second query on a connection that is still
+            // walking a result set, and SQLite keeps the table locked under the
+            // open read cursor.
+            update = connection.prepareStatement("UPDATE " + prefix + "protections SET data = ? WHERE id = ?");
+
+            while (true) {
+                List<Integer> ids = new ArrayList<Integer>(pageSize);
+                List<String> payloads = new ArrayList<String>(pageSize);
+
+                int reached = collectRightsPage(lastId, pageSize, ids, payloads);
+
+                // an empty page means the table has been walked to its end
+                if (reached == lastId) {
+                    break;
+                }
+
+                updated += flushRights(update, ids, payloads);
+
+                lastId = reached;
+            }
+        } catch (SQLException e) {
+            printException(e);
+            return -1;
+        } finally {
+            closeQuietly(update);
+        }
+
+        return updated;
+    }
+
+    /**
+     * Read one page of protections and prepare the replacement data column for
+     * every one of them that still has rights.
+     *
+     * @param afterId  the id the previous page ended on
+     * @param limit    the page size
+     * @param ids      receives the id of every row that has to be written
+     * @param payloads receives the new data column of that row
+     * @return the id of the last row the page contained, {@code afterId} when the
+     *         table has no rows after it
+     * @throws SQLException when the page could not be read
+     */
+    private int collectRightsPage(int afterId, int limit, List<Integer> ids, List<String> payloads) throws SQLException {
+        PreparedStatement read = connection.prepareStatement("SELECT id, data FROM " + prefix
+                + "protections WHERE id > ? ORDER BY id ASC LIMIT ?");
+
+        int reached = afterId;
+
+        try {
+            read.setInt(1, afterId);
+            read.setInt(2, limit);
+
+            ResultSet result = read.executeQuery();
+
+            try {
+                while (result.next()) {
+                    int id = result.getInt("id");
+                    reached = id;
+
+                    String existing = result.getString("data");
+
+                    // a row with no data at all has no rights in it either
+                    if (existing == null || existing.trim().isEmpty()) {
+                        continue;
+                    }
+
+                    JSONObject data = new JSONObject();
+
+                    try {
+                        Object root = jsonParser.parse(existing);
+
+                        if (root instanceof JSONObject) {
+                            data.putAll((JSONObject) root);
+                        }
+                    } catch (Exception e) {
+                        // an unreadable column has no rights that could be read,
+                        // and rewriting it would destroy whatever it holds
+                        continue;
+                    }
+
+                    Object rights = data.get("rights");
+
+                    if (rights == null) {
+                        // nothing to do; write nothing
+                        continue;
+                    }
+
+                    if (rights instanceof JSONArray && ((JSONArray) rights).isEmpty()) {
+                        continue;
+                    }
+
+                    data.put("rights", new JSONArray());
+
+                    ids.add(id);
+                    payloads.add(data.toJSONString());
+                }
+            } finally {
+                result.close();
+            }
+        } finally {
+            closeQuietly(read);
+        }
+
+        return reached;
+    }
+
+    /**
+     * Write one batch of cleared rights.
+     *
+     * @param update   the prepared UPDATE
+     * @param ids      the protection ids
+     * @param payloads the new data column of each of them
+     * @return how many rows the database reported as updated
+     */
+    private int flushRights(PreparedStatement update, List<Integer> ids, List<String> payloads) {
+        int updated = 0;
+
+        for (int i = 0; i < ids.size(); i++) {
+            try {
+                update.setString(1, payloads.get(i));
+                update.setInt(2, ids.get(i));
+                updated += update.executeUpdate();
+            } catch (SQLException e) {
+                // one row that cannot be written is not a reason to leave every
+                // other protection with its rights
+                printException(e);
+            }
+        }
+
+        return updated;
+    }
+
+    /**
+     * Close a statement, ignoring a driver that fails to do so.
+     *
+     * @param statement the statement, may be null
+     */
+    private void closeQuietly(Statement statement) {
+        if (statement == null) {
+            return;
+        }
+
+        try {
+            statement.close();
+        } catch (SQLException e) {
+            printException(e);
+        }
     }
 
     /**
