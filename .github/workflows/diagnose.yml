@@ -14,13 +14,19 @@ jobs:
           cache: maven
       - name: build
         run: |
+          set +e
           mvn -B -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
-          echo "exit=$?" > build-tail.log
-          grep -E "ERROR|BUILD|FAIL|Tests run" /tmp/build.log | tail -120 >> build-tail.log
-          tail -40 /tmp/build.log >> build-tail.log
+          code=$?
+          {
+            echo "exit=$code"
+            grep -nE "ERROR|BUILD|FAIL|Tests run|symbol|error:" /tmp/build.log | tail -150
+            echo "----- tail -----"
+            tail -60 /tmp/build.log
+          } > build-tail.log 2>&1
+          exit 0
       - name: publish
-        if: always()
         run: |
           git config user.name diag; git config user.email diag@local
-          git add build-tail.log && git commit -m "diag" || true
+          git add -f build-tail.log
+          git commit -m "diag" || true
           git push origin HEAD:arena/8f1b5ccc-lwc || true
