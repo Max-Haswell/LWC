@@ -207,6 +207,47 @@ public class EconomyHookSourceTest {
         assertTrue("the entity branch is gone from the key lookup", module.contains("protection.getEntity() != null"));
     }
 
+    @Test
+    public void aPriceEntryCannotOutliveItsRegistration() throws Exception {
+        String module = read(module());
+        String register = method(module, "public void onRegisterProtection(LWCProtectionRegisterEvent event)");
+        String post = method(module, "public void onPostRegistration(LWCProtectionRegistrationPostEvent event)");
+
+        // written in REGISTER_PROTECTION, removed in POST_REGISTRATION. When the
+        // second event never comes the entry used to stay for the uptime of the
+        // server, and a later protection on the same block could read it back
+        assertTrue("the cached price carries no timestamp any more, so an orphaned entry is "
+                        + "indistinguishable from a pending charge and never expires",
+                register.contains("System.currentTimeMillis() + \":\""));
+
+        assertTrue("POST_REGISTRATION does not look at the timestamp", post.contains("PRICE_CACHE_TTL"));
+
+        assertTrue("nothing sweeps the cache", module.contains("private void sweepPriceCache()"));
+
+        int write = register.indexOf("priceCache.put(");
+        assertTrue("the sweep is not called after an insert", register.indexOf("sweepPriceCache()") > write);
+
+        // iterating a synchronized map needs its lock, and this runs on the main thread
+        assertTrue("the sweep iterates the map without holding its lock",
+                module.contains("synchronized (priceCache)"));
+    }
+
+    @Test
+    public void aRefundIsDecidedInOnePlace() throws Exception {
+        String module = read(module());
+        String destroy = method(module, "public void onDestroyProtection(LWCProtectionDestroyEvent event)");
+        String removal = method(module, "public void onPostRemoval(LWCProtectionRemovePostEvent event)");
+
+        // the bank check used to look at rows that onPostRemoval() would skip
+        // (owner offline), so removal depended on money that was never paid out
+        assertTrue("the bank check no longer uses the shared rule", destroy.contains("isRefundable(history)"));
+        assertTrue("the payout no longer uses the shared rule", removal.contains("isRefundable(history)"));
+        assertTrue("the shared rule is gone", module.contains("private boolean isRefundable(History history)"));
+
+        assertTrue("a purchase can be paid back twice: two rows of one protection are refunded "
+                        + "independently", removal.contains("paid.add("));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

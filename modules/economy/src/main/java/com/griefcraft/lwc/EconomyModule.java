@@ -51,10 +51,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
 import org.bukkit.inventory.InventoryHolder;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 public class EconomyModule extends JavaModule {
@@ -99,10 +103,33 @@ public class EconomyModule extends JavaModule {
     private DiscountType discountType;
 
     /**
+     * How long a charge may wait for its POST_REGISTRATION, in milliseconds.
+     * <p/>
+     * Normally this is a handful of ticks. It is longer when the registration
+     * itself is asynchronous (there is a warning for exactly that, "underlying
+     * database is async"), and an entry has to survive that. Anything older is
+     * a leak, not a pending charge.
+     */
+    private static final long PRICE_CACHE_TTL = 5 * 60 * 1000L;
+
+    /**
+     * After this many inserts the stale entries are swept.
+     */
+    private static final int PRICE_CACHE_SWEEP_THRESHOLD = 256;
+
+    /**
      * A cache of prices. When a value is inputted, it stays in memory for milliseconds at best.
      * The best way to do this? ha, probably not
+     * <p/>
+     * The value is {@code "<millis>:<price>"} (plus the {@code d} discount
+     * marker, i.e. {@code "<millis>:d<float>"}) so an entry can go stale.
      */
     private Map<Location, String> priceCache = Collections.synchronizedMap(new HashMap<Location, String>());
+
+    /**
+     * Inserts since the last sweep of {@link #priceCache}.
+     */
+    private final AtomicInteger priceCacheInserts = new AtomicInteger();
 
     /**
      * Our cache
@@ -124,6 +151,52 @@ public class EconomyModule extends JavaModule {
         // every player who ever got a price stayed in memory for the uptime.
         cache.clear();
         priceCache.clear();
+    }
+
+    /**
+     * Drop the entries whose registration never finished.
+     * <p/>
+     * An entry is written in REGISTER_PROTECTION and removed in POST_REGISTRATION.
+     * When the second event does not come - the registration threw, another
+     * plugin cancelled and retried it elsewhere, the row could not be written -
+     * the entry stayed forever: a free chest was caught, a non-free one was not,
+     * and a later protection on the same coordinates could pick up the old
+     * price. Every place that removes an entry covers one known path; this
+     * covers the ones nobody thought of.
+     */
+    private void sweepPriceCache() {
+        if (priceCacheInserts.incrementAndGet() % PRICE_CACHE_SWEEP_THRESHOLD != 0) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        List<Location> stale = new ArrayList<Location>();
+
+        // the map is a synchronized wrapper: iterating it needs the lock, and one
+        // of the threads that reach this is the main server thread
+        synchronized (priceCache) {
+            for (Map.Entry<Location, String> entry : priceCache.entrySet()) {
+                String value = entry.getValue();
+                int separator = value == null ? -1 : value.indexOf(':');
+
+                if (separator <= 0) {
+                    stale.add(entry.getKey());
+                    continue;
+                }
+
+                try {
+                    if (now - Long.parseLong(value.substring(0, separator)) > PRICE_CACHE_TTL) {
+                        stale.add(entry.getKey());
+                    }
+                } catch (NumberFormatException e) {
+                    stale.add(entry.getKey());
+                }
+            }
+
+            for (Location location : stale) {
+                priceCache.remove(location);
+            }
+        }
     }
 
     @Override
@@ -217,26 +290,52 @@ public class EconomyModule extends JavaModule {
         // load the transactions so we can check the server bank
         List<History> transactions = protection.getRelatedHistory(History.Type.TRANSACTION);
 
+        // Only the rows onPostRemoval() will actually pay back. This loop used to
+        // check every row and onPostRemoval() paid only the ones whose owner is
+        // online, so a protection bought partly by a player who has since left
+        // for good made the removal depend on money that would never be paid
+        // out - "The Server's Bank does not contain enough funds" for a refund
+        // that was never going to happen.
         for (History history : transactions) {
-            if (history.getStatus() == History.Status.INACTIVE) {
-                continue;
-            }
-
-            // obtain the charge
-            double charge = history.getDouble("charge");
-
-            // No need to refund if it's negative or 0
-            if (charge <= 0) {
+            if (!isRefundable(history)) {
                 continue;
             }
 
             // check the server bank
-            if (!lwc.getCurrency().canCentralBankAfford(charge)) {
+            if (!lwc.getCurrency().canCentralBankAfford(history.getDouble("charge"))) {
                 player.sendMessage(Colors.Red + "The Server's Bank does not contain enough funds to remove that protection!");
                 event.setCancelled(true);
                 return;
             }
         }
+    }
+
+    /**
+     * Whether a transaction row is one this module pays back when the protection
+     * is removed.
+     * <p/>
+     * It is one rule in one place because it is used three times - to check that
+     * the server bank can cover the refund, to decide what to pay, and (before
+     * 4.6.5) in a slightly different spelling in each, which is how a row that
+     * was checked ended up not being paid and vice versa.
+     *
+     * @param history a history row of the protection
+     * @return true if removing the protection pays this row back now
+     */
+    private boolean isRefundable(History history) {
+        if (history.getStatus() == History.Status.INACTIVE) {
+            return false;
+        }
+
+        // negative or 0: nothing was paid, nothing to give back (a free
+        // protection is recorded with 0)
+        if (history.getDouble("charge") <= 0) {
+            return false;
+        }
+
+        // the money goes to an account, and an offline player has none to credit:
+        // the refund is skipped and the row stays as it is
+        return findPlayer(history.getPlayer()) != null;
     }
 
     /**
@@ -303,10 +402,40 @@ public class EconomyModule extends JavaModule {
         String cachedPrice = priceCache.get(location);
 
         // the entry can be gone between containsKey() and get(): the map is
-        // shared with the scheduled cleanup, and a null here used to throw an
-        // NPE out of the event
+        // shared with the sweep, and a null here used to throw an NPE out of
+        // the event
         if (cachedPrice == null) {
             return;
+        }
+
+        // "<millis>:<price>": an entry this old belongs to a registration that
+        // never finished, and charging it now would put a price on a completely
+        // different chest that happens to sit on the same block
+        int separator = cachedPrice.indexOf(':');
+
+        if (separator > 0) {
+            // a malformed stamp is not a reason to lose the charge: the price
+            // itself is still readable behind the separator, and the sweep will
+            // take the entry out if it is really broken
+            try {
+                long stored = Long.parseLong(cachedPrice.substring(0, separator));
+
+                if (System.currentTimeMillis() - stored > PRICE_CACHE_TTL) {
+                    priceCache.remove(location);
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                // keep going, the price is behind the separator either way
+                separator = -1;
+            }
+
+            if (separator > 0) {
+                cachedPrice = cachedPrice.substring(separator + 1);
+            }
+        } else {
+            // written by an older copy of this class (nothing removes a plugin's
+            // classes on /lwc reload), or by nobody: treat it as fresh
+            logger.warning("LWC-iConomy: price cache entry \"" + cachedPrice + "\" has no timestamp, treating it as fresh");
         }
 
         boolean usedDiscount = cachedPrice.startsWith("d");
@@ -389,29 +518,42 @@ public class EconomyModule extends JavaModule {
         // we need to refund them, load up transactions
         List<History> transactions = protection.getRelatedHistory(History.Type.TRANSACTION);
 
+        // the currency to use
+        ICurrency currency = lwc.getCurrency();
+
+        // a row can only be paid out once: two histories of the same protection
+        // (a real one: a player added to the protection, or a double chest that
+        // was registered twice) used to be paid independently, and removing the
+        // protection paid the same purchase back twice
+        Set<String> paid = new HashSet<String>();
+
         for (History history : transactions) {
-            if (history.getStatus() == History.Status.INACTIVE) {
+            if (!isRefundable(history)) {
                 continue;
             }
 
-            // obtain the charge
             double charge = history.getDouble("charge");
 
-            // No need to refund if it's negative or 0
-            if (charge <= 0) {
+            // the identity of the purchase: its own id when it has one, and
+            // otherwise its owner and the moment it was written. A row without
+            // an id is one the loader has not round-tripped yet, and the same
+            // loader is what created the duplicate.
+            String identity = history.getId() > 0
+                    ? "id:" + history.getId()
+                    : history.getPlayer() + ":" + history.getTimestamp() + ":" + charge;
+
+            if (!paid.add(identity)) {
+                logger.warning("LWC-iConomy: transaction " + identity + " appears twice on one protection, refunding it once");
                 continue;
             }
 
-            // refund them :)
             Player owner = findPlayer(history.getPlayer());
 
-            // we can't pay them ..
+            // isRefundable() already asked, but findPlayer() is the only way to
+            // get the Player object back
             if (owner == null) {
                 continue;
             }
-
-            // the currency to use
-            ICurrency currency = lwc.getCurrency();
 
             currency.addMoney(owner, charge);
             owner.sendMessage(Colors.Green + "You have been refunded " + currency.format(charge) + " because an LWC protection of yours was removed!");
@@ -564,7 +706,8 @@ public class EconomyModule extends JavaModule {
 
         // cache the charge momentarily
         if (lwc.isHistoryEnabled()) {
-            priceCache.put(location, (usedDiscount ? "d" : "") + charge);
+            priceCache.put(location, System.currentTimeMillis() + ":" + (usedDiscount ? "d" : "") + charge);
+            sweepPriceCache();
         }
 
         // charge them
