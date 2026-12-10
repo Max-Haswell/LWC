@@ -295,6 +295,34 @@ public class EconomyHookSourceTest {
         assertTrue("the scan does not stop once the caller knows the answer", body.contains("counted >= amount"));
     }
 
+    @Test
+    public void theUsageFeeIsNeverNegativeAndHasNoDiscount() throws Exception {
+        String body = method(read(module()), "public void onProtectionInteract(LWCProtectionInteractEvent event)");
+
+        // -1 means "usageFee is not set", and iconomy.yml documents 0.00: charging
+        // the sentinel took one unit per chest open
+        assertFalse("the usage fee is charged without rejecting the -1 sentinel", !body.contains("usageFee <= 0"));
+
+        assertFalse("the usage fee is multiplied by a discount somewhere",
+                body.contains("discount") && body.contains("usageFee = "));
+    }
+
+    @Test
+    public void anUnsetDiscountIdIsItsOwnDiscount() throws Exception {
+        String module = read(module());
+
+        // an empty id was passed as null, which the counter reads as "any
+        // discount": two campaigns at the same price shared one allowance
+        assertTrue("the discount id is not defaulted before it is counted",
+                module.contains("DEFAULT_DISCOUNT_ID"));
+
+        assertTrue("rows without a discountId tag are no longer counted towards the default discount",
+                module.contains("history.hasKey(\"discountId\") ? history.getString(\"discountId\") : DEFAULT_DISCOUNT_ID"));
+
+        assertTrue("a discounted purchase is recorded without an id again, so the counter can never see it",
+                module.contains("history.addMetaData(\"discountId=\" + discountId)"));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

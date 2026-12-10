@@ -128,6 +128,13 @@ public class EconomyModule extends JavaModule {
     private static final int HISTORY_SCAN_PAGE_SIZE = com.griefcraft.modules.history.HistoryModule.ITEMS_PER_PAGE;
 
     /**
+     * What an unset {@code discount.id} means. Rows written before this existed
+     * carry no id at all, so they keep counting towards the default discount -
+     * see {@link #countDiscountedProtections}.
+     */
+    private static final String DEFAULT_DISCOUNT_ID = "default";
+
+    /**
      * A cache of prices. When a value is inputted, it stays in memory for milliseconds at best.
      * The best way to do this? ha, probably not
      * <p/>
@@ -244,6 +251,13 @@ public class EconomyModule extends JavaModule {
         }
 
         // Usage fee
+        //
+        // resolveDouble() answers -1 for "set nowhere", and this fee is charged
+        // per open, not per protection: the footer of iconomy.yml documents it as
+        // 0.00, so a missing node means "free", not "one unit". It is also not a
+        // price for the discount: opening a chest is not a purchase, so a player
+        // with a discount must not open their own chest for free because
+        // discount.newCharge happens to be 0.
         double usageFee = resolveDouble(player, "usageFee", false);
 
         // No fee! :D
@@ -487,12 +501,16 @@ public class EconomyModule extends JavaModule {
         if (usedDiscount) {
             history.addMetaData("discount=true");
 
-            // Was the discount's id non-null?
+            // The id is written even when it is not configured: the counter asks
+            // for DEFAULT_DISCOUNT_ID in that case, and a row without the tag was
+            // skipped by it - the discount then never ran out.
             String discountId = resolveValue(protection.getBukkitOwner(), "discount.id");
 
-            if (!discountId.isEmpty()) {
-                history.addMetaData("discountId=" + discountId);
+            if (discountId.isEmpty()) {
+                discountId = DEFAULT_DISCOUNT_ID;
             }
+
+            history.addMetaData("discountId=" + discountId);
         }
 
         // save it immediately
@@ -647,8 +665,18 @@ public class EconomyModule extends JavaModule {
                         discountType = DiscountType.TOTAL;
                     }
 
-                    // The unique id of the discount, by default they are shared between discounts if not set
+                    // The unique id of the discount. Unset means "the one discount
+                    // configured here", not "any discount": an empty id used to be
+                    // passed to the counter as null, which means "count every
+                    // discounted purchase, whoever it was for". Two campaigns priced
+                    // at the same newCharge - say a staff perk and a launch offer -
+                    // were then one budget: the cheaper campaign's purchases used up
+                    // the other one's allowance.
                     String discountId = resolveValue(player, "discount.id");
+
+                    if (discountId.isEmpty()) {
+                        discountId = DEFAULT_DISCOUNT_ID;
+                    }
 
                     // Count the protections. Without a database (a failed
                     // startup, or a reload that could not reconnect) the count
@@ -656,7 +684,7 @@ public class EconomyModule extends JavaModule {
                     // registration itself working.
                     switch (discountType) {
                         case EXACT:
-                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, false, discountedProtections);
+                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId, false, discountedProtections);
                             break;
 
                         case TOTAL:
@@ -665,7 +693,7 @@ public class EconomyModule extends JavaModule {
                             break;
 
                         case IN_USE:
-                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, true, discountedProtections);
+                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId, true, discountedProtections);
                             break;
                     }
 
@@ -1017,9 +1045,13 @@ public class EconomyModule extends JavaModule {
                     continue;
                 }
 
-                // Check the other discount id
+                // The discount this purchase belongs to. Rows written before the
+                // id was recorded have no tag: they belong to whatever discount
+                // was configured at the time, which is the default one.
                 if (discountId != null) {
-                    if (!history.hasKey("discountId") || !history.getString("discountId").equals(discountId)) {
+                    String stored = history.hasKey("discountId") ? history.getString("discountId") : DEFAULT_DISCOUNT_ID;
+
+                    if (!stored.equals(discountId)) {
                         continue;
                     }
                 }
