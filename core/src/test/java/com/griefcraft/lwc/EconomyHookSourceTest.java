@@ -159,6 +159,18 @@ public class EconomyHookSourceTest {
                 body.indexOf("charge = 0;", clamp) > 0 && body.indexOf("charge = 0;", clamp) < body.indexOf("priceCache.put("));
     }
 
+    @Test
+    public void aDisabledEconomyPluginForgetsItsHook() throws Exception {
+        String body = method(read(plugin()), "public void onDisable()");
+
+        // LWC drops a disabled plugin's modules (PluginDisableEvent), so the
+        // cached reference goes stale: re-enabling this plugin alone then found
+        // "already hooked" and registered nothing at all
+        assertTrue("onDisable() keeps the LWC reference, so re-enabling the economy plugin "
+                        + "alone leaves the shop looking enabled and charging nothing",
+                body.contains("hookedInto.set(null)"));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

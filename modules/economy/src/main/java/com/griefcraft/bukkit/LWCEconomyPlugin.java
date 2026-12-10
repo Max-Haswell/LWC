@@ -148,7 +148,12 @@ public class LWCEconomyPlugin extends JavaPlugin {
     }
 
     public void onDisable() {
-
+        // LWC removes a disabled plugin's modules on PluginDisableEvent, but the
+        // reference kept here would still say "registered with this LWC" - and a
+        // re-enable (PlugMan, or any plugin manager reloading just this plugin)
+        // then found the hook already in place and never registered anything.
+        // The shop looked enabled and charged nothing.
+        hookedInto.set(null);
     }
 
     private void log(String message) {
