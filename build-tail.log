@@ -1,0 +1,25 @@
+exit=1
+99:[ERROR] COMPILATION ERROR : 
+101:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[305,17] method aPriceEntryCannotOutliveItsRegistration() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+102:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[330,17] method aRefundIsDecidedInOnePlace() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+103:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[346,17] method thePriceCacheKeyCarriesTheSortFlag() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+104:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[362,17] method theLowestGroupPriceIsTheLowestOne() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+105:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[376,17] method theDiscountLimitDoesNotReadTheWholeHistory() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+112:[INFO] LWC ................................................ FAILURE [  1.649 s]
+115:[INFO] BUILD FAILURE
+120:[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.8.1:testCompile (default-testCompile) on project lwc: Compilation failure: Compilation failure: 
+121:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[305,17] method aPriceEntryCannotOutliveItsRegistration() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+122:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[330,17] method aRefundIsDecidedInOnePlace() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+123:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[346,17] method thePriceCacheKeyCarriesTheSortFlag() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+124:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[362,17] method theLowestGroupPriceIsTheLowestOne() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+125:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/lwc/EconomyHookSourceTest.java:[376,17] method theDiscountLimitDoesNotReadTheWholeHistory() is already defined in class com.griefcraft.lwc.EconomyHookSourceTest
+126:[ERROR] -> [Help 1]
+127:[ERROR] 
+128:[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+129:[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+130:[ERROR] 
+131:[ERROR] For more information about the errors and possible solutions, please read the following articles:
+132:[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+133:[ERROR] 
+134:[ERROR] After correcting the problems, you can resume the build with the command
+135:[ERROR]   mvn <args> -rf :lwc
