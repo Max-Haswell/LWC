@@ -1,0 +1,121 @@
+exit=1
+886:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.locale.LWCResourceBundleTest
+888:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.UUIDFetcherTest
+890:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.DatabaseThreadFlushTest
+892:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.UUIDRegistryTest
+894:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in com.griefcraft.util.config.ConfigurationReloadTest
+896:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.config.ConfigurationCacheTest
+898:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.config.ConfigurationRemoveTest
+900:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.griefcraft.util.StatisticsQueryCounterTest
+902:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.SplitLiteralTest
+904:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.griefcraft.util.UpdateNoticeLocaleTest
+906:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.UUIDNegativeCacheTest
+908:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.LocaleCodeTest
+910:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.StringUtilNullTest
+912:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.EnumParsingTest
+914:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.UpdateCheckStateTest
+916:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.ProtectionFinderCacheTest
+918:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.util.AuthGateStateTest
+920:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.util.StringJoinTest
+922:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.StoredOrdinalTest
+924:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.HistoryIdentityTest
+926:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.DanglingWrapperTest
+928:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.LWCPlayerActionsTest
+930:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.HistoryLoadOnceTest
+932:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.model.ProtectionIdentityTest
+934:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.LWCPlayerModesTest
+936:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.RowJsonDecodingTest
+938:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.HistoryMetaDataTest
+940:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.model.ProtectionBlockCacheTest
+942:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.ProtectionAccessTest
+944:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.model.HistoryBareKeyTest
+946:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.02 s -- in com.griefcraft.model.ProtectionHistorySnapshotTest
+948:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.griefcraft.lwc.BlockConfigurationKeysTest
+950:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.griefcraft.lwc.ProtectionConfigurationNullTest
+952:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.lwc.AdminDumpLocaleTest
+954:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.PlayerNameSafetyTest
+956:[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.griefcraft.lwc.ConfigLocaleTest
+958:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.EntityProtectionTest
+960:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.ReleaseNotesTest
+962:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in com.griefcraft.lwc.MessageParserGuardSourceTest
+964:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.griefcraft.lwc.CacheThreadSafetySourceTest
+966:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.lwc.MergeInventoriesTest
+968:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.lwc.MessageParserBindsIntegrationTest
+970:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in com.griefcraft.lwc.PluginCastSourceTest
+972:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.lwc.VersionDisplayTest
+974:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.ModdedDoorTest
+976:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.WrappedSenderPermissionTest
+978:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.085 s -- in com.griefcraft.lwc.NullGuardSourceTest
+980:[ERROR] Tests run: 16, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.005 s <<< FAILURE! -- in com.griefcraft.lwc.EconomyHookSourceTest
+981:[ERROR] com.griefcraft.lwc.EconomyHookSourceTest.theUsageFeeIsNeverNegativeAndHasNoDiscount -- Time elapsed: 0.003 s <<< FAILURE!
+1014:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.griefcraft.lwc.DoubleChestDepositTest
+1016:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.DepositItemsTest
+1018:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.SimpleMessageParserTest
+1020:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.lwc.MessageParserBindsTest
+1022:[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.lwc.ServerLanguageTest
+1024:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.io.BackupRevisionTest
+1026:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.io.BackupLongDataTest
+1028:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.io.BackupHeaderOrderTest
+1030:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.griefcraft.io.BackupRoundTripTest
+1032:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.griefcraft.io.BackupCreationDateTest
+1034:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.io.BackupFileNamingTest
+1036:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.migration.FreshInstallSchemaTest
+1038:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.migration.MigrationCountCheckTest
+1040:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.migration.ConfigPost300Test
+1042:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.migration.MigrationTransactionTest
+1044:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.scripting.ModuleLoaderCacheTest
+1046:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.scripting.ModuleLoaderShutdownTest
+1048:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.036 s -- in com.griefcraft.cache.MethodCounterConcurrencyTest
+1050:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.griefcraft.cache.ProtectionCacheSizingTest
+1052:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.griefcraft.integration.permissions.GroupResolutionTest
+1054:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.griefcraft.sql.VersionRowWriteTest
+1057:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.griefcraft.sql.TableCreationFailureTest
+1070:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.061 s -- in com.griefcraft.sql.FreshSchemaCreationTest
+1072:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.sql.MigrationFailureTest
+1074:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.StatementCacheKeyTest
+1076:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.DatabaseStartupStateTest
+1078:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.griefcraft.sql.ProtectionCountTest
+1080:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.FlagsColumnDropTest
+1082:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.RightsConversionTest
+1084:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.sql.ProtectionRowDataTest
+1086:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.griefcraft.sql.PhysDBCountTest
+1088:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.VersionReadFailureTest
+1090:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.DatabaseAdapterTest
+1096:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.DatabaseConnectionTest
+1098:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.sql.UnsupportedAlterTest
+1100:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.flag.FlagActionDataTest
+1102:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.doors.DoorsActionTest
+1104:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.setup.LimitPairParsingTest
+1106:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.setup.LimitLookupTest
+1108:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.create.CreateFailureTest
+1110:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.griefcraft.modules.admin.PurgeBannedNameTest
+1112:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.RebuildRatioTest
+1114:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.AdminCommandLookupTest
+1116:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.admin.AdminCleanupBatchTest
+1118:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.history.HistoryOwnerTest
+1120:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.history.HistoryMoneyNameTest
+1122:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.history.HistoryPagingTest
+1124:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.entities.EntityHistoryTest
+1126:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.griefcraft.modules.owners.OwnersPageTest
+1128:[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.limits.ProtectionCountCacheTest
+1130:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.limits.LimitsV2OrderTest
+1132:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.griefcraft.modules.limits.LimitsV2PermissionSplitTest
+1136:[ERROR] Failures: 
+1137:[ERROR]   EconomyHookSourceTest.theUsageFeeIsNeverNegativeAndHasNoDiscount:306 the usage fee is multiplied by a discount somewhere
+1139:[ERROR] Tests run: 512, Failures: 1, Errors: 0, Skipped: 0
+1145:[INFO] LWC ................................................ FAILURE [ 36.598 s]
+1148:[INFO] BUILD FAILURE
+1153:[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.4:test (default-test) on project lwc: There are test failures.
+1154:[ERROR] 
+1155:[ERROR] See /home/runner/work/LWC/LWC/core/target/surefire-reports for the individual test results.
+1156:[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+1157:[ERROR] -> [Help 1]
+1158:[ERROR] 
+1159:[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+1160:[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+1161:[ERROR] 
+1162:[ERROR] For more information about the errors and possible solutions, please read the following articles:
+1163:[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+1164:[ERROR] 
+1165:[ERROR] After correcting the problems, you can resume the build with the command
+1166:[ERROR]   mvn <args> -rf :lwc
