@@ -45,6 +45,7 @@ import com.griefcraft.util.StringUtil;
 import com.griefcraft.util.config.Configuration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
@@ -238,6 +239,45 @@ public class EconomyModule extends JavaModule {
         }
     }
 
+    /**
+     * The key a price is cached under for a protection.
+     * <p/>
+     * A block protection caches by {@code Block.getLocation()} and the key it
+     * reads back in POST_REGISTRATION is {@code Protection.getBlock().getLocation()}.
+     * An <b>entity</b> protection (/centity) has no block: {@code getBlock()}
+     * always answers null there, so the read-back could never find the entry it
+     * had just written. The price was taken from the player and then thrown
+     * away - and the transaction row stayed in the history with charge 0, which
+     * is also what the refund pays back. The same coordinates the event stored
+     * for the registration (the block the entity stands on) are used instead.
+     *
+     * @param protection the protection
+     * @return the cache key, or null when the protection cannot be located
+     */
+    private static Location cacheKey(Protection protection) {
+        if (protection == null) {
+            return null;
+        }
+
+        Block block = protection.getBlock();
+
+        if (block != null) {
+            return block.getLocation();
+        }
+
+        if (protection.getEntity() != null) {
+            World world = Bukkit.getWorld(protection.getWorld());
+
+            if (world == null) {
+                return null;
+            }
+
+            return new Location(world, protection.getX(), protection.getY(), protection.getZ());
+        }
+
+        return null;
+    }
+
     @Override
     public void onPostRegistration(LWCProtectionRegistrationPostEvent event) {
         if (!configuration.getBoolean("iConomy.enabled", true)) {
@@ -251,14 +291,13 @@ public class EconomyModule extends JavaModule {
         Protection protection = event.getProtection();
 
         // we need to inject the iconomy price into the transaction!
-        Block block = protection.getBlock();
+        // (an entity protection has no block - see cacheKey())
+        Location location = cacheKey(protection);
 
         // Uh-oh! This REALLY should never happen ... !
-        if (block == null || !priceCache.containsKey(block.getLocation())) {
+        if (location == null || !priceCache.containsKey(location)) {
             return;
         }
-
-        Location location = block.getLocation();
 
         // okey, get how much they were charged
         String cachedPrice = priceCache.get(location);
@@ -425,7 +464,18 @@ public class EconomyModule extends JavaModule {
                 int discountedProtections = resolveInt(player, "discount.amount", true);
                 double discountPrice = resolveDouble(player, "discount.newCharge", false);
 
-                if (discountedProtections > 0) {
+                // A discount without a newCharge is not a discount. resolveDouble()
+                // answers -1 for "set nowhere", and that used to be assigned to the
+                // charge as-is, i.e. a player who had one got *one unit taken*
+                // instead of the price they should pay, and the history row kept -1.
+                // It cannot fall back to the normal price either: that would record
+                // "discount used" (usedDiscount) for a protection that was bought at
+                // full price, and EXACT/IN_USE count exactly those rows - the player
+                // would lose their discount for nothing. So the discount is ignored.
+                if (discountPrice < 0) {
+                    logger.warning("LWC-iConomy: discount.active is true but discount.newCharge is not set. The discount is ignored, the normal price is charged; set discount.newCharge in iconomy.yml.");
+                    discountPrice = -1;
+                } else if (discountedProtections > 0) {
                     int currentProtections = 0;
 
                     // Match the discount type. The value comes from iconomy.yml
@@ -492,7 +542,10 @@ public class EconomyModule extends JavaModule {
             usedDiscount = false;
         }
 
-        // used for price cache
+        // used for price cache. For /centity this is the block the entity stands
+        // on: the registration stores those coordinates, and cacheKey() rebuilds
+        // the very same location in POST_REGISTRATION, because the protection of
+        // an entity has no block to read it back from
         Location location = block.getLocation();
 
         // It's free!

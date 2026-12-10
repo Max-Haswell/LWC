@@ -171,6 +171,42 @@ public class EconomyHookSourceTest {
                 body.contains("hookedInto.set(null)"));
     }
 
+    @Test
+    public void aDiscountWithoutAPriceIsIgnoredRatherThanChargingMinusOne() throws Exception {
+        String body = method(read(module()), "public void onRegisterProtection(LWCProtectionRegisterEvent event)");
+
+        assertTrue("an active discount with newCharge unset is no longer caught: the -1 sentinel "
+                        + "became the charge, i.e. one unit was taken instead of the price, and the "
+                        + "history row kept -1",
+                body.contains("discountPrice < 0"));
+
+        int unset = body.indexOf("discountPrice < 0");
+        int apply = body.indexOf("charge = discountPrice");
+
+        assertTrue("an unpriced discount must be skipped before it is applied", unset < apply);
+
+        assertFalse("an unpriced discount must not fall through to the normal price while still "
+                        + "marking the protection as discounted: EXACT/IN_USE count those rows, so the "
+                        + "player would lose the discount for nothing",
+                body.substring(apply - 120, apply).contains("usedDiscount = true;"));
+    }
+
+    @Test
+    public void anEntityProtectionCanReadItsPriceBack() throws Exception {
+        String module = read(module());
+        String post = method(module, "public void onPostRegistration(LWCProtectionRegistrationPostEvent event)");
+
+        assertTrue("POST_REGISTRATION locates a protection by its block again: an entity protection "
+                        + "/centity has no block, so the money is taken and the transaction row keeps "
+                        + "charge 0 (that is also all the refund pays back)",
+                post.contains("cacheKey("));
+
+        assertFalse("POST_REGISTRATION still dereferences getBlock().getLocation() directly",
+                post.contains("Block block = protection.getBlock();"));
+
+        assertTrue("the entity branch is gone from the key lookup", module.contains("protection.getEntity() != null"));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }
