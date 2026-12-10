@@ -1,0 +1,20 @@
+name: Diagnose
+on:
+  workflow_dispatch:
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    env:
+      MAVEN_OPTS: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - name: Build
+        continue-on-error: true
+        run: mvn -B -Dmaven.javadoc.skip=true clean package 2>&1 | grep -E "ERROR|BUILD|Tests run|FAIL|\.java:\[" | head -120
