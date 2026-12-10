@@ -124,7 +124,13 @@ public class LimitsSetup extends JavaModule {
                 if (name.equalsIgnoreCase("default")) {
                     path = "defaults.";
                 } else if (isGroup) {
-                    path = "groups." + name + ".";
+                    // LimitsV2 keys its group map on the lowercase name, so
+                    // "g:Admins" and "g:admins" have to land on the same entry.
+                    // Writing the name as typed created "groups.Admins" next to
+                    // an existing "groups.admins": the admin saw the new limits
+                    // applied, but the old section stayed behind and the next
+                    // edit of either one looked like it had no effect.
+                    path = "groups." + getCaseCorrectGroupName(configuration, name) + ".";
                 } else {
                     path = "players." + getCaseCorrectPlayerName(configuration, name) + ".";
                 }
@@ -218,6 +224,30 @@ public class LimitsSetup extends JavaModule {
     /**
      * Gets the case correct player name in the limits config
      *
+     * @param player
+     * @return
+     */
+    private String getCaseCorrectGroupName(Configuration configuration, String group) {
+        List<String> keys = configuration.getKeys("groups");
+
+        if (keys != null) {
+            for (String key : keys) {
+                if (key.equalsIgnoreCase(group)) {
+                    return key;
+                }
+            }
+        }
+
+        // Not found, so we are creating a new section. It is written in the
+        // lowercase form LimitsV2 looks up, so a later edit reaches this entry
+        // whichever case it is typed in.
+        return group.toLowerCase();
+    }
+
+    /**
+     * Gets the case correct player name in the limits config
+     *
+     * @param configuration
      * @param player
      * @return
      */

@@ -87,12 +87,16 @@ public class AdminFind extends JavaModule {
             page = 1;
         }
 
-        if ((long) (page - 1) * perPage > Integer.MAX_VALUE) {
+        // the offset is formed and kept in a long: the old check cast the
+        // product to long only to test it, while the multiplication that was
+        // actually used ran in int arithmetic - so a page large enough to
+        // overflow wrapped around to a negative start after the test passed
+        long start = (long) (page - 1) * perPage;
+
+        if (start > Integer.MAX_VALUE) {
             lwc.sendLocale(sender, "protection.find.invalidpage");
             return;
         }
-
-        int start = (page - 1) * perPage;
 
         // null during a reload and after a startup whose connection failed:
         // the listing threw an NPE instead of saying there is no database
@@ -101,10 +105,10 @@ public class AdminFind extends JavaModule {
             return;
         }
 
-        List<Protection> protections = lwc.getPhysicalDatabase().loadProtectionsByPlayer(player, start, perPage);
+        List<Protection> protections = lwc.getPhysicalDatabase().loadProtectionsByPlayer(player, (int) start, perPage);
         int results = lwc.getPhysicalDatabase().getProtectionCount(player);
         int max = protections.size(); // may not be the full perPage
-        int ceil = start + max;
+        long ceil = start + max;
 
         lwc.sendLocale(sender, "protection.find.currentpage", "page", page);
 

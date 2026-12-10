@@ -165,7 +165,15 @@ public class LimitsModule extends JavaModule {
             return false;
         }
 
-        LWC lwc = LWC.getInstance();
+        // a null player or block is not something this module can count for:
+        // LimitsV2.sendLimits() passes a null material for the "default" line,
+        // and the dereference below threw out of /climits and out of
+        // /lwc setup limits. Answering "not reached" is what a caller that has
+        // nothing to check expects.
+        if (player == null || block == null) {
+            return false;
+        }
+
         String typeName = resolveString(player, "type");
 
         // A player entry that only sets a number (e.g. "limit: 5") leaves "type"
@@ -456,9 +464,17 @@ public class LimitsModule extends JavaModule {
         // try the player's groups
         if (value == null) {
             for (String groupName : lwc.getPermissions().getGroups(player)) {
-                if (groupName != null && !groupName.isEmpty() && value == null) {
-                    value = map("groups." + groupName + "." + node);
+                if (groupName == null || groupName.isEmpty() || value != null) {
+                    continue;
                 }
+
+                // only the group's own node here. map() would fall back to
+                // master.<node> from inside this loop, so the first group
+                // without the node already answered with master's value - and
+                // the order getGroups() returns is up to the permission plugin,
+                // so a group that does set it could be passed over. That made
+                // the effective limit depend on which group came back first.
+                value = configuration.getString("groups." + groupName + "." + node);
             }
         }
 
@@ -494,7 +510,12 @@ public class LimitsModule extends JavaModule {
         if (value == -1) {
             for (String groupName : lwc.getPermissions().getGroups(player)) {
                 if (groupName != null && !groupName.isEmpty()) {
-                    temp = map("groups." + groupName + "." + node);
+                    // the group's own node only: map() fell back to master from
+                    // inside this loop, so a group without the node counted as
+                    // "master's value" and the best-of-groups comparison below
+                    // was really best-of (some groups + master, in whichever
+                    // order the permission plugin listed them)
+                    temp = configuration.getString("groups." + groupName + "." + node);
 
                     if (temp != null && !temp.isEmpty()) {
                         int resolved = parseInt(temp);
@@ -552,6 +573,11 @@ public class LimitsModule extends JavaModule {
 
     /**
      * Get the value from either the path or the master value if it's null
+     * <p/>
+     * Only for a lookup that is not already one of a series of alternatives:
+     * calling this from inside the group loop makes master answer for the first
+     * group that does not set the node, which turns "the group that sets it"
+     * into "whichever group the permission plugin listed first".
      *
      * @param path
      * @return

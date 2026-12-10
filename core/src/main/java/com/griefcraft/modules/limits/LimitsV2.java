@@ -41,6 +41,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -368,6 +369,17 @@ public class LimitsV2 extends JavaModule {
         // Get the effective limit placed upon them
         int neverPassThisNumber = limit.getLimit();
 
+        // "unlimited" means there is nothing to compare against - and the
+        // shipped limitsv2.yml says exactly that (defaults.default: unlimited).
+        // The count used to be read first, so every block a player placed ran
+        // one SELECT COUNT(*) for the default limit and another for the block
+        // limit, on a server whose configured answer was "no limit at all".
+        // That is the load behind #618/#734/#795, in the module that still had
+        // no cache after LimitsModule got one.
+        if (neverPassThisNumber >= UNLIMITED) {
+            return false;
+        }
+
         // get the amount of protections the player has
         int protections = limit.getProtectionCount(player, material);
 
@@ -613,18 +625,32 @@ public class LimitsV2 extends JavaModule {
         defaultLimits.addAll(findLimits("defaults"));
 
         // add all of the player limits
-        try {
-            for (String player : configuration.getKeys("players")) {
-                playerLimits.put(player.toLowerCase(), findLimits("players." + player));
-            }
-        } catch (NullPointerException e) { }
+        for (String player : keysOrEmpty("players")) {
+            playerLimits.put(player.toLowerCase(), findLimits("players." + player));
+        }
 
         // add all of the group limits
-        try {
-            for (String group : configuration.getKeys("groups")) {
-                groupLimits.put(group.toLowerCase(), findLimits("groups." + group));
-            }
-        } catch (NullPointerException e) { }
+        for (String group : keysOrEmpty("groups")) {
+            groupLimits.put(group.toLowerCase(), findLimits("groups." + group));
+        }
+    }
+
+    /**
+     * The keys of a section, or an empty list when the section is not there.
+     * <p/>
+     * getKeys() answers null for a section that is missing or that is not a
+     * map, and the two loops above used to catch the NullPointerException this
+     * raised - which also swallowed any other NullPointerException from inside
+     * findLimits(), i.e. a broken player or group section was skipped without a
+     * word in the log.
+     *
+     * @param node the section
+     * @return the keys, never null
+     */
+    private List<String> keysOrEmpty(String node) {
+        List<String> keys = configuration.getKeys(node);
+
+        return keys == null ? new ArrayList<String>() : keys;
     }
 
     /**
@@ -645,6 +671,18 @@ public class LimitsV2 extends JavaModule {
         }
 
         for (String key : keys) {
+            // A key of this section can be a section of its own: YAML has no
+            // types, so one mis-indented line under "defaults:" turns the next
+            // limit into a sub-section and getKeys() lists it here. getString()
+            // on a map answers its toString() - "{default=unlimited}" - which
+            // then only ended as one more "Ignoring limitsv2.yml entry" line.
+            // Skip it as a section instead, with the reason spelled out.
+            if (configuration.getNode(node + "." + key) != null) {
+                LWC.getInstance().log("Ignoring limitsv2.yml entry " + node + "." + key
+                        + ": it is a section, not a limit (check the indentation)");
+                continue;
+            }
+
             String value = configuration.getString(node + "." + key);
 
             // "type: custom" is a setting of the section, not a limit, and a

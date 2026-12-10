@@ -34,6 +34,7 @@ import com.griefcraft.lwc.MessageParser;
 import com.griefcraft.model.Flag;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
+import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -52,6 +53,29 @@ public class DebugModule extends JavaModule {
 
     @Override
     public void load(LWC lwc) {
+        readLocale(lwc);
+    }
+
+    /**
+     * Re-read the yes/no messages after /lwc reload.
+     * <p/>
+     * LWC.reload() re-reads the locale files, but load() is not called again for
+     * an already loaded module, so a server owner who fixed a translation went on
+     * seeing the old answer until the server restarted.
+     *
+     * @param event the reload event
+     */
+    @Override
+    public void onReload(LWCReloadEvent event) {
+        readLocale(LWC.getInstance());
+    }
+
+    /**
+     * Copy the yes/no messages out of the loaded locale.
+     *
+     * @param lwc the plugin
+     */
+    private void readLocale(LWC lwc) {
         // loadLocales() answers without a parser when the locale files cannot be
         // read, and a failed load here aborts the whole module list - debug
         // commands would then be the ones missing from a server that is being
@@ -140,7 +164,17 @@ public class DebugModule extends JavaModule {
      * @return
      */
     private String strval(boolean bool) {
-        return bool ? yes : no;
+        // parseMessage() answers null for a key the locale does not have, and
+        // the debug output then read "lwc.protect: null" - which looks like a
+        // permission that could not be resolved rather than a missing
+        // translation. Fall back to the plain word.
+        String value = bool ? yes : no;
+
+        if (value == null) {
+            return bool ? "yes" : "no";
+        }
+
+        return value;
     }
 
 }

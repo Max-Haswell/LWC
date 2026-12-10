@@ -71,6 +71,11 @@ public class LWCPlugin extends JavaPlugin {
     private LWC lwc;
 
     /**
+     * The registered block listener, kept so a reload can re-read its config
+     */
+    private LWCBlockListener blockListener;
+
+    /**
      * The message parser to parse messages with
      */
     private MessageParser messageParser;
@@ -712,8 +717,19 @@ public class LWCPlugin extends JavaPlugin {
         PluginManager pluginManager = Bukkit.getServer().getPluginManager();
         pluginManager.registerEvents(new LWCPlayerListener(this), this);
         pluginManager.registerEvents(new LWCEntityListener(this), this);
-        pluginManager.registerEvents(new LWCBlockListener(this), this);
+
+        // kept: LWC.reload() has to re-read optional.blacklistedBlocks into it
+        blockListener = new LWCBlockListener(this);
+        pluginManager.registerEvents(blockListener, this);
+
         pluginManager.registerEvents(new LWCServerListener(this), this);
+    }
+
+    /**
+     * @return the block listener, or null before onEnable() registered it
+     */
+    public LWCBlockListener getBlockListener() {
+        return blockListener;
     }
 
     /**

@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Flag;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
+import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.util.config.Configuration;
 import com.narrowtux.showcase.Showcase;
 import org.bukkit.Bukkit;
@@ -79,6 +80,11 @@ public class MagnetModule extends JavaModule {
      * The current entity queue
      */
     private final Queue<MagnetNode> items = new LinkedList<MagnetNode>();
+
+    /**
+     * The id of the repeating sweep, or -1 when nothing is scheduled.
+     */
+    private int taskId = -1;
 
     private class MagnetNode { Item item; Protection protection; }
 
@@ -176,14 +182,35 @@ public class MagnetModule extends JavaModule {
                 Item item = node.item;
                 Protection protection = node.protection;
 
+                // the throttle is checked *before* the work, not after it: the
+                // old loop processed one item past perSweep and then broke
+                if (count >= perSweep) {
+                    // put the node back: the next sweep continues where this one
+                    // stopped instead of dropping the rest of the queue
+                    items.offer(node);
+                    break;
+                }
+
+                // both halves of the node are read from the world, and either
+                // can be gone by now (the item was picked up, the chunk of the
+                // magnet block was unloaded)
+                if (item == null || item.isDead() || protection == null) {
+                    continue;
+                }
+
+                Block block = protection.getBlock();
+
+                if (block == null) {
+                    // Nothing to deposit into. Without this check depositItems()
+                    // answered "not stored", the item was removed below and the
+                    // same stack was dropped again - a remove/re-drop cycle once
+                    // per sweep for as long as the world stayed unloaded.
+                    continue;
+                }
+
                 World world = item.getWorld();
                 ItemStack itemStack = item.getItemStack();
                 Location location = item.getLocation();
-                Block block = protection.getBlock();
-
-                if (item.isDead()) {
-                    continue;
-                }
 
                 // Remove the items and suck them up :3
                 Map<Integer, ItemStack> remaining;
@@ -226,11 +253,7 @@ public class MagnetModule extends JavaModule {
                     }
                 }
 
-                if (count > perSweep) {
-                    break;
-                }
-
-                count ++;
+                count++;
             }
 
         }
@@ -260,14 +283,40 @@ public class MagnetModule extends JavaModule {
 
     @Override
     public void load(LWC lwc) {
+        readConfiguration();
+        start();
+    }
+
+    /**
+     * Re-read magnet.yml and (re)schedule the sweep.
+     * <p/>
+     * Everything the sweep uses was copied into fields here exactly once, when
+     * the module was loaded: /lwc admin reload printed nothing and changed
+     * nothing, and on a server where magnet.enabled was false at startup the
+     * repeating task was never scheduled at all - switching it on in magnet.yml
+     * needed a full server restart. The other modules that keep their settings
+     * in fields (LimitsModule, LimitsV2, EconomyModule) react to this event too.
+     *
+     * @param event the reload event
+     */
+    @Override
+    public void onReload(LWCReloadEvent event) {
+        readConfiguration();
+        start();
+
+        // a radius that shrank (or a blacklist that grew) must not leave the
+        // items the old sweep queued behind: they would still be sucked in
+        items.clear();
+    }
+
+    /**
+     * Copy the settings out of magnet.yml into the fields the sweep reads.
+     */
+    private void readConfiguration() {
         enabled = configuration.getBoolean("magnet.enabled", false);
         itemBlacklist = new ArrayList<Integer>();
         radius = configuration.getInt("magnet.radius", 3);
         perSweep = configuration.getInt("magnet.perSweep", 20);
-
-        if (!enabled) {
-            return;
-        }
 
         // get the item blacklist
         List<String> temp = configuration.getStringList("magnet.blacklist", new ArrayList<String>());
@@ -279,10 +328,26 @@ public class MagnetModule extends JavaModule {
                 itemBlacklist.add(material.getId());
             }
         }
+    }
 
-        // register our search thread schedule
-        MagnetTask searchThread = new MagnetTask();
-        lwc.getPlugin().getServer().getScheduler().scheduleSyncRepeatingTask(lwc.getPlugin(), searchThread, 50, 50);
+    /**
+     * Schedule the sweep, once.
+     * <p/>
+     * The task id is kept so a reload can stop the old schedule instead of
+     * stacking a second sweep on top of it (two sweeps drain the same queue and
+     * deposit every item twice as fast as perSweep allows).
+     */
+    private void start() {
+        if (taskId != -1) {
+            Bukkit.getServer().getScheduler().cancelTask(taskId);
+            taskId = -1;
+        }
+
+        if (!enabled) {
+            return;
+        }
+
+        taskId = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(LWC.getInstance().getPlugin(), new MagnetTask(), 50, 50);
     }
 
 }

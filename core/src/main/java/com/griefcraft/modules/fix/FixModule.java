@@ -65,11 +65,17 @@ public class FixModule extends JavaModule {
         Block block = protection.getBlock();
 
         if (!lwc.canAdminProtection(event.getPlayer(), protection)) {
+            // a protection the player does not administer is not theirs to fix,
+            // but the action was armed by /lwc fix against that protection and
+            // is never cleared here: it stayed on the player and the next click
+            // anywhere consumed it as a second "fix" attempt
+            lwc.removeModes(player);
             return;
         }
 
         // an unloaded world gives no block, and the blocks below are dereferenced
         if (block == null) {
+            lwc.removeModes(player);
             return;
         }
 

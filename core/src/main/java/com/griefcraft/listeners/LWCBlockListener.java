@@ -117,17 +117,31 @@ public class LWCBlockListener implements Listener {
         // the blocks that were changed / replaced
         List<BlockState> blocks = event.getBlocks();
 
+        // A tree that grows into a protected chest replaces it, and this is the
+        // only place that can stop it. With no database (a reload, a startup
+        // whose connection failed) the lookup below answered null for every
+        // block, so the loop quietly allowed all of them: the chest was eaten by
+        // the tree and nothing said why. Refuse the growth and say so once.
+        if (lwc.getPhysicalDatabase() == null) {
+            lwc.log("A structure change was not checked against LWC protections: the database is not "
+                    + "connected. The change was cancelled to protect existing protections.");
+            event.setCancelled(true);
+            return;
+        }
+
         for (BlockState block : blocks) {
+            if (block == null) {
+                continue;
+            }
+
             if (!lwc.isProtectable(block.getBlock())) {
                 continue;
             }
 
             // we don't have the block id of the block before it
             // so we have to do some raw lookups (these are usually cache hits however, at least!)
-            // a null database (reload, failed startup) has nothing to check: the
-            // event used to die with an NPE and the block was broken anyway
-            Protection protection = lwc.getPhysicalDatabase() == null ? null
-                    : lwc.getPhysicalDatabase().loadProtection(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+            Protection protection = lwc.getPhysicalDatabase().loadProtection(
+                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
 
             if (protection != null) {
                 event.setCancelled(true);

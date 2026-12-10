@@ -53,6 +53,18 @@ public class ProtectionCountCache {
 
     /**
      * The counts, keyed by <code>owner:blockId</code>
+     * <p/>
+     * Every method below is synchronized on the instance, and every field is
+     * touched only from a synchronized method. The map is a plain HashMap, and
+     * it is not only used from the server thread: the bulk commands
+     * (<code>/lwc admin clear</code>, <code>/lwc admin cleanup</code>,
+     * <code>/lwc admin purge</code>, <code>/lwc admin backup restore</code>) all
+     * delete rows in an asynchronous task and then call
+     * <code>precache()</code>/<code>refreshProtectionCount()</code>, which
+     * invalidates this cache from that task - while the main thread reads and
+     * adjusts it on every placed block. Two threads resizing the same HashMap is
+     * an infinite loop inside the resize or a lost entry, and a lost entry means
+     * a player is checked against a count that no longer exists.
      */
     private final Map<String, Integer> counts = new HashMap<String, Integer>();
 
@@ -76,8 +88,9 @@ public class ProtectionCountCache {
     /**
      * Drop entries that have not been written for a long time.
      * <p/>
-     * Called from the write path only, and only once the map has grown past
-     * {@link #SWEEP_THRESHOLD}, so it costs nothing on a quiet server.
+     * Called from the write path only (which holds the instance lock), and only
+     * once the map has grown past {@link #SWEEP_THRESHOLD}, so it costs nothing
+     * on a quiet server.
      */
     private void expireIdle() {
         if (counts.size() < SWEEP_THRESHOLD) {
@@ -133,7 +146,7 @@ public class ProtectionCountCache {
      * @param blockId the block id, or -1 for all protections
      * @return the cached count, or null if it is not known
      */
-    public Integer get(String owner, int blockId) {
+    public synchronized Integer get(String owner, int blockId) {
         return counts.get(key(owner, blockId));
     }
 
@@ -142,7 +155,7 @@ public class ProtectionCountCache {
      * @param blockId the block id, or -1 for all protections
      * @param count   the count to remember
      */
-    public void put(String owner, int blockId, int count) {
+    public synchronized void put(String owner, int blockId, int count) {
         String cacheKey = key(owner, blockId);
 
         expireIdle();
@@ -153,7 +166,7 @@ public class ProtectionCountCache {
     /**
      * Forget every cached count
      */
-    public void clear() {
+    public synchronized void clear() {
         counts.clear();
         writtenAt.clear();
     }
@@ -161,7 +174,7 @@ public class ProtectionCountCache {
     /**
      * @return how many entries are cached
      */
-    public int size() {
+    public synchronized int size() {
         return counts.size();
     }
 
@@ -181,7 +194,7 @@ public class ProtectionCountCache {
      * @return TRUE if an entry was found and adjusted; FALSE means the caller
      *         knows nothing about this owner and should drop the whole cache
      */
-    public boolean adjust(String owner, int blockId, int delta) {
+    public synchronized boolean adjust(String owner, int blockId, int delta) {
         if (owner == null) {
             return false;
         }

@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.model.Flag;
 import com.griefcraft.model.Protection;
 import com.griefcraft.scripting.JavaModule;
+import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
 import com.griefcraft.util.config.Configuration;
 import com.griefcraft.util.matchers.DoorMatcher;
@@ -100,6 +101,22 @@ public class DoorsModule extends JavaModule {
     @Override
     public void load(LWC lwc) {
         this.lwc = lwc;
+        loadAction();
+    }
+
+    /**
+     * Re-read doors.action.
+     * <p/>
+     * Every other setting of this module (enabled, interval, doubleDoors) is
+     * read on use, so /lwc admin reload applies them immediately - only the
+     * action was read once, in load(), and a server owner who switched
+     * doors.action to openAndClose kept the old toggle until the server was
+     * restarted.
+     *
+     * @param event the reload event
+     */
+    @Override
+    public void onReload(LWCReloadEvent event) {
         loadAction();
     }
 
@@ -178,6 +195,14 @@ public class DoorsModule extends JavaModule {
             final Block finalBlock = block;
             final Block finalDoubleDoorBlock = doubleDoorBlock;
 
+            // What the door is made of, recorded now: a Block is only a
+            // position, so by the time the task runs the door may have been
+            // broken and the same coordinates filled with something else. The
+            // task used to toggle 0x4 on whatever stood there - a broken door
+            // is AIR (data 0, the guard below skips it), but a block placed in
+            // the doorway was toggled for no reason.
+            final int finalTypeId = block.getTypeId();
+
             // Calculate the wait time
             // This is basically Interval * TICKS_PER_SECOND
             int wait = getAutoCloseInterval() * TICKS_PER_SECOND;
@@ -186,6 +211,13 @@ public class DoorsModule extends JavaModule {
             // If we are set to close the door after a set period, let's create a sync task for it
             lwc.getPlugin().getServer().getScheduler().scheduleSyncDelayedTask(lwc.getPlugin(), new Runnable() {
                 public void run() {
+
+                    // the door is gone (broken, or the chunk was unloaded and
+                    // reloaded with something else in its place): there is
+                    // nothing to close
+                    if (finalBlock.getTypeId() != finalTypeId) {
+                        return;
+                    }
 
                     // Essentially all we need to do is reset the door states
                     // But DO NOT open the door if it's closed !
@@ -227,6 +259,14 @@ public class DoorsModule extends JavaModule {
 
             // Play the door open/close sound
             door.getWorld().playEffect(door.getLocation(), Effect.DOOR_TOGGLE, 0);
+
+            // A trap door is one block tall: the block above it is not its other
+            // half, and isValid() answers true for anything in the door sets -
+            // so a trap door with a fence gate above it toggled that fence gate
+            // every time the trap door was opened.
+            if (WallMatcher.PROTECTABLES_TRAP_DOORS.contains(door.getType())) {
+                continue;
+            }
 
             // Only change the block above it if it is something we can open or close.
             // A modded door always has its top half directly above (#879).

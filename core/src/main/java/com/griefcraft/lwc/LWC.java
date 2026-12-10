@@ -1198,8 +1198,36 @@ public class LWC {
      * @return
      */
     public Player findPlayer(int minX, int maxX, int minY, int maxY, int minZ, int maxZ) {
+        return findPlayer(null, minX, maxX, minY, maxY, minZ, maxZ);
+    }
+
+    /**
+     * Find an online player inside a box of block coordinates in one world.
+     * <p/>
+     * The world matters: the box is compared against raw block coordinates, so
+     * without it a player standing at the same coordinates in another world was
+     * a match. RedstoneModule asked this to find who was standing on a pressure
+     * plate, and the access of a player in a completely different world then
+     * decided whether the plate fired.
+     *
+     * @param world the world to look in, or null for any world
+     * @param minX  the lower X bound, inclusive
+     * @param maxX  the upper X bound, inclusive
+     * @param minY  the lower Y bound, inclusive
+     * @param maxY  the upper Y bound, inclusive
+     * @param minZ  the lower Z bound, inclusive
+     * @param maxZ  the upper Z bound, inclusive
+     * @return a matching player, or null
+     */
+    public Player findPlayer(World world, int minX, int maxX, int minY, int maxY, int minZ, int maxZ) {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             Location location = player.getLocation();
+
+            // a different world has no relation to these coordinates at all
+            if (world != null && !world.equals(location.getWorld())) {
+                continue;
+            }
+
             int plrX = location.getBlockX();
             int plrY = location.getBlockY();
             int plrZ = location.getBlockZ();
@@ -2627,6 +2655,15 @@ public class LWC {
         Configuration.reload();
         configuration = Configuration.load("core.yml");
         loadExcludedWorlds();
+
+        // optional.blacklistedBlocks is parsed into a set that the block
+        // listener holds, and that set was built once, in its constructor:
+        // /lwc admin reload re-read core.yml everywhere else, but an entry added
+        // to or removed from the list only took effect after a server restart
+        if (plugin.getBlockListener() != null) {
+            plugin.getBlockListener().loadAndProcessConfig();
+        }
+
         moduleLoader.dispatchEvent(new LWCReloadEvent());
     }
 

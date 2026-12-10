@@ -52,14 +52,27 @@ public class RedstoneModule extends JavaModule {
         // check for a player using it
         ProtectionFinder finder = protection.getProtectionFinder();
 
-        if (finder != null) {
+        if (finder != null && finder.getBlocks() != null) {
             for (BlockState found : finder.getBlocks()) {
+                // a finder built for a block in a world that is being unloaded
+                // answers with null entries, and getType() on one of those threw
+                // out of the redstone event - i.e. out of the block update that
+                // raised it
+                if (found == null) {
+                    continue;
+                }
+
                 if (found.getType() == Material.STONE_PLATE || found.getType() == Material.WOOD_PLATE) {
                     // find a player that is using it
                     int x = found.getX();
                     int y = found.getY();
                     int z = found.getZ();
-                    Player player = lwc.findPlayer(x - 1, x + 1, y, y + 1, z - 1, z + 1);
+                    // the plate's own world: findPlayer() walks every online
+                    // player and compares raw block coordinates, so a player
+                    // standing at the same x/y/z in a different world used to be
+                    // found here and their access decided this protection's
+                    // redstone
+                    Player player = lwc.findPlayer(found.getWorld(), x - 1, x + 1, y, y + 1, z - 1, z + 1);
 
                     if (player != null) {
                         if (!lwc.canAccessProtection(player, protection)) {

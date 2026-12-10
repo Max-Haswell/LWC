@@ -52,10 +52,19 @@ public class DestroyModule extends JavaModule {
         Protection protection = event.getProtection();
         Player player = event.getPlayer();
 
+        // isOwner() was called before this check: a destroy event without a
+        // protection (it was removed a moment ago, in another handler of the
+        // same break) threw a NullPointerException out of the block break
+        // instead of simply leaving the block alone
+        if (protection == null) {
+            event.setCancelled(true);
+            return;
+        }
+
         boolean isOwner = protection.isOwner(player);
 
         if (isOwner) {
-            String readonly = protection != null && protection.isEntityProtection()
+            String readonly = protection.isEntityProtection()
                     ? lwc.resolveProtectionConfiguration((Block) null, "readonly-remove")
                     : lwc.resolveProtectionConfiguration(protection.getBlock(), "readonly-remove");
 
@@ -78,7 +87,7 @@ public class DestroyModule extends JavaModule {
 
             protection.remove();
 
-            String quiet = protection != null && protection.isEntityProtection()
+            String quiet = protection.isEntityProtection()
                     ? lwc.resolveProtectionConfiguration((Block) null, "quiet")
                     : lwc.resolveProtectionConfiguration(protection.getBlock(), "quiet");
 

@@ -46,9 +46,11 @@ import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -56,9 +58,33 @@ public class DropTransferModule extends JavaModule {
 
     private LWC lwc;
 
+    /**
+     * The optional plugins whose check has already been reported as broken
+     */
+    private final Set<String> warnedIntegrations = new HashSet<String>();
+
     @Override
     public void load(LWC lwc) {
         this.lwc = lwc;
+    }
+
+    /**
+     * Report a failed optional-plugin check once per plugin.
+     * <p/>
+     * These run on every item a player drops, so a broken integration has to be
+     * reported once and not once per item.
+     *
+     * @param integration the name of the plugin
+     * @param e           what went wrong
+     */
+    private void logIntegrationFailure(String integration, Exception e) {
+        if (!warnedIntegrations.add(integration)) {
+            return;
+        }
+
+        LWC.getInstance().log("The " + integration + " check in drop transfer is not working ("
+                + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage())
+                + "). Items are transferred without it.");
     }
 
     /**
@@ -113,7 +139,13 @@ public class DropTransferModule extends JavaModule {
                     return;
                 }
             }
-        } catch (Exception e) { }
+        } catch (Exception e) {
+            // Heroes is optional and its API moves between releases, so a
+            // failure here must not stop the drop - but it must not be silent
+            // either: swallowed, it meant items could be transferred out of
+            // combat and nothing anywhere said the check was not running.
+            logIntegrationFailure("Heroes", e);
+        }
 
         // MobArena
         try {
@@ -126,7 +158,10 @@ public class DropTransferModule extends JavaModule {
                     return;
                 }
             }
-        } catch (Exception e) { }
+        } catch (Exception e) {
+            // see the Heroes block above
+            logIntegrationFailure("MobArena", e);
+        }
 
         LWCPlayer player = lwc.wrapPlayer(bPlayer);
         int protectionId = getPlayerDropTransferTarget(player);
@@ -173,6 +208,21 @@ public class DropTransferModule extends JavaModule {
         }
 
         Block block = world.getBlockAt(protection.getX(), protection.getY(), protection.getZ());
+
+        // The target is a protection id that the player picked by clicking a
+        // chest, but between the pick and this drop the chest can be broken and
+        // the block replaced. depositItems() answers "everything is left over"
+        // for a block that is not a container, and the leftovers are handed back
+        // below - so the stack is safe, but the player is told "chest full" for
+        // what is really "there is no chest there any more". Say it plainly, and
+        // turn the mode off: it points at a protection that no longer stores
+        // anything.
+        if (!(block.getState() instanceof InventoryHolder)) {
+            lwc.sendLocale(player, "lwc.dropxfer.notacontainer");
+            player.disableMode(player.getMode("dropTransfer"));
+            return;
+        }
+
         Map<Integer, ItemStack> remaining = lwc.depositItems(block, itemStack);
 
         if (remaining.size() > 0) {

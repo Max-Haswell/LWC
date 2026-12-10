@@ -57,6 +57,13 @@ public class BaseFlagModule extends JavaModule {
 
         if (!event.canAdmin()) {
             lwc.sendLocale(player, "protection.accessdenied");
+
+            // the action was left armed: "flag" stays in the player's action
+            // list, and LWCPlayerListener keeps swallowing their right clicks as
+            // "flag" interactions until something else clears it. Every other
+            // exit of this handler clears it - this one and the type == null
+            // exit below were the two that did not.
+            lwc.removeModes(player);
             return;
         }
 
@@ -90,6 +97,9 @@ public class BaseFlagModule extends JavaModule {
 
         if (type == null) {
             lwc.sendLocale(player, "protection.internalerror", "id", "flg");
+            // see above: an armed action that is never cleared swallows every
+            // following right click
+            lwc.removeModes(player);
             return;
         }
 
