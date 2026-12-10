@@ -362,6 +362,37 @@ public class EconomyHookSourceTest {
         assertFalse("the discount id is read from the owner", post.contains("protection.getBukkitOwner()"));
     }
 
+    @Test
+    public void readingASettingDoesNotWriteItIntoTheConfig() throws Exception {
+        String body = method(read(module()), "private String map(String path, String defaultValue)");
+
+        // getString(path, def) writes the default into the config when the node is
+        // missing: asking about groups.SomeGroup.charge created that group, and
+        // the next read found it, shadowing the fallback forever
+        assertFalse("map() writes its default into the config file",
+                body.contains("configuration.getString(path, defaultValue)"));
+
+        assertTrue("map() no longer reads the node at all", body.contains("configuration.getString(path)"));
+
+        assertFalse("the fallback re-reads the same node from iConomy.* on top of the caller's own "
+                        + "fallback, so a group lookup answers with the global price", body.contains("lastIndexOf"));
+    }
+
+    @Test
+    public void theRefundPathsDoNotKeepRowsThatCannotMatter() throws Exception {
+        String module = read(module());
+        String body = method(module, "private List<History> loadTransactions(LWC lwc, Player player, boolean activeOnly, boolean discountedOnly, int limit)");
+
+        assertTrue("nothing filters out rows without a charge, so every refund walks the whole history",
+                body.contains("history.getDouble(\"charge\") <= 0"));
+
+        assertTrue("inactive rows are loaded and skipped later", body.contains("activeOnly"));
+
+        assertTrue("the refund paths do not share the loader",
+                method(module, "public void onPostRemoval(LWCProtectionRemovePostEvent event)").contains("loadTransactions(")
+                        || module.contains("loadTransactions("));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

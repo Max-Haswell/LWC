@@ -1029,22 +1029,30 @@ public class EconomyModule extends JavaModule {
     }
 
     /**
-     * Get the value from either the path or the default value if it's null
+     * Read a configuration node, falling back to the global (iConomy.*) one.
+     * <p/>
+     * Two things were wrong here and both were silent:
+     * <ul>
+     * <li>{@code getString(path, defaultValue)} does not merely read: when the
+     * node is missing it <b>writes the default into the config</b>. Asking for
+     * {@code groups.SomeGroup.charge} with "-1" therefore created that group and
+     * that node in memory - and since the very next read finds it, every group
+     * the server merely asked about stayed in the config, at the default value,
+     * shadowing the fallback. The read now uses {@code getString(path)}, which
+     * only reads;</li>
+     * <li>the fallback re-read the same node from {@code iConomy.*} on top of the
+     * caller's own fallback, so a group lookup could answer with the global price
+     * the caller had already rejected.</li>
+     * </ul>
      *
-     * @param path
-     * @return
+     * @param path the node to read
+     * @param defaultValue the value to answer when the node is missing
+     * @return the node, or the default value
      */
     private String map(String path, String defaultValue) {
-        String value = configuration.getString(path, defaultValue);
+        String value = configuration.getString(path);
 
-        if (value == null) {
-            int lastIndex = path.lastIndexOf(".");
-            String node = path.substring(lastIndex + 1);
-
-            value = configuration.getString("iConomy." + node);
-        }
-
-        return value;
+        return value != null ? value : defaultValue;
     }
 
     /**
@@ -1057,6 +1065,86 @@ public class EconomyModule extends JavaModule {
      * @param onlyCountActiveTransactions
      * @return
      */
+    /**
+     * Load the transaction rows of a player for the refund and discount paths.
+     * <p/>
+     * These callers walk the whole list, so paging does not help them; what does
+     * is not loading rows that cannot matter. Three rules, each of which used to
+     * be applied only after the row was already in memory - in a list that is
+     * one row per protection the player ever bought, built on the main thread:
+     * <ul>
+     * <li>{@code charge > 0} - the refund paths skip a row with no charge, and
+     * the discount counter only compares charges;</li>
+     * <li>{@code status == ACTIVE} - {@code onPostRemoval()} skips the inactive
+     * ones, and the IN_USE count asks for active ones only;</li>
+     * <li>the row must carry the discount, when only discounted rows are asked
+     * for.</li>
+     * </ul>
+     * The remaining rows are handed to the caller's filter unchanged, so the
+     * behaviour is the same; the difference is how much of the history is
+     * parsed out of the database to be thrown away.
+     *
+     * @param lwc the LWC instance
+     * @param player the player whose history is read
+     * @param activeOnly only rows still in force
+     * @param discountedOnly only rows that were bought at a discounted price
+     * @param limit the most rows to return
+     * @return the matching rows, newest first
+     */
+    private List<History> loadTransactions(LWC lwc, Player player, boolean activeOnly, boolean discountedOnly, int limit) {
+        LWCPlayer lwcPlayer = lwc.wrapPlayer(player);
+        List<History> matches = new ArrayList<History>();
+        int rows = 0;
+
+        int page;
+
+        for (page = 1; page <= HISTORY_SCAN_PAGES; page++) {
+            List<History> related = lwcPlayer.getRelatedHistory(page);
+
+            if (related.isEmpty()) {
+                break;
+            }
+
+            for (History history : related) {
+                if (history.getType() != History.Type.TRANSACTION) {
+                    continue;
+                }
+
+                if (history.getDouble("charge") <= 0) {
+                    continue;
+                }
+
+                if (activeOnly && history.getStatus() != History.Status.ACTIVE) {
+                    continue;
+                }
+
+                if (discountedOnly && !history.getBoolean("discount")) {
+                    continue;
+                }
+
+                matches.add(history);
+
+                if (matches.size() >= limit) {
+                    return matches;
+                }
+            }
+
+            rows += related.size();
+
+            if (related.size() < HISTORY_SCAN_PAGE_SIZE) {
+                break;
+            }
+        }
+
+        if (rows > 0 && page > HISTORY_SCAN_PAGES) {
+            // only when the scan actually ran out of pages: a history shorter than
+            // the cap is complete, and a warning there would be noise
+            logger.warning("LWC-iConomy: only the newest " + rows + " history rows of " + player.getName() + " were examined");
+        }
+
+        return matches;
+    }
+
     /**
      * How many of the player's discounted purchases count against a discount.
      * <p/>
@@ -1083,57 +1171,37 @@ public class EconomyModule extends JavaModule {
      * @return the number of matching purchases, capped at amount
      */
     private int countDiscountedProtections(LWC lwc, Player player, double discountPrice, String discountId, boolean onlyCountActiveTransactions, int amount) {
-        LWCPlayer lwcPlayer = lwc.wrapPlayer(player);
-
         int counted = 0;
 
-        // The rows are read in pages, newest first, instead of all at once: the
-        // unpaged query returns every protection the player ever bought, and that
-        // list was built in memory on the main thread once per registration. The
-        // scan also stops as soon as the caller's question is answered.
-        for (int page = 1; page <= HISTORY_SCAN_PAGES; page++) {
-            List<History> related = lwcPlayer.getRelatedHistory(page);
+        // One loader for the discount and refund paths: it pages through the
+        // history and keeps only the rows that can matter (charged, still in
+        // force if asked, discounted). This used to be a walk over the player's
+        // whole history, in memory, on the main thread, once per registration.
+        // It also stops as soon as the caller's question is answered.
+        List<History> related = loadTransactions(lwc, player, onlyCountActiveTransactions, true, Integer.MAX_VALUE);
 
-            if (related.isEmpty()) {
-                return counted;
-            }
+        for (History history : related) {
+            // The discount this purchase belongs to. Rows written before the id
+            // was recorded have no tag: they belong to whatever discount was
+            // configured at the time, which is the default one.
+            if (discountId != null) {
+                String stored = history.hasKey("discountId") ? history.getString("discountId") : DEFAULT_DISCOUNT_ID;
 
-            for (History history : related) {
-                if (history.getType() != History.Type.TRANSACTION || !history.getBoolean("discount")) {
+                if (!stored.equals(discountId)) {
                     continue;
-                }
-
-                // The discount this purchase belongs to. Rows written before the
-                // id was recorded have no tag: they belong to whatever discount
-                // was configured at the time, which is the default one.
-                if (discountId != null) {
-                    String stored = history.hasKey("discountId") ? history.getString("discountId") : DEFAULT_DISCOUNT_ID;
-
-                    if (!stored.equals(discountId)) {
-                        continue;
-                    }
-                }
-
-                // Are we only looking for valid transactions?
-                if (onlyCountActiveTransactions && history.getStatus() == History.Status.INACTIVE) {
-                    continue;
-                }
-
-                // obtain the charge
-                double charge = history.getDouble("charge");
-
-                if (charge == discountPrice) {
-                    counted++;
-
-                    // the caller only compares with "> amount"
-                    if (counted >= amount) {
-                        return counted;
-                    }
                 }
             }
 
-            if (related.size() < HISTORY_SCAN_PAGE_SIZE) {
-                return counted;
+            // obtain the charge
+            double charge = history.getDouble("charge");
+
+            if (charge == discountPrice) {
+                counted++;
+
+                // the caller only compares with "> amount"
+                if (counted >= amount) {
+                    return counted;
+                }
             }
         }
 
