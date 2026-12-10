@@ -58,7 +58,9 @@ public class UUIDFetcherTimeoutTest {
             }
         }
 
-        Assume.assumeTrue(name + " is not checked out - nothing to scan", false);
+        // JUnit 4.10 has no assumeTrue(String, boolean); the reason goes to the log
+        System.out.println("UUIDFetcherTimeoutTest: " + name + " is not checked out - nothing to scan");
+        Assume.assumeTrue(false);
 
         return null;
     }
