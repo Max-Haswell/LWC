@@ -141,11 +141,12 @@ public class EconomyHookSourceTest {
     public void aMissingPriceIsNeverChargedAsMinusOne() throws Exception {
         String body = method(read(module()), "public void onRegisterProtection(LWCProtectionRegisterEvent event)");
 
-        // resolveDouble() returns -1 for "no node anywhere", and Vault's bridge
-        // flips the sign of a withdrawal: charging -1 *paid* the player and told
-        // them "Charged -1"
+        // resolveDouble() returns -1 for "no node anywhere". Every currency bridge
+        // flips the sign of a negative amount, so instead of charging nothing the
+        // server withdrew one unit, printed "Charged -1" and stored -1 in the
+        // history row, which no refund ever looks at
         assertTrue("the charge is no longer clamped to a sane value, so an iconomy.yml without "
-                        + "iConomy.charge charges -1 (a deposit, in every Vault bridge)",
+                        + "iConomy.charge withdraws one unit at a price nobody set and records -1",
                 body.contains("charge < 0"));
 
         int clamp = body.indexOf("charge < 0");

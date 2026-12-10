@@ -477,12 +477,14 @@ public class EconomyModule extends JavaModule {
         }
 
         // resolveDouble() answers -1 for "no node anywhere", and that sentinel is
-        // not a price: it used to be charged. Vault's bridge flips the sign of a
-        // negative withdrawal (a negative withdraw is a deposit), so an
-        // iconomy.yml without iConomy.charge withdrew 1 currency unit from the
-        // player, told them "Charged -1" and recorded a negative charge that no
-        // refund ever looks at. The same happened to a discount whose newCharge
-        // is unset while the discount itself is active.
+        // not a price: it used to be charged. Every LWC currency bridge flips the
+        // sign of a negative amount (Vault's withdrawPlayer() would otherwise
+        // deposit it), so an iconomy.yml without iConomy.charge actually
+        // *withdrew one unit* - a price nobody configured - while telling the
+        // player "Charged -1", and the history row was written with -1, which
+        // every refund path skips (it only pays back charges > 0). The same
+        // happened to a discount whose newCharge is unset while the discount
+        // itself is active.
         if (charge < 0) {
             logger.warning("LWC-iConomy: the price resolved to " + charge + ", which means iConomy.charge (or discount.newCharge) is not set in iconomy.yml. Nothing negative is a price, so the protection is free; set the value to charge for it.");
 
