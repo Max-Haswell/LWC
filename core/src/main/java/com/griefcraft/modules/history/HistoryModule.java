@@ -44,6 +44,7 @@ import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -71,7 +72,7 @@ public class HistoryModule extends JavaModule {
         Player player = event.getPlayer();
         Protection protection = event.getProtection();
 
-        historyTool(lwc, player, protection.getX(), protection.getY(), protection.getZ());
+        historyTool(lwc, player, protection.getWorld(), protection.getX(), protection.getY(), protection.getZ());
         event.setResult(Result.CANCEL);
         lwc.removeModes(player);
     }
@@ -90,7 +91,13 @@ public class HistoryModule extends JavaModule {
         Block block = event.getBlock();
         Player player = event.getPlayer();
 
-        historyTool(lwc, player, block.getX(), block.getY(), block.getZ());
+        // The history table has no world column, and this lookup used to be by
+        // x/y/z only: clicking an unprotected block in one world listed the
+        // transactions of a protection at the same coordinates in *any* world.
+        // Ask for the rows of this world first - the caller's world is known
+        // here, it is only the row that cannot store it.
+        historyTool(lwc, player, block.getWorld() == null ? null : block.getWorld().getName(),
+                block.getX(), block.getY(), block.getZ());
         event.setResult(Result.CANCEL);
         lwc.removeModes(player);
     }
@@ -103,7 +110,7 @@ public class HistoryModule extends JavaModule {
      * @param y
      * @param z
      */
-    private void historyTool(LWC lwc, Player player, int x, int y, int z) {
+    private void historyTool(LWC lwc, Player player, String world, int x, int y, int z) {
         LWCPlayer lwcPlayer = lwc.wrapPlayer(player);
         Action action = lwcPlayer.getAction("history");
 
@@ -146,7 +153,12 @@ public class HistoryModule extends JavaModule {
             relatedHistory = lwc.getPhysicalDatabase().loadHistory(player.getName(), x, y, z);
         }
 
-        if (page < 0 || page >= relatedHistory.size()) {
+        relatedHistory = filterByWorld(lwc, relatedHistory, world);
+
+        // only the upper bound can be out of range here: an unreadable or
+        // negative value was already turned into 0 above, so the "page < 0" half
+        // of this test was dead code
+        if (page >= relatedHistory.size()) {
             page = 0;
         }
 
@@ -177,13 +189,55 @@ public class HistoryModule extends JavaModule {
         // Send the details
         sendDetails(player, history);
 
-        // increment the page
-        if (page >= relatedHistory.size()) {
-            // rewind
-            action.setData("0");
-        } else {
-            action.setData(Integer.toString(page + 1));
+        // Remember the next page on the action the player still has. getAction()
+        // answers the live object, and the player can retype /lwc confirm (or
+        // /lwc history) while this runs: writing through a stale reference then
+        // resurrected an action that had just been removed, so the tool stayed
+        // armed with a page number nobody asked for.
+        Action live = lwcPlayer.getAction("history");
+
+        if (live != null) {
+            live.setData(page + 1 >= relatedHistory.size() ? "0" : Integer.toString(page + 1));
         }
+    }
+
+    /**
+     * Drop the rows that belong to a protection in another world.
+     * <p/>
+     * {@code history} stores no world, so the lookup itself cannot filter. Every
+     * row does carry the protection id, and a protection that still exists knows
+     * its world - which is enough for the only case where the tool is wrong:
+     * a block at the same coordinates in a different world. A row whose
+     * protection is gone (the protection was destroyed, which is exactly what the
+     * tool is used for) has nothing to compare against and is kept.
+     *
+     * @param lwc    the plugin instance
+     * @param rows   the rows loaded for these coordinates
+     * @param world  the world the player clicked in, may be null
+     * @return the rows that may belong to this block
+     */
+    static List<History> filterByWorld(LWC lwc, List<History> rows, String world) {
+        if (rows == null || rows.isEmpty() || world == null) {
+            return rows;
+        }
+
+        List<History> filtered = new ArrayList<History>(rows.size());
+
+        for (History history : rows) {
+            if (history == null) {
+                continue;
+            }
+
+            Protection protection = history.getProtection();
+
+            // no protection row (already removed): the only thing tying this row
+            // to a place is x/y/z, and the tool exists to show exactly those
+            if (protection == null || protection.getWorld() == null || world.equals(protection.getWorld())) {
+                filtered.add(history);
+            }
+        }
+
+        return filtered;
     }
 
     /**

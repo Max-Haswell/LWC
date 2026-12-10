@@ -43,6 +43,9 @@ import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class FreeModule extends JavaModule {
 
     @Override
@@ -77,6 +80,11 @@ public class FreeModule extends JavaModule {
 
         if (!lwc.isAdmin(player) && Boolean.parseBoolean(readonly)) {
             lwc.sendLocale(player, "protection.accessdenied");
+
+            // the "free" action was left armed: every other exit of this handler
+            // clears it, and without that the next click anywhere was consumed as
+            // another removal attempt on whatever the player happened to hit
+            lwc.removeModes(player);
             return;
         }
 
@@ -183,9 +191,26 @@ public class FreeModule extends JavaModule {
                         return;
                     }
 
-                    // Get all of the player's protections
-                    for (Protection protection : lwc.getPhysicalDatabase().loadProtectionsByPlayer(player.getName())) {
-                        // Remove the protection
+                    // Get all of the player's protections.
+                    //
+                    // The list is copied before the loop: loadProtectionsByPlayer()
+                    // answers a fresh ArrayList, but every remove() below also
+                    // writes history rows and drops the entry from the cache, so
+                    // whatever the database returns next must not be walked while
+                    // it is being changed under us (an overlapping
+                    // /lwc admin purge of the same player does exactly that).
+                    List<Protection> protections = new ArrayList<Protection>(
+                            lwc.getPhysicalDatabase().loadProtectionsByPlayer(player.getName()));
+
+                    for (Protection protection : protections) {
+                        if (protection == null) {
+                            continue;
+                        }
+
+                        // Remove the protection. remove() is idempotent (it
+                        // returns immediately for a protection that is already
+                        // gone), which is what makes the copy above safe against
+                        // an overlapping /lwc admin purge
                         protection.remove();
                     }
 

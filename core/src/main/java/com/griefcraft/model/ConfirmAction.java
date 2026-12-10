@@ -28,6 +28,8 @@
 
 package com.griefcraft.model;
 
+import com.griefcraft.lwc.LWC;
+
 public class ConfirmAction extends Action {
 
     /**
@@ -42,10 +44,24 @@ public class ConfirmAction extends Action {
 
     /**
      * Called when the action has been confirmed via /lwc confirm
+     * <p/>
+     * The callback is a plain Runnable handed in by the command that created the
+     * action, and ConfirmModule calls this from the event dispatch. Anything it
+     * throws therefore left /lwc confirm as an internal error after the action
+     * had already been removed - the player was told nothing at all, and the
+     * callback could not be retried either because its action was gone. Report it
+     * and let the caller go on.
      */
     public void onConfirm() {
-        // run the callback
-        callback.run();
+        if (callback == null) {
+            return;
+        }
+
+        try {
+            callback.run();
+        } catch (RuntimeException e) {
+            LWC.getInstance().reportInternalError(null, "CONFIRM", null, e);
+        }
     }
 
 }

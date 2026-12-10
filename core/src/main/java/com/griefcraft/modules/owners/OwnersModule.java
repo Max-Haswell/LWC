@@ -116,11 +116,13 @@ public class OwnersModule extends JavaModule {
 
         lwc.sendLocale(player, "lwc.owners.results", "start", (numRights == 0 ? 0 : start + 1), "max", realMax, "total", numRights);
 
-        for (int index = 0; index < max; index++) {
-            if ((start + index) >= numRights) {
-                break;
-            }
+        // iterate over the rows of *this page*, not up to the absolute end index:
+        // the bound was start + RESULTS_PER_PAGE, so every page re-walked the whole
+        // prefix of the list up to that index (on page 100 it read 1500 entries to
+        // print 15) and compared each one against the total
+        int shown = Math.min(RESULTS_PER_PAGE, numRights - start);
 
+        for (int index = 0; index < shown; index++) {
             Permission permission = permissions.get(start + index);
             player.sendMessage(permission.toString());
         }
@@ -177,6 +179,13 @@ public class OwnersModule extends JavaModule {
                 lwc.sendSimpleUsage(sender, "/lwc -owners [page]");
                 return;
             }
+        }
+
+        // The page is normalised here as well as when the click arrives: it used
+        // to be stored exactly as typed, so the action held "0" or "-4" and the
+        // header only looked sane because the click handler fixed it up again.
+        if (page < 1) {
+            page = 1;
         }
 
         Action action = new Action();

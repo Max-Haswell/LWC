@@ -174,6 +174,11 @@ public class InfoModule extends JavaModule {
             player.addAction(action);
 
             lwc.sendLocale(player, "protection.info.finalize");
+        } else {
+            // "/lwc info History" or a typo used to do nothing at all and said
+            // nothing: the flag was recognised and cancelled, the type was not,
+            // and the command looked like it had been ignored
+            lwc.sendSimpleUsage(player, "/lwc -i <info|history>");
         }
     }
 
