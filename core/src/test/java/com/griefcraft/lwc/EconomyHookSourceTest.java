@@ -399,6 +399,41 @@ public class EconomyHookSourceTest {
                         || module.contains("loadTransactions("));
     }
 
+    @Test
+    public void aConfiguredZeroIsAPrice() throws Exception {
+        String body = method(read(module()), "private double resolveDouble(Player player, String node, boolean sortHighest)");
+
+        assertTrue("a price is still compared against a -1 sentinel instead of being parsed as a "
+                        + "number, so a configured 0 or a negative price is discarded",
+                body.contains("parseDouble("));
+
+        assertFalse("the player node is still read with a \"-1\" default and parsed as a double: "
+                        + "that is what discarded 0", body.contains("parseDouble(configuration.getString(\"players.\" + player.getName() + \".\" + node, \"-1\"))"));
+
+        assertFalse("a group value is skipped because it is negative", body.contains("if (v < 0)"));
+    }
+
+    @Test
+    public void anIntegerSettingIsRoundedNotTruncated() throws Exception {
+        String body = method(read(module()), "private int resolveInt(Player player, String node, boolean sortHighest)");
+
+        assertFalse("discount.amount is truncated: 2.9 becomes 2 and 0.5 becomes 0, i.e. no discount",
+                body.contains("(int) resolveDouble"));
+
+        assertTrue("the cast does not round", body.contains("Math.round"));
+    }
+
+    @Test
+    public void aMisconfigurationIsReportedOncePerKey() throws Exception {
+        String module = read(module());
+        String body = method(module, "private double resolveDouble(Player player, String node, boolean sortHighest)");
+
+        assertTrue("the warning is printed on every purchase", body.contains("warnOnce("));
+        assertTrue("there is no de-duplication of the warnings", module.contains("private void warnOnce("));
+        assertTrue("the warnings are not reset on /lwc admin reload, so a fixed config stays silent",
+                module.contains("warned.clear()"));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

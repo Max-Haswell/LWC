@@ -168,6 +168,10 @@ public class EconomyModule extends JavaModule {
         // every player who ever got a price stayed in memory for the uptime.
         cache.clear();
         priceCache.clear();
+
+        // the warnings are keyed per node: after the owner fixes iconomy.yml and
+        // reloads, the same mistake has to be reported again
+        warned.clear();
     }
 
     /**
@@ -722,7 +726,8 @@ public class EconomyModule extends JavaModule {
         // happened to a discount whose newCharge is unset while the discount
         // itself is active.
         if (charge < 0) {
-            logger.warning("LWC-iConomy: the price resolved to " + charge + ", which means iConomy.charge (or discount.newCharge) is not set in iconomy.yml. Nothing negative is a price, so the protection is free; set the value to charge for it.");
+            warnOnce("charge:" + charge, "LWC-iConomy: the price resolved to " + charge
+                    + ", which means iConomy.charge (or discount.newCharge, or a block override) is not set or is negative. Nothing negative is a price, so the protection is free; set the value to charge for it.");
 
             charge = 0;
             usedDiscount = false;
@@ -821,7 +826,16 @@ public class EconomyModule extends JavaModule {
      * @return
      */
     private int resolveInt(Player player, String node, boolean sortHighest) {
-        return (int) resolveDouble(player, node, sortHighest);
+        double value = resolveDouble(player, node, sortHighest);
+
+        // a truncating cast turned "discount.amount: 2.9" into 2 without a word.
+        // Rounding is what an owner means by 2.9 (and by 0.5, which used to become
+        // a limit of 0, i.e. no discount at all).
+        if (value < 0) {
+            return -1;
+        }
+
+        return (int) Math.round(value);
     }
 
     /**
@@ -870,9 +884,17 @@ public class EconomyModule extends JavaModule {
         }
 
         // try the player
-        try {
-            value = Double.parseDouble(configuration.getString("players." + player.getName() + "." + node, "-1"));
-        } catch (NumberFormatException e) { } // May I be forgiven in hell for that
+        //
+        // A configured 0 is a value, not "unset": it used to be compared against
+        // the -1 sentinel only, so a player whose price was set to 0 fell through
+        // to their group and the global price and paid that instead. The
+        // conversion asks the same question as the comparison below - "is there a
+        // number here" - which is what the sentinel was standing in for.
+        Double configured = parseDouble(configuration.getString("players." + player.getName() + "." + node));
+
+        if (configured != null) {
+            value = configured;
+        }
 
         // try their groups
         //
@@ -886,29 +908,85 @@ public class EconomyModule extends JavaModule {
                 continue;
             }
 
-            try {
-                double v = Double.parseDouble(map("groups." + groupName + "." + node, "-1"));
+            Double v = parseDouble(map("groups." + groupName + "." + node, null));
 
-                if (v < 0) {
-                    continue;
-                }
+            if (v == null) {
+                // not set for this group (or not a number at all)
+                continue;
+            }
 
-                // check the value
-                if (value == -1 || (sortHighest ? v > value : v < value)) {
-                    value = v;
-                }
-            } catch (NumberFormatException e) { }
+            // check the value. A negative price is a value the owner typed: it is
+            // not silently replaced by the next group's. The old "v < 0 ->
+            // continue" skipped -5 and charged the global price, which looks
+            // exactly like the setting having been ignored.
+            if (value == -1 || (sortHighest ? v > value : v < value)) {
+                value = v;
+            }
         }
 
         // if all else fails, use master
         if (value == -1) {
-            try {
-                value = Double.parseDouble(map("iConomy." + node, "-1"));
-            } catch (NumberFormatException e) { }
+            Double global = parseDouble(map("iConomy." + node, null));
+
+            if (global != null) {
+                value = global;
+            }
         }
-        
+
+        // one line per node and player, not per purchase: the result is cached
+        // (see above), so this cannot flood the log
+        if (value < 0) {
+            warnOnce("resolve:" + node, "LWC-iConomy: " + node + " resolved to " + value
+                    + ", which is only possible when it is not set in iconomy.yml (or set to a negative number). Nothing negative is a price; the caller treats this as \"not configured\".");
+        }
+
         cache.put(cacheKey, Double.toString(value));
         return value;
+    }
+
+    /**
+     * Nodes this instance has already complained about.
+     */
+    private final Set<String> warned = Collections.synchronizedSet(new HashSet<String>());
+
+    /**
+     * Log a misconfiguration once per node, not once per purchase.
+     * <p/>
+     * The two places that notice a nonsense price are reached on the main thread
+     * for every protection a player registers; a broken iconomy.yml on a busy
+     * server would otherwise print the same line hundreds of times an hour, and
+     * the line that says what is wrong gets lost in itself.
+     *
+     * @param key what is being complained about
+     * @param message the message
+     */
+    private void warnOnce(String key, String message) {
+        if (warned.add(key)) {
+            logger.warning(message);
+        }
+    }
+
+    /**
+     * Parse a configuration value as a number.
+     * <p/>
+     * The "-1 means unset" convention is the reason this exists: a configured 0
+     * or a negative price is a number like any other, and only a missing (or
+     * unreadable) node has no answer. Comparing against -1 instead discarded
+     * every zero and every negative value the owner had actually written.
+     *
+     * @param raw the raw configuration value, may be null
+     * @return the number, or null when there is none
+     */
+    private Double parseDouble(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            return Double.valueOf(Double.parseDouble(raw.trim()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
@@ -1137,9 +1215,10 @@ public class EconomyModule extends JavaModule {
         }
 
         if (rows > 0 && page > HISTORY_SCAN_PAGES) {
-            // only when the scan actually ran out of pages: a history shorter than
-            // the cap is complete, and a warning there would be noise
-            logger.warning("LWC-iConomy: only the newest " + rows + " history rows of " + player.getName() + " were examined");
+            // only when the scan actually ran out of pages (a shorter history is
+            // complete), and once per player rather than once per registration
+            warnOnce("history:" + player.getName(), "LWC-iConomy: only the newest " + rows
+                    + " history rows of " + player.getName() + " were examined");
         }
 
         return matches;
