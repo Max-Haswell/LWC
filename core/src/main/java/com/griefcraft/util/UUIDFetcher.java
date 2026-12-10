@@ -22,6 +22,17 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 
 public class UUIDFetcher implements Callable<Map<String, UUID>> {
+    /**
+     * Up to this long for the TCP handshake, and the same for every read.
+     * <p/>
+     * There was no timeout at all: the URLConnection default is "wait forever".
+     * getUUID() runs on the main thread (it is reached from an access check, from
+     * /lwc admin find and from the name -> UUID pass during startup), so a
+     * Mojang endpoint that accepted the connection and then stopped answering
+     * froze the whole server, not just the lookup.
+     */
+    private static final int TIMEOUT = 5000;
+
     private static final double PROFILES_PER_REQUEST = 100;
     private static final String PROFILE_URL = "https://api.mojang.com/profiles/minecraft";
     private final JSONParser jsonParser = new JSONParser();
@@ -96,6 +107,8 @@ public class UUIDFetcher implements Callable<Map<String, UUID>> {
         connection.setUseCaches(false);
         connection.setDoInput(true);
         connection.setDoOutput(true);
+        connection.setConnectTimeout(TIMEOUT);
+        connection.setReadTimeout(TIMEOUT);
         return connection;
     }
 

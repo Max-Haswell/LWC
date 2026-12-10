@@ -1,0 +1,83 @@
+package com.griefcraft.util;
+
+import org.junit.Assume;
+import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The Mojang name lookup has to give up.
+ * <p/>
+ * {@code UUIDRegistry.getUUID()} turns a stored player name into a UUID, and it
+ * is reached from the main server thread: an access check, {@code /lwc admin
+ * find}, the limits lookup and the name -> UUID pass during startup all call it.
+ * The HTTP connection it uses had no timeout, and {@code URLConnection}'s
+ * default is "wait forever" - so a Mojang endpoint that accepted the connection
+ * and then stopped answering froze the entire server, not just that one lookup.
+ * <p/>
+ * This is a source scan: the defect is a missing line, and there is no seam in
+ * the class to assert on without a network.
+ */
+public class UUIDFetcherTimeoutTest {
+
+    @Test
+    public void theLookupGivesUp() throws Exception {
+        String source = read("UUIDFetcher.java");
+
+        assertTrue("the lookup sets no connect timeout, so an unreachable host blocks the "
+                        + "main thread forever", source.contains("setConnectTimeout("));
+
+        assertTrue("the lookup sets no read timeout, so a host that stops answering mid-response "
+                        + "blocks the main thread forever", source.contains("setReadTimeout("));
+
+        // once, right where the timeouts are set - a second place would be easy to
+        // forget, and it is exactly how this defect came back before
+        int open = source.indexOf("openConnection()");
+        int connect = source.indexOf("setConnectTimeout(");
+
+        assertTrue("the connection is opened more than once", open > 0
+                && source.indexOf("openConnection()", open + "openConnection()".length()) < 0);
+
+        assertTrue("the timeout is set before the connection is opened, which is too early to matter",
+                connect > open);
+    }
+
+    private static String read(String name) throws Exception {
+        for (String prefix : new String[]{"", ".." + File.separator, ".." + File.separator + ".." + File.separator}) {
+            File file = new File(prefix + "core" + File.separator + "src" + File.separator + "main"
+                    + File.separator + "java" + File.separator + "com" + File.separator + "griefcraft"
+                    + File.separator + "util" + File.separator + name);
+
+            if (file.isFile()) {
+                return read(file);
+            }
+        }
+
+        Assume.assumeTrue(name + " is not checked out - nothing to scan", false);
+
+        return null;
+    }
+
+    private static String read(File file) throws Exception {
+        FileInputStream stream = new FileInputStream(file);
+
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            stream.close();
+        }
+    }
+}
