@@ -1,0 +1,22 @@
+exit=1
+942:[ERROR] Tests run: 20, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.016 s <<< FAILURE! -- in com.griefcraft.lwc.EconomyHookSourceTest
+943:[ERROR] com.griefcraft.lwc.EconomyHookSourceTest.theDiscountLimitDoesNotReadTheWholeHistory -- Time elapsed: 0.004 s <<< FAILURE!
+1027:[ERROR] Failures: 
+1028:[ERROR]   EconomyHookSourceTest.theDiscountLimitDoesNotReadTheWholeHistory:289 the discount count loads the player's whole history again
+1030:[ERROR] Tests run: 516, Failures: 1, Errors: 0, Skipped: 0
+1036:[INFO] LWC ................................................ FAILURE [ 58.061 s]
+1039:[INFO] BUILD FAILURE
+1044:[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.4:test (default-test) on project lwc: There are test failures.
+1045:[ERROR] 
+1046:[ERROR] See /home/runner/work/LWC/LWC/core/target/surefire-reports for the individual test results.
+1047:[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+1048:[ERROR] -> [Help 1]
+1049:[ERROR] 
+1050:[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+1051:[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+1052:[ERROR] 
+1053:[ERROR] For more information about the errors and possible solutions, please read the following articles:
+1054:[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+1055:[ERROR] 
+1056:[ERROR] After correcting the problems, you can resume the build with the command
+1057:[ERROR]   mvn <args> -rf :lwc
