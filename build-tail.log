@@ -1,0 +1,20 @@
+exit=1
+775:[ERROR] COMPILATION ERROR : 
+777:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/util/UUIDFetcherTimeoutTest.java:[61,15] method assumeTrue in class org.junit.Assume cannot be applied to given types;
+787:[INFO] LWC ................................................ FAILURE [ 17.736 s]
+790:[INFO] BUILD FAILURE
+795:[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.8.1:testCompile (default-testCompile) on project lwc: Compilation failure
+796:[ERROR] /home/runner/work/LWC/LWC/core/src/test/java/com/griefcraft/util/UUIDFetcherTimeoutTest.java:[61,15] method assumeTrue in class org.junit.Assume cannot be applied to given types;
+797:[ERROR]   required: boolean
+798:[ERROR]   found: java.lang.String,boolean
+799:[ERROR]   reason: actual and formal argument lists differ in length
+800:[ERROR] -> [Help 1]
+801:[ERROR] 
+802:[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+803:[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+804:[ERROR] 
+805:[ERROR] For more information about the errors and possible solutions, please read the following articles:
+806:[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+807:[ERROR] 
+808:[ERROR] After correcting the problems, you can resume the build with the command
+809:[ERROR]   mvn <args> -rf :lwc
