@@ -19,11 +19,12 @@ jobs:
         run: |
           set +e
           mvn -B -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
-          echo "exit=$?" > build-summary.log
-          tail -60 /tmp/build.log >> build-summary.log
-          sed -n '1,50p' /tmp/build.log >> build-summary.log
-          git config user.name "ci"
-          git config user.email "ci@local"
-          git add -f build-summary.log
-          git commit -m "diagnose output" || true
-          git push || true
+          echo "exit=$?" > /tmp/summary.log
+          tail -45 /tmp/build.log >> /tmp/summary.log
+          cp /tmp/build.log build-full.log
+          cd /tmp && rm -rf ci && git init -q ci && cd ci
+          cp /tmp/summary.log . && cp /tmp/build.log .
+          git checkout -q -b ci-diagnose
+          git config user.name ci && git config user.email ci@local
+          git add -A && git commit -q -m "diagnose $GITHUB_RUN_ID"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-diagnose
