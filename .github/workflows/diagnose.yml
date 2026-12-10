@@ -20,7 +20,8 @@ jobs:
           set +e
           mvn -B -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
           echo "exit=$?" > build-summary.log
-          grep -E "\[ERROR\]|BUILD |Tests run:" /tmp/build.log | head -60 >> build-summary.log
+          tail -60 /tmp/build.log >> build-summary.log
+          sed -n '1,50p' /tmp/build.log >> build-summary.log
           git config user.name "ci"
           git config user.email "ci@local"
           git add -f build-summary.log
