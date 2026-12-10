@@ -14,9 +14,15 @@ jobs:
           java-version: '8'
           cache: maven
       - name: Build
-        run: mvn -B -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1 || true
-      - name: Show errors
         run: |
-          grep -E "ERROR|BUILD FAILURE|Tests run:|FAILURE" /tmp/build.log | head -80
-          echo "----- tail -----"
-          tail -40 /tmp/build.log
+          set +e
+          mvn -B -Dmaven.javadoc.skip=true clean package > /tmp/build.log 2>&1
+          echo "exit=$?"
+          grep -E "\[ERROR\]|BUILD|Tests run" /tmp/build.log | head -60 > /tmp/summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: |
+            /tmp/build.log
+            /tmp/summary.txt
