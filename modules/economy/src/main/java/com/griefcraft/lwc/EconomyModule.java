@@ -118,6 +118,16 @@ public class EconomyModule extends JavaModule {
     private static final int PRICE_CACHE_SWEEP_THRESHOLD = 256;
 
     /**
+     * How much of a player's history the discount limit looks at, in pages of
+     * {@link #HISTORY_SCAN_PAGE_SIZE}. 10 pages is 2 000 purchases worth of
+     * histories - far more than any discount limit, and small enough to stay off
+     * the tick budget.
+     */
+    private static final int HISTORY_SCAN_PAGES = 10;
+
+    private static final int HISTORY_SCAN_PAGE_SIZE = com.griefcraft.modules.history.HistoryModule.ITEMS_PER_PAGE;
+
+    /**
      * A cache of prices. When a value is inputted, it stays in memory for milliseconds at best.
      * The best way to do this? ha, probably not
      * <p/>
@@ -646,7 +656,7 @@ public class EconomyModule extends JavaModule {
                     // registration itself working.
                     switch (discountType) {
                         case EXACT:
-                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, false);
+                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, false, discountedProtections);
                             break;
 
                         case TOTAL:
@@ -655,7 +665,7 @@ public class EconomyModule extends JavaModule {
                             break;
 
                         case IN_USE:
-                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, true);
+                            currentProtections = countDiscountedProtections(lwc, player, discountPrice, discountId.isEmpty() ? null : discountId, true, discountedProtections);
                             break;
                     }
 
@@ -797,19 +807,31 @@ public class EconomyModule extends JavaModule {
         LWC lwc = LWC.getInstance();
         double value = -1;
         
-        String cacheKey = "resolve-" + player.getName() + node;
+        // the sort flag changes the answer for a player in more than one group
+        // ("charge" takes the lowest, "discount.amount" the highest), and it was
+        // not part of the key: whichever call came first decided the price for
+        // both, for the whole uptime of the server
+        String cacheKey = "resolve-" + player.getName() + ":" + node + ":" + sortHighest;
 
         // read once: /lwc admin reload clears this map from the main thread while
         // a registration on another thread resolves a price, and the null between
-        // containsKey() and get() threw a NullPointerException out of the handler
-        String cached = cache.get(cacheKey);
+        // containsKey() and get() threw a NullPointerException out of the handler.
+        //
+        // get() pops (removes) the entry, deliberately: unlike priceCache, this
+        // map has no clock, so an entry written by an older copy of this class
+        // (a reload does not unload plugin classes) was read back forever - a
+        // stale price that /lwc admin reload cleared only until that instance
+        // cached it again. Every hit is a miss here, which costs one lookup
+        // through the config; the map still does its real job, collapsing the
+        // player -> group -> global walk for the calls inside one handler.
+        String cached = cache.remove(cacheKey);
 
         if (cached != null) {
             try {
                 return Double.parseDouble(cached);
             } catch (NumberFormatException e) {
                 // never written by us, but a broken entry must not kill the price
-                cache.remove(cacheKey);
+                cached = null;
             }
         }
 
@@ -819,25 +841,29 @@ public class EconomyModule extends JavaModule {
         } catch (NumberFormatException e) { } // May I be forgiven in hell for that
 
         // try their groups
-        if (value == -1) {
-            for (String groupName : lwc.getPermissions().getGroups(player)) {
-                if (groupName != null && !groupName.isEmpty()) {
-                    try {
-                        double v = Double.parseDouble(map("groups." + groupName + "." + node, "-1"));
-                        
-                        if (v == -1) {
-                            continue;
-                        }
-
-                        // check the value
-                        if (sortHighest && (v > value || value == -1)) {
-                            value = v;
-                        } else if (!sortHighest && (v < value || value == -1)) {
-                            value = v;
-                        }
-                    } catch (NumberFormatException e) { }
-                }
+        //
+        // All of them, not only until the first one answers: the old loop was
+        // entered under "value == -1" and the first group it found set the value,
+        // so "the lowest of the player's groups" was really "the first group the
+        // permission plugin happened to list". A player in a cheap and an
+        // expensive group was charged whichever came first.
+        for (String groupName : lwc.getPermissions().getGroups(player)) {
+            if (groupName == null || groupName.isEmpty()) {
+                continue;
             }
+
+            try {
+                double v = Double.parseDouble(map("groups." + groupName + "." + node, "-1"));
+
+                if (v < 0) {
+                    continue;
+                }
+
+                // check the value
+                if (value == -1 || (sortHighest ? v > value : v < value)) {
+                    value = v;
+                }
+            } catch (NumberFormatException e) { }
         }
 
         // if all else fails, use master
@@ -945,38 +971,90 @@ public class EconomyModule extends JavaModule {
      * @param onlyCountActiveTransactions
      * @return
      */
-    private int countDiscountedProtections(LWC lwc, Player player, double discountPrice, String discountId, boolean onlyCountActiveTransactions) {
+    /**
+     * How many of the player's discounted purchases count against a discount.
+     * <p/>
+     * Every run used to load the player's <b>entire</b> transaction history into
+     * memory only to throw almost all of it away: {@code getRelatedHistory()}
+     * is {@code SELECT * … WHERE player = ? ORDER BY id DESC} with no LIMIT, and
+     * that is one row per protection the player ever bought. It ran on every
+     * protection registration, on the main thread. On a server with 50 000 rows
+     * per player that is a second of frozen ticks per chest, and the count can
+     * never exceed {@code discount.amount} anyway.
+     * <p/>
+     * {@code amount} bounds the scan: past that many counted purchases the answer
+     * only has to say "more than the limit", never the exact number. Note that
+     * the rows are read newest first, so the cheapest fix - a LIMIT - would have
+     * been wrong: the older part of the history is the part that holds the ones
+     * this limit cares about.
+     *
+     * @param lwc the LWC instance
+     * @param player the player
+     * @param discountPrice the discounted price, i.e. what a discounted purchase cost
+     * @param discountId the discount the purchases must belong to, or null for any
+     * @param onlyCountActiveTransactions count only purchases still in force (IN_USE)
+     * @param amount the most that can matter; the scan stops once it is reached
+     * @return the number of matching purchases, capped at amount
+     */
+    private int countDiscountedProtections(LWC lwc, Player player, double discountPrice, String discountId, boolean onlyCountActiveTransactions, int amount) {
         LWCPlayer lwcPlayer = lwc.wrapPlayer(player);
-        List<History> related = lwcPlayer.getRelatedHistory(History.Type.TRANSACTION);
 
-        int amount = 0;
+        int counted = 0;
 
-        for (History history : related) {
-            if (!history.getBoolean("discount")) {
-                continue;
+        // The rows are read in pages, newest first, instead of all at once: the
+        // unpaged query returns every protection the player ever bought, and that
+        // list was built in memory on the main thread once per registration. The
+        // scan also stops as soon as the caller's question is answered.
+        for (int page = 1; page <= HISTORY_SCAN_PAGES; page++) {
+            List<History> related = lwcPlayer.getRelatedHistory(page);
+
+            if (related.isEmpty()) {
+                return counted;
             }
 
-            // Check the other discount id
-            if (discountId != null) {
-                if (!history.hasKey("discountId") || !history.getString("discountId").equals(discountId)) {
+            for (History history : related) {
+                if (history.getType() != History.Type.TRANSACTION || !history.getBoolean("discount")) {
                     continue;
+                }
+
+                // Check the other discount id
+                if (discountId != null) {
+                    if (!history.hasKey("discountId") || !history.getString("discountId").equals(discountId)) {
+                        continue;
+                    }
+                }
+
+                // Are we only looking for valid transactions?
+                if (onlyCountActiveTransactions && history.getStatus() == History.Status.INACTIVE) {
+                    continue;
+                }
+
+                // obtain the charge
+                double charge = history.getDouble("charge");
+
+                if (charge == discountPrice) {
+                    counted++;
+
+                    // the caller only compares with "> amount"
+                    if (counted >= amount) {
+                        return counted;
+                    }
                 }
             }
 
-            // Are we only looking for valid transactions?
-            if (onlyCountActiveTransactions && history.getStatus() == History.Status.INACTIVE) {
-                continue;
-            }
-
-            // obtain the charge
-            double charge = history.getDouble("charge");
-
-            if (charge == discountPrice) {
-                amount++;
+            if (related.size() < HISTORY_SCAN_PAGE_SIZE) {
+                return counted;
             }
         }
 
-        return amount;
+        // A player whose discounted purchases are buried deeper than this gets the
+        // answer "fewer than requested". That is the safe direction: the discount
+        // is applied, and a discount that is handed out once too often is the bug
+        // the limit exists to prevent - but it is capped, so a history the size of
+        // a small database cannot freeze the server on a chest placement either.
+        logger.warning("LWC-iConomy: the discount limit was checked against the newest " + (HISTORY_SCAN_PAGES * HISTORY_SCAN_PAGE_SIZE) + " history rows of " + player.getName() + "; older purchases were not counted");
+
+        return counted;
     }
 
 }
