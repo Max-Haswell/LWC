@@ -1,0 +1,237 @@
+package com.griefcraft.lwc;
+
+import org.junit.Assume;
+import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The economy module is registered with LWC exactly once, and only once LWC is
+ * actually up.
+ * <p/>
+ * {@code LWCEconomyPlugin.init()} is reachable from two places - its own
+ * {@code onEnable()} when LWC is already loaded, and a {@code PluginEnableEvent}
+ * listener for a server where LWC loads afterwards - and nothing serialised
+ * them. {@code ModuleLoader.registerModule()} keeps modules in a plain list and
+ * never deduplicates, so two calls registered an {@code EconomyModule} twice:
+ * the price was charged once per copy, and so was the discount, silently.
+ * <p/>
+ * The opposite is just as bad, and is what a single boolean got wrong: LWC's
+ * {@code onDisable()} clears its whole module list ({@code shutdown()}), so an
+ * LWC that is disabled and enabled again - {@code /reload}, or a plugin manager
+ * reloading LWC - has none of our modules. An "already initialised" flag then
+ * refused to register into the new instance and the shop stopped charging until
+ * the server was restarted. The registration therefore has to be tracked per LWC
+ * instance, and the plugin-enable listener has to stay registered for the whole
+ * life of the economy plugin rather than only until the first successful hook.
+ * <p/>
+ * The listener also has to ask that flag rather than the inherited
+ * {@code JavaPlugin.isInitialized()}, which answers "the economy plugin is
+ * enabled" - always true by then - so the late hook never ran at all.
+ * <p/>
+ * This is a source scan: the module has no unit-testable seam (it needs a live
+ * Bukkit server and LWC), and the defect is one of call ordering.
+ */
+public class EconomyHookSourceTest {
+
+    @Test
+    public void theHookIsTrackedPerLwcInstance() throws Exception {
+        String plugin = read(plugin());
+        String body = method(plugin, "public void init()");
+
+        assertTrue("init() no longer skips a second registration into the same LWC: the module "
+                        + "is added to a plain list, so the price is charged once per copy",
+                body.contains("hookedInto.get() == lwc") && body.contains("return;"));
+
+        int skip = body.indexOf("hookedInto.get() == lwc");
+        int register = body.indexOf("registerModule(");
+
+        assertTrue("init() does not register the module at all", register > 0);
+        assertTrue("init() registers before it checks whether it already did, so the check never "
+                + "helps", skip < register);
+
+        assertTrue("init() never records the LWC it registered with",
+                body.indexOf("hookedInto.set(lwc)") > register);
+
+        assertFalse("a plain boolean cannot tell an LWC that already has our module from a new "
+                        + "LWC that has none: LWC's onDisable() clears its module list, so refusing "
+                        + "to register again left the shop dead after an /lwc reload",
+                plugin.contains("private boolean initialized"));
+    }
+
+    @Test
+    public void initIsSerialised() throws Exception {
+        String body = method(read(plugin()), "public void init()");
+
+        // two threads can reach init() at once (onEnable() and the plugin-enable
+        // listener), both see "not registered yet" and add two modules
+        assertTrue("init() is not locked, so two threads can register two modules",
+                body.contains("initLock.lock()") && body.contains("initLock.unlock()"));
+
+        assertTrue("the registration must happen inside the lock",
+                body.indexOf("initLock.lock()") < body.indexOf("registerModule("));
+
+        assertTrue("the lock is not released on every path - a throw leaves it held and the "
+                        + "hook can never be re-established", body.contains("finally"));
+    }
+
+    @Test
+    public void initWaitsForAReadyLwc() throws Exception {
+        String plugin = read(plugin());
+        String body = method(plugin, "public void init()");
+
+        assertTrue("init() no longer tolerates LWC not being ready; the PluginEnableEvent "
+                        + "listener fires for every plugin the server enables, including ones "
+                        + "loaded before LWC",
+                body.contains("lwc == null") && body.contains("getModuleLoader() == null"));
+
+        int notReady = body.indexOf("lwc == null");
+
+        assertTrue("init() must return before it records the hook when LWC is not ready yet",
+                body.indexOf("return;", notReady) >= 0 && body.indexOf("return;", notReady) < body.indexOf("hookedInto.set("));
+
+        assertTrue("onEnable() has to check lwc.isEnabled(), not just lwc != null: a server "
+                        + "that is still enabling plugins leaves LWC half-built",
+                plugin.contains("lwc.isEnabled()"));
+    }
+
+    @Test
+    public void theListenerIsAlwaysRegistered() throws Exception {
+        String plugin = read(plugin());
+        String body = method(plugin, "public void onEnable()");
+
+        int register = body.indexOf("registerEvents(");
+        int branch = body.indexOf("isEnabled()");
+
+        assertTrue("onEnable() does not register the plugin-enable listener", register > 0);
+
+        assertTrue("the listener is registered only inside the \"LWC is not there\" branch: once "
+                        + "the module is hooked, a later disable/enable of LWC clears its module "
+                        + "list and nothing registers the module again",
+                register < branch);
+    }
+
+    @Test
+    public void theListenerAsksTheHookFlagAndNotTheBukkitOne() throws Exception {
+        String listener = read(listener());
+
+        assertTrue("the listener does not ask whether the module is hooked any more",
+                listener.contains("isHooked()"));
+
+        assertFalse("the listener asks the inherited JavaPlugin.isInitialized(): that answers "
+                        + "\"this plugin is enabled\", which is true by then, so a server where LWC "
+                        + "loads after the economy plugin never gets the module",
+                listener.contains(".isInitialized()"));
+
+        String plugin = read(plugin());
+
+        assertTrue("the plugin has no public boolean isHooked()", plugin.contains("public boolean isHooked()"));
+
+        assertFalse("the plugin shadows JavaPlugin.isInitialized(); the two answers differ and "
+                        + "the listener would read the Bukkit one by accident",
+                plugin.contains("public boolean isInitialized()"));
+    }
+
+    @Test
+    public void aMissingPriceIsNeverChargedAsMinusOne() throws Exception {
+        String body = method(read(module()), "public void onRegisterProtection(LWCProtectionRegisterEvent event)");
+
+        // resolveDouble() returns -1 for "no node anywhere", and Vault's bridge
+        // flips the sign of a withdrawal: charging -1 *paid* the player and told
+        // them "Charged -1"
+        assertTrue("the charge is no longer clamped to a sane value, so an iconomy.yml without "
+                        + "iConomy.charge charges -1 (a deposit, in every Vault bridge)",
+                body.contains("charge < 0"));
+
+        int clamp = body.indexOf("charge < 0");
+        int free = body.indexOf("charge == 0");
+
+        assertTrue("the negative price is not turned into a free protection", clamp < free);
+
+        assertTrue("an unusable price must not stay in the price cache: POST_REGISTRATION would "
+                        + "write it into the history row as the amount to refund",
+                body.indexOf("charge = 0;", clamp) > 0 && body.indexOf("charge = 0;", clamp) < body.indexOf("priceCache.put("));
+    }
+
+    private static File plugin() {
+        return economy("bukkit", "LWCEconomyPlugin.java");
+    }
+
+    private static File listener() {
+        return economy("bukkit", "LWCEconomyServerListener.java");
+    }
+
+    private static File module() {
+        return economy("lwc", "EconomyModule.java");
+    }
+
+    private static File economy(String subpackage, String name) {
+        for (String prefix : new String[]{"", ".." + File.separator, ".." + File.separator + ".." + File.separator}) {
+            File file = new File(prefix + "modules" + File.separator + "economy" + File.separator + "src"
+                    + File.separator + "main" + File.separator + "java" + File.separator + "com"
+                    + File.separator + "griefcraft" + File.separator + subpackage + File.separator + name);
+
+            if (file.isFile()) {
+                return file;
+            }
+        }
+
+        Assume.assumeTrue(name + " is not checked out next to core - nothing to scan", false);
+
+        return null;
+    }
+
+    /**
+     * @return the body of the method, from its signature to the matching brace
+     */
+    private static String method(String source, String signature) {
+        int open = source.indexOf(signature);
+
+        if (open < 0) {
+            throw new IllegalStateException(signature + " not found - the scan would prove nothing");
+        }
+
+        open = source.indexOf('{', open);
+        int depth = 0;
+
+        for (int i = open; i < source.length(); i++) {
+            char c = source.charAt(i);
+
+            // crude but enough: no braces inside the string literals of the methods under test
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+
+                if (depth == 0) {
+                    return source.substring(open, i + 1);
+                }
+            }
+        }
+
+        return source.substring(open);
+    }
+
+    private static String read(File file) throws Exception {
+        FileInputStream stream = new FileInputStream(file);
+
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = stream.read(buffer)) > 0) {
+                out.write(buffer, 0, length);
+            }
+
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            stream.close();
+        }
+    }
+}

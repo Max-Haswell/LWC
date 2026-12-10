@@ -44,7 +44,7 @@ public class LWCEconomyServerListener implements Listener {
 
     @EventHandler
     public void onPluginEnable(PluginEnableEvent event) {
-        if (economyPlugin.isInitialized()) {
+        if (economyPlugin.isHooked()) {
             return;
         }
 
