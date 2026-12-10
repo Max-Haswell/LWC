@@ -37,9 +37,14 @@ public class HistoryWorldFilterTest {
         assertTrue("the protection path does not pass the protection's world:\n" + protectionInteract,
                 protectionInteract.contains("getWorld()"));
 
+        // the world is a parameter, so it is part of the declaration and not of
+        // the body: assert on the declaration, then on what the body does with it
+        assertTrue("historyTool() does not take the world",
+                source.contains("private void historyTool(LWC lwc, Player player, String world,"));
+
         String tool = methodBody(source, "private void historyTool(");
 
-        assertTrue("historyTool() must take the world", tool != null && tool.contains("String world"));
+        assertTrue("historyTool() must exist", tool != null);
         assertTrue("historyTool() does not filter the loaded rows:\n" + tool, tool.contains("filterByWorld("));
     }
 
