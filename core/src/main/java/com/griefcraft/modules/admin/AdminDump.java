@@ -39,6 +39,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 
 public class AdminDump extends JavaModule {
 
@@ -69,7 +70,7 @@ public class AdminDump extends JavaModule {
             return;
         }
 
-        String toDump = args[1].toLowerCase();
+        String toDump = args[1].toLowerCase(Locale.ROOT);
 
         if (toDump.equals("locale")) {
             // check if the file already exists

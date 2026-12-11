@@ -34,6 +34,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class AdminCache extends JavaModule {
 
@@ -60,7 +61,7 @@ public class AdminCache extends JavaModule {
         ProtectionCache cache = lwc.getProtectionCache();
 
         if (args.length > 1) {
-            String cmd = args[1].toLowerCase();
+            String cmd = args[1].toLowerCase(Locale.ROOT);
 
             if (cmd.equals("clear")) {
                 cache.clear();

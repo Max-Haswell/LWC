@@ -45,6 +45,7 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class FreeModule extends JavaModule {
 
@@ -160,7 +161,7 @@ public class FreeModule extends JavaModule {
             return;
         }
 
-        String type = args[0].toLowerCase();
+        String type = args[0].toLowerCase(Locale.ROOT);
         final LWCPlayer player = lwc.wrapPlayer(sender);
 
         if (type.equals("protection") || type.equals("chest") || type.equals("furnace") || type.equals("dispenser")) {

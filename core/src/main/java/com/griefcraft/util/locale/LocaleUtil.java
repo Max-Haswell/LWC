@@ -28,6 +28,8 @@
 
 package com.griefcraft.util.locale;
 
+import java.util.Locale;
+
 public class LocaleUtil {
 
     /**
@@ -44,7 +46,7 @@ public class LocaleUtil {
             return "English";
         }
 
-        String cmp = iso639.trim().toLowerCase();
+        String cmp = iso639.trim().toLowerCase(Locale.ROOT);
 
         if (cmp.isEmpty()) {
             return "English";

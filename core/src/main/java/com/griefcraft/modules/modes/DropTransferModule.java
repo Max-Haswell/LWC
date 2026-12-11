@@ -53,6 +53,7 @@ import org.bukkit.plugin.Plugin;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.Locale;
 
 public class DropTransferModule extends JavaModule {
 
@@ -336,7 +337,7 @@ public class DropTransferModule extends JavaModule {
             return;
         }
 
-        String mode = args[0].toLowerCase();
+        String mode = args[0].toLowerCase(Locale.ROOT);
 
         if (!mode.equals("droptransfer")) {
             return;
@@ -352,7 +353,7 @@ public class DropTransferModule extends JavaModule {
             return;
         }
 
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(Locale.ROOT);
         String playerName = player.getName();
 
         if (action.equals("select")) {

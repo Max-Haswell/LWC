@@ -110,7 +110,7 @@ public class LWCPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String commandLabel, String[] args) {
-        String commandName = command.getName().toLowerCase();
+        String commandName = command.getName().toLowerCase(Locale.ROOT);
         String argString = StringUtil.join(args, 0);
         boolean isPlayer = (sender instanceof Player); // check if they're a player
 
@@ -201,7 +201,7 @@ public class LWCPlugin extends JavaPlugin {
         ///// Dispatch command to modules
         // the remaining arguments can be free text as well ("/lwc -c password a.*b"
         // is split here), so the separator has to be literal
-        LWCCommandEvent evt = new LWCCommandEvent(sender, args[0].toLowerCase(), args.length > 1
+        LWCCommandEvent evt = new LWCCommandEvent(sender, args[0].toLowerCase(Locale.ROOT), args.length > 1
                 ? StringUtil.splitLiteral(StringUtil.join(args, 1), " ") : new String[0]);
         lwc.getModuleLoader().dispatchEvent(evt);
 

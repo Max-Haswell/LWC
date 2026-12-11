@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
+import java.util.Locale;
 
 /**
  * The language of the server, as the JVM was started with it.
@@ -187,7 +188,7 @@ public final class ServerLanguage {
             return false;
         }
 
-        String name = "/lang/lwc_" + language.trim().toLowerCase() + ".properties";
+        String name = "/lang/lwc_" + language.trim().toLowerCase(Locale.ROOT) + ".properties";
 
         return ServerLanguage.class.getResource(name) != null;
     }
@@ -263,7 +264,7 @@ public final class ServerLanguage {
             return "";
         }
 
-        String language = value.trim().toLowerCase();
+        String language = value.trim().toLowerCase(Locale.ROOT);
 
         int separator = language.indexOf('_');
 

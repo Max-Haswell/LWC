@@ -39,6 +39,7 @@ import com.griefcraft.scripting.event.LWCProtectionInteractEvent;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.StringUtil;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class BaseFlagModule extends JavaModule {
 
@@ -139,7 +140,7 @@ public class BaseFlagModule extends JavaModule {
             // TODO
             String flags = "";
             for (Flag.Type type : Flag.Type.values()) {
-                flags += Colors.Yellow + type.toString().toLowerCase() + Colors.White + ", ";
+                flags += Colors.Yellow + type.toString().toLowerCase(Locale.ROOT) + Colors.White + ", ";
             }
             flags = flags.substring(0, flags.length() - 2);
 
@@ -157,7 +158,7 @@ public class BaseFlagModule extends JavaModule {
         }
 
         String flagName = args[0];
-        String type = args[1].toLowerCase();
+        String type = args[1].toLowerCase(Locale.ROOT);
         String internalType; // + or -
 
         // Allow lwc.flag.?? (e.g lwc.flag.redstone) or optionally the umbrella node lwc.allflags
@@ -169,7 +170,7 @@ public class BaseFlagModule extends JavaModule {
         // verify the flag name
         Flag.Type match = null;
         for (Flag.Type flag : Flag.Type.values()) {
-            if (flag.toString().equalsIgnoreCase(flagName) || flag.toString().toLowerCase().startsWith(flagName.toLowerCase())) {
+            if (flag.toString().equalsIgnoreCase(flagName) || flag.toString().toLowerCase(Locale.ROOT).startsWith(flagName.toLowerCase(Locale.ROOT))) {
                 match = flag;
                 flagName = flag.toString(); // get the case-correct name while we're there
                 break;

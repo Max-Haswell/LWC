@@ -39,6 +39,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * <code>/centity</code> - protect the entity the player is looking at
@@ -134,7 +135,7 @@ public class EntityModule extends JavaModule {
             return;
         }
 
-        String type = args.length > 1 ? args[1].toLowerCase() : "private";
+        String type = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "private";
         Protection.Type protectionType;
 
         if (type.equals("public")) {

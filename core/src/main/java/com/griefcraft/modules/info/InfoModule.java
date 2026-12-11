@@ -42,6 +42,7 @@ import com.griefcraft.util.StringUtil;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import java.util.Locale;
 
 public class InfoModule extends JavaModule {
 
@@ -63,10 +64,10 @@ public class InfoModule extends JavaModule {
         // a server without locale files has no parser: /lwc info threw instead
         // of showing the protection it was asked about
         MessageParser parser = lwc.getPlugin().getMessageParser();
-        String type = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase());
+        String type = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase(Locale.ROOT));
 
         if (type == null) {
-            type = StringUtil.capitalizeFirstLetter(protection.typeToString().toLowerCase());
+            type = StringUtil.capitalizeFirstLetter(protection.typeToString().toLowerCase(Locale.ROOT));
         }
 
         lwc.sendLocale(player, "lwc.info", "owner", protection.getFormattedOwnerPlayerName(), "type", type);
@@ -152,7 +153,7 @@ public class InfoModule extends JavaModule {
         String type = "info";
 
         if (args.length > 0) {
-            type = args[0].toLowerCase();
+            type = args[0].toLowerCase(Locale.ROOT);
         }
 
         if (type.equals("info")) {

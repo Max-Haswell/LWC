@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
+import java.util.Locale;
 
 public class ConfigPost300 implements MigrationUtility {
     private static Logger logger = Logger.getLogger("Patcher");
@@ -161,7 +162,7 @@ public class ConfigPost300 implements MigrationUtility {
                         // new config accepts for a modded block anyway
                         protection = protection.trim();
                     } else {
-                        protection = material.toString().toLowerCase().replaceAll("block", "");
+                        protection = material.toString().toLowerCase(Locale.ROOT).replaceAll("block", "");
 
                         if (protection.endsWith("_")) {
                             protection = protection.substring(0, protection.length() - 1);
@@ -247,7 +248,7 @@ public class ConfigPost300 implements MigrationUtility {
             return null;
         }
 
-        String value = oldValue.trim().toLowerCase();
+        String value = oldValue.trim().toLowerCase(Locale.ROOT);
 
         if (value.startsWith("mysql") || value.startsWith("mariadb")) {
             return "mysql";

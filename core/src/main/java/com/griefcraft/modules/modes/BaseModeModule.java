@@ -33,6 +33,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import java.util.Locale;
 
 public class BaseModeModule extends JavaModule {
 
@@ -57,7 +58,7 @@ public class BaseModeModule extends JavaModule {
             return;
         }
 
-        String mode = args[0].toLowerCase();
+        String mode = args[0].toLowerCase(Locale.ROOT);
         Player player = (Player) sender;
 
         if (!lwc.isModeWhitelisted(player, mode)) {

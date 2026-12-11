@@ -38,6 +38,7 @@ import com.griefcraft.scripting.event.LWCReloadEvent;
 import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import java.util.Locale;
 
 public class DebugModule extends JavaModule {
 
@@ -123,7 +124,7 @@ public class DebugModule extends JavaModule {
         doPlayerPermission(player, "lwc.unlock");
 
         for (Flag.Type type : Flag.Type.values()) {
-            doPlayerPermission(player, "lwc.flag." + type.toString().toLowerCase());
+            doPlayerPermission(player, "lwc.flag." + type.toString().toLowerCase(Locale.ROOT));
         }
 
         player.sendMessage(" ");

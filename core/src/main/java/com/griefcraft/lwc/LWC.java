@@ -144,6 +144,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -289,7 +290,7 @@ public class LWC {
             // files could not be loaded, and this helper is called from error
             // reporting itself - it must not throw.
             MessageParser parser = LWC.getInstance().getPlugin().getMessageParser();
-            String locale = parser == null ? null : parser.parseMessage(materialName.toLowerCase());
+            String locale = parser == null ? null : parser.parseMessage(materialName.toLowerCase(Locale.ROOT));
 
             // if it starts with UNKNOWN_LOCALE, use the default material name
             if (locale == null) {
@@ -338,7 +339,7 @@ public class LWC {
         }
 
         if (materialName != null) {
-            String materialString = material.toString().toLowerCase();
+            String materialString = material.toString().toLowerCase(Locale.ROOT);
 
             if (!materialName.equals(materialString)) {
                 names.add(materialString);
@@ -367,7 +368,7 @@ public class LWC {
             return null;
         }
 
-        String name = StringUtils.replace(material.toString().toLowerCase(), "block", "");
+        String name = StringUtils.replace(material.toString().toLowerCase(Locale.ROOT), "block", "");
 
         // some name normalizations. The value is compared in lower case, so the
         // spelling has to be decided on the way out - a localized "Sign" is what
@@ -384,7 +385,7 @@ public class LWC {
         // "_block" was stripped above, which turned FURNACE into "furnace" but
         // also made names such as "wooden_door" unaffected; keep the remainder
         // lower case because every language file keys on the lower-case name
-        return name.toLowerCase();
+        return name.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -969,14 +970,14 @@ public class LWC {
                 // (loadLocales() logs and returns), and this notice is sent from
                 // every interaction: the dereference turned a server without
                 // locales into a stream of module exceptions
-                String protectionTypeToString = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase());
+                String protectionTypeToString = parser == null ? null : parser.parseMessage(protection.typeToString().toLowerCase(Locale.ROOT));
 
                 if (protectionTypeToString == null) {
                     protectionTypeToString = "Unknown";
                 }
 
-                if (parser == null || parser.parseMessage("protection." + blockName.toLowerCase() + ".notice.protected") != null) {
-                    sendLocale(player, "protection." + blockName.toLowerCase() + ".notice.protected", "type", protectionTypeToString, "block", blockName, "owner", owner);
+                if (parser == null || parser.parseMessage("protection." + blockName.toLowerCase(Locale.ROOT) + ".notice.protected") != null) {
+                    sendLocale(player, "protection." + blockName.toLowerCase(Locale.ROOT) + ".notice.protected", "type", protectionTypeToString, "block", blockName, "owner", owner);
                 } else {
                     sendLocale(player, "protection.general.notice.protected", "type", protectionTypeToString, "block", blockName, "owner", owner);
                 }
@@ -1956,7 +1957,7 @@ public class LWC {
         }
 
         try {
-            return player.isPermissionSet(node.toLowerCase());
+            return player.isPermissionSet(node.toLowerCase(Locale.ROOT));
         } catch (NoSuchMethodError e) {
             // very old server without per-node lookups: behave as before
             return false;
@@ -2052,7 +2053,7 @@ public class LWC {
 
         for (String world : configuration.getStringList("protections.disabledWorlds", new ArrayList<String>())) {
             if (world != null && !world.trim().isEmpty()) {
-                excludedWorlds.add(world.trim().toLowerCase());
+                excludedWorlds.add(world.trim().toLowerCase(Locale.ROOT));
             }
         }
     }
@@ -2072,7 +2073,7 @@ public class LWC {
             return false;
         }
 
-        return excludedWorlds.contains(world.getName().toLowerCase());
+        return excludedWorlds.contains(world.getName().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -2572,12 +2573,12 @@ public class LWC {
                 protection.save();
 
                 MessageParser typeParser = plugin.getMessageParser();
-                String typeName = (typeParser == null ? null : typeParser.parseMessage(protectionType.toString().toLowerCase()));
+                String typeName = (typeParser == null ? null : typeParser.parseMessage(protectionType.toString().toLowerCase(Locale.ROOT)));
 
                 if (typeName == null) {
                     // no locale files: show the raw type instead of throwing out
                     // of /cmodify, i.e. out of the command that changed it
-                    typeName = StringUtil.capitalizeFirstLetter(protectionType.toString().toLowerCase());
+                    typeName = StringUtil.capitalizeFirstLetter(protectionType.toString().toLowerCase(Locale.ROOT));
                 }
 
                 sendLocale(sender, "protection.typechanged", "type", typeName);
@@ -2607,37 +2608,37 @@ public class LWC {
                 value = value.substring(1);
             }
 
-            if (value.toLowerCase().startsWith("p:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("p:")) {
                 type = Permission.Type.PLAYER;
                 value = value.substring(2);
             }
 
-            if (value.toLowerCase().startsWith("g:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("g:")) {
                 type = Permission.Type.GROUP;
                 value = value.substring(2);
             }
 
-            if (value.toLowerCase().startsWith("t:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("t:")) {
                 type = Permission.Type.TOWN;
                 value = value.substring(2);
             }
 
-            if (value.toLowerCase().startsWith("town:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("town:")) {
                 type = Permission.Type.TOWN;
                 value = value.substring(5);
             }
 
-            if (value.toLowerCase().startsWith("item:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("item:")) {
                 type = Permission.Type.ITEM;
                 value = value.substring(5);
             }
 
-            if (value.toLowerCase().startsWith("r:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("r:")) {
                 type = Permission.Type.REGION;
                 value = value.substring(2);
             }
 
-            if (value.toLowerCase().startsWith("region:")) {
+            if (value.toLowerCase(Locale.ROOT).startsWith("region:")) {
                 type = Permission.Type.REGION;
                 value = value.substring(7);
             }
@@ -2646,7 +2647,7 @@ public class LWC {
                 continue;
             }
 
-            String localeChild = type.toString().toLowerCase();
+            String localeChild = type.toString().toLowerCase(Locale.ROOT);
 
             // If it's a player, convert it to UUID
             if (type == Permission.Type.PLAYER) {

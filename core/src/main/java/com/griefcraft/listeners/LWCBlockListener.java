@@ -62,6 +62,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Locale;
 
 public class LWCBlockListener implements Listener {
 
@@ -573,10 +574,10 @@ public class LWCBlockListener implements Listener {
                 // POST_REGISTRATION event (the modules that log a registration
                 // never saw this one)
                 MessageParser parser = lwc.getPlugin().getMessageParser();
-                String typeName = parser == null ? null : parser.parseMessage(autoRegisterType.toLowerCase());
+                String typeName = parser == null ? null : parser.parseMessage(autoRegisterType.toLowerCase(Locale.ROOT));
 
                 if (typeName == null) {
-                    typeName = StringUtil.capitalizeFirstLetter(autoRegisterType.toLowerCase());
+                    typeName = StringUtil.capitalizeFirstLetter(autoRegisterType.toLowerCase(Locale.ROOT));
                 }
 
                 lwc.sendLocale(player, "protection.onplace.create.finalize", "type", typeName, "block", LWC.materialToString(block));

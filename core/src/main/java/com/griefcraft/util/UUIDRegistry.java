@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Locale;
 
 public class UUIDRegistry {
 
@@ -73,7 +74,7 @@ public class UUIDRegistry {
         }
 
         PlayerInfo playerInfo = new PlayerInfo(uuid, name);
-        String key = name.toLowerCase();
+        String key = name.toLowerCase(Locale.ROOT);
 
         nameToUUIDCache.put(key, playerInfo);
         unresolvedNames.remove(key);
@@ -186,7 +187,7 @@ public class UUIDRegistry {
             return null;
         }
 
-        String nameLower = name.toLowerCase();
+        String nameLower = name.toLowerCase(Locale.ROOT);
 
         try {
             // A valid UUID is checked before the caches and before the negative

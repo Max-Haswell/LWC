@@ -34,6 +34,7 @@ import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.util.Colors;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class AdminClear extends JavaModule {
 
@@ -63,7 +64,7 @@ public class AdminClear extends JavaModule {
             return;
         }
 
-        String toClear = args[1].toLowerCase();
+        String toClear = args[1].toLowerCase(Locale.ROOT);
 
         // the command runs right after a click on a sign; /lwc admin reload
         // database may have disposed the database in between, and the

@@ -34,6 +34,7 @@ import com.griefcraft.model.Mode;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class PersistModule extends JavaModule {
 
@@ -66,7 +67,7 @@ public class PersistModule extends JavaModule {
             return;
         }
 
-        String mode = args[0].toLowerCase();
+        String mode = args[0].toLowerCase(Locale.ROOT);
 
         if (!mode.equals("persist")) {
             return;

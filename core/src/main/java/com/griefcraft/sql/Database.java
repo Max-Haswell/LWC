@@ -45,6 +45,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Locale;
 
 public abstract class Database {
 
@@ -378,7 +379,7 @@ public abstract class Database {
         if (driver == null) {
             // drivers bundled in the jar register themselves through META-INF/services
             try {
-                driver = DriverManager.getDriver("jdbc:" + currentType.toString().toLowerCase() + ":");
+                driver = DriverManager.getDriver("jdbc:" + currentType.toString().toLowerCase(Locale.ROOT) + ":");
             } catch (SQLException e) {
                 log(ServerLanguage.message("startup.database.driver-missing", currentType, e.getMessage()));
                 return false;
@@ -403,7 +404,7 @@ public abstract class Database {
 
         // Connect to the database
         try {
-            connection = driver.connect("jdbc:" + currentType.toString().toLowerCase() + ":" + getDatabasePath(), properties);
+            connection = driver.connect("jdbc:" + currentType.toString().toLowerCase(Locale.ROOT) + ":" + getDatabasePath(), properties);
             connected = true;
             return true;
         } catch (SQLException e) {

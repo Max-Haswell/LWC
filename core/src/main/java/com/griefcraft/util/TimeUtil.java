@@ -28,6 +28,8 @@
 
 package com.griefcraft.util;
 
+import java.util.Locale;
+
 public class TimeUtil {
 
     /**
@@ -49,7 +51,7 @@ public class TimeUtil {
                 continue;
             }
 
-            String sub = split[index].toLowerCase();
+            String sub = split[index].toLowerCase(Locale.ROOT);
             int multiplier = 0; // e.g 2 hours = 2
             long unit = 0; // e.g hours = 3600
 

@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Locale;
 
 public class LWCMCPCSupport extends JavaModule {
 
@@ -40,7 +41,7 @@ public class LWCMCPCSupport extends JavaModule {
         blacklistedPlayers.clear();
 
         for (String player : lwc.getConfiguration().getStringList("optional.blacklistedPlayers", new ArrayList<String>())) {
-            blacklistedPlayers.add(player.toLowerCase());
+            blacklistedPlayers.add(player.toLowerCase(Locale.ROOT));
         }
     }
 
@@ -77,7 +78,7 @@ public class LWCMCPCSupport extends JavaModule {
             return;
         }
 
-        String lowerPlayerName = playerName.toLowerCase();
+        String lowerPlayerName = playerName.toLowerCase(Locale.ROOT);
 
         if (blacklistedPlayers.contains(lowerPlayerName)) {
             event.setCancelled(true);

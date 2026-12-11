@@ -68,6 +68,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
+import java.util.Locale;
 
 public class PhysDB extends Database {
 
@@ -772,7 +773,7 @@ public class PhysDB extends Database {
                     continue;
                 }
 
-                String key = value.toLowerCase();
+                String key = value.toLowerCase(Locale.ROOT);
 
                 if (!resolved.containsKey(key)) {
                     UUID uuid = UUIDRegistry.getUUID(value);
@@ -941,7 +942,7 @@ public class PhysDB extends Database {
 
             if (blockKeys != null) {
                 for (String key : blockKeys) {
-                    String bare = key.toLowerCase();
+                    String bare = key.toLowerCase(Locale.ROOT);
 
                     if (bare.equals("trapped_chest") || bare.equals("146")) {
                         foundTrappedChest = true;
@@ -3689,7 +3690,7 @@ public class PhysDB extends Database {
             return false;
         }
 
-        String message = reason.toLowerCase();
+        String message = reason.toLowerCase(Locale.ROOT);
 
         if (!message.contains("syntax")) {
             return false;

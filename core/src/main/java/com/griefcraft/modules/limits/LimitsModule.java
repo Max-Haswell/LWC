@@ -38,6 +38,7 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
+import java.util.Locale;
 
 
 public class LimitsModule extends JavaModule {
@@ -420,7 +421,7 @@ public class LimitsModule extends JavaModule {
                 Material material = blockId > 0 ? Material.getMaterial(blockId) : null;
 
                 if (limit == -1 && material != null) {
-                    String name = StringUtils.replace(material.toString().toLowerCase(), "block", "");
+                    String name = StringUtils.replace(material.toString().toLowerCase(Locale.ROOT), "block", "");
 
                     if (name.endsWith("_")) {
                         name = name.substring(0, name.length() - 1);

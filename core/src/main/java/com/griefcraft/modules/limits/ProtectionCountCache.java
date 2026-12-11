@@ -33,6 +33,7 @@ import com.griefcraft.util.UUIDRegistry;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Locale;
 
 /**
  * Cached protection counts used by the limits module, keyed by
@@ -127,7 +128,7 @@ public class ProtectionCountCache {
 
         String normalized = UUIDRegistry.normalizeUUID(owner);
 
-        return normalized.toLowerCase();
+        return normalized.toLowerCase(Locale.ROOT);
     }
 
     /**

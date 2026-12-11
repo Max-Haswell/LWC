@@ -36,6 +36,7 @@ import com.griefcraft.sql.Database;
 import com.griefcraft.sql.PhysDB;
 import com.griefcraft.util.Colors;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class DatabaseSetupModule extends JavaModule {
 
@@ -167,7 +168,7 @@ public class DatabaseSetupModule extends JavaModule {
         }
 
         // Should have succeeded - set the database type to the new one
-        lwc.getConfiguration().setProperty("database.adapter", databaseType.toString().toLowerCase());
+        lwc.getConfiguration().setProperty("database.adapter", databaseType.toString().toLowerCase(Locale.ROOT));
         lwc.getConfiguration().save();
 
         // immediately move to the new database

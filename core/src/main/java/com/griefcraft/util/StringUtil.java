@@ -31,6 +31,7 @@ package com.griefcraft.util;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class StringUtil {
 
@@ -96,10 +97,10 @@ public class StringUtil {
         if (str.length() == 0) {
             return str;
         } else if (str.length() == 1) {
-            return str.toUpperCase();
+            return str.toUpperCase(Locale.ROOT);
         }
 
-        char[] string = str.toLowerCase().toCharArray();
+        char[] string = str.toLowerCase(Locale.ROOT).toCharArray();
 
         // First letter - capatalize it
         string[0] = Character.toUpperCase(string[0]);
@@ -161,7 +162,7 @@ public class StringUtil {
             return false;
         }
 
-        String flag = args[0].toLowerCase();
+        String flag = args[0].toLowerCase(Locale.ROOT);
         return flag.equals(checkFlag) || flag.equals("-" + checkFlag);
     }
 

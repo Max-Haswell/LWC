@@ -35,6 +35,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.scripting.event.LWCSendLocaleEvent;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class NoSpamModule extends JavaModule {
 
@@ -67,7 +68,7 @@ public class NoSpamModule extends JavaModule {
             return;
         }
 
-        String mode = args[0].toLowerCase();
+        String mode = args[0].toLowerCase(Locale.ROOT);
 
         if (!mode.equals("nospam")) {
             return;

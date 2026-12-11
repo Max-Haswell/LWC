@@ -38,6 +38,7 @@ import com.griefcraft.util.matchers.DoubleChestMatcher;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import java.util.Locale;
 
 public class FixModule extends JavaModule {
 
@@ -85,7 +86,7 @@ public class FixModule extends JavaModule {
             // a modded block has no Material, and toString() on null threw out
             // of the click right after the fix was applied
             Material material = block.getType();
-            String name = material != null ? material.toString().toLowerCase() : String.valueOf(block.getTypeId());
+            String name = material != null ? material.toString().toLowerCase(Locale.ROOT) : String.valueOf(block.getTypeId());
 
             lwc.sendLocale(player, "lwc.fix.fixed", "block", name);
             player.removeAction(player.getAction("fix"));

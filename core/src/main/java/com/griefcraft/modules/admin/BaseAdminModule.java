@@ -32,6 +32,7 @@ import com.griefcraft.lwc.LWC;
 import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class BaseAdminModule extends JavaModule {
 
@@ -57,7 +58,7 @@ public class BaseAdminModule extends JavaModule {
             event.setCancelled(true);
         } else if (args.length > 0) {
             // check for permissions
-            if (!lwc.hasAdminPermission(sender, "lwc.admin." + args[0].toLowerCase())) {
+            if (!lwc.hasAdminPermission(sender, "lwc.admin." + args[0].toLowerCase(Locale.ROOT))) {
                 event.setCancelled(true);
             }
         }

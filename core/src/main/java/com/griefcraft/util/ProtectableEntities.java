@@ -6,6 +6,7 @@ import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Painting;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryHolder;
+import java.util.Locale;
 
 /**
  * Decides which entities LWC can protect, and how they are named.
@@ -111,7 +112,7 @@ public final class ProtectableEntities {
             return "minecart";
         }
 
-        return entity.getType() == null ? "entity" : entity.getType().toString().toLowerCase().replace('_', ' ');
+        return entity.getType() == null ? "entity" : entity.getType().toString().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     /**

@@ -39,6 +39,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.Locale;
 
 public class LimitsSetup extends JavaModule {
 
@@ -93,7 +94,7 @@ public class LimitsSetup extends JavaModule {
             if (args.length == 2) {
                 // if they're a player it is simple
                 if (!isGroup) {
-                    List<LimitsV2.Limit> found = limits.getPlayerLimits().get(name.toLowerCase());
+                    List<LimitsV2.Limit> found = limits.getPlayerLimits().get(name.toLowerCase(Locale.ROOT));
                     Player target = lwc.getPlugin().getServer().getPlayer(name);
 
                     if (found == null) {
@@ -105,7 +106,7 @@ public class LimitsSetup extends JavaModule {
                     // groupLimits is keyed lowercase (LimitsV2.loadLimits), so
                     // "g:Admins" used to answer "Group override not found"
                     // even though the group was there
-                    List<LimitsV2.Limit> found = limits.getGroupLimits().get(name.toLowerCase());
+                    List<LimitsV2.Limit> found = limits.getGroupLimits().get(name.toLowerCase(Locale.ROOT));
 
                     if (found == null) {
                         sender.sendMessage(Colors.Red + "Group override not found.");
@@ -187,7 +188,7 @@ public class LimitsSetup extends JavaModule {
                             modified = true;
                         } else {
                             // it should be a material
-                            Material material = Material.getMaterial(key.toUpperCase());
+                            Material material = Material.getMaterial(key.toUpperCase(Locale.ROOT));
 
                             // if it's null, try to parse it as a block value
                             if (material == null) {
@@ -204,7 +205,7 @@ public class LimitsSetup extends JavaModule {
                             }
 
                             // good good
-                            configuration.setProperty(path + material.toString().toLowerCase(), intValue);
+                            configuration.setProperty(path + material.toString().toLowerCase(Locale.ROOT), intValue);
                             modified = true;
                         }
                     }
@@ -241,7 +242,7 @@ public class LimitsSetup extends JavaModule {
         // Not found, so we are creating a new section. It is written in the
         // lowercase form LimitsV2 looks up, so a later edit reaches this entry
         // whichever case it is typed in.
-        return group.toLowerCase();
+        return group.toLowerCase(Locale.ROOT);
     }
 
     /**

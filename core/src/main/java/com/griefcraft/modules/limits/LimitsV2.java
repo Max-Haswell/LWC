@@ -47,6 +47,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 public class LimitsV2 extends JavaModule {
 
@@ -94,8 +95,8 @@ public class LimitsV2 extends JavaModule {
             materialCache.put(material.getId() + "", material);
             materialCache.put(materialName, material);
 
-            if (!materialName.equals(material.toString().toLowerCase())) {
-                materialCache.put(material.toString().toLowerCase(), material);
+            if (!materialName.equals(material.toString().toLowerCase(Locale.ROOT))) {
+                materialCache.put(material.toString().toLowerCase(Locale.ROOT), material);
             }
         }
     }
@@ -453,7 +454,7 @@ public class LimitsV2 extends JavaModule {
         List<Limit> limits = new LinkedList<Limit>();
 
         // get all of their own limits
-        String playerName = player.getName().toLowerCase();
+        String playerName = player.getName().toLowerCase(Locale.ROOT);
         if (playerLimits.containsKey(playerName)) {
             limits.addAll(playerLimits.get(playerName));
         }
@@ -474,8 +475,8 @@ public class LimitsV2 extends JavaModule {
 
         // Look over the group limits
         for (String group : lwc.getPermissions().getGroups(player)) {
-            if (groupLimits.containsKey(group.toLowerCase())) {
-                for (Limit limit : groupLimits.get(group.toLowerCase())) {
+            if (groupLimits.containsKey(group.toLowerCase(Locale.ROOT))) {
+                for (Limit limit : groupLimits.get(group.toLowerCase(Locale.ROOT))) {
                     // try to match one already inside what we found
                     Limit matched = findLimit(limits, limit);
 
@@ -626,12 +627,12 @@ public class LimitsV2 extends JavaModule {
 
         // add all of the player limits
         for (String player : keysOrEmpty("players")) {
-            playerLimits.put(player.toLowerCase(), findLimits("players." + player));
+            playerLimits.put(player.toLowerCase(Locale.ROOT), findLimits("players." + player));
         }
 
         // add all of the group limits
         for (String group : keysOrEmpty("groups")) {
-            groupLimits.put(group.toLowerCase(), findLimits("groups." + group));
+            groupLimits.put(group.toLowerCase(Locale.ROOT), findLimits("groups." + group));
         }
     }
 
@@ -726,7 +727,7 @@ public class LimitsV2 extends JavaModule {
                 if (blockId >= 0) {
                     material = Material.getMaterial(blockId);
                 } else {
-                    material = Material.getMaterial(key.toUpperCase());
+                    material = Material.getMaterial(key.toUpperCase(Locale.ROOT));
                 }
 
                 if (material != null) {

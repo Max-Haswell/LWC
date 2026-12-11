@@ -35,6 +35,7 @@ import com.griefcraft.scripting.JavaModule;
 import com.griefcraft.scripting.event.LWCCommandEvent;
 import com.griefcraft.util.StringUtil;
 import org.bukkit.command.CommandSender;
+import java.util.Locale;
 
 public class AdminBackup extends JavaModule {
 
@@ -65,7 +66,7 @@ public class AdminBackup extends JavaModule {
         }
 
         // The action they want to perform
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(Locale.ROOT);
 
         if (action.equals("create")) {
             // Dumb code for now

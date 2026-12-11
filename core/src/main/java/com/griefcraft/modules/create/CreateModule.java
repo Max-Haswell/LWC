@@ -44,6 +44,7 @@ import com.griefcraft.util.StringUtil;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import java.util.Locale;
 
 public class CreateModule extends JavaModule {
 
@@ -130,7 +131,7 @@ public class CreateModule extends JavaModule {
             return;
         }
 
-        String protectionType = split[0].toLowerCase();
+        String protectionType = split[0].toLowerCase(Locale.ROOT);
         String protectionData = StringUtil.join(split, 1);
 
         // The action's data is free text: onCommand() writes what the player
@@ -278,7 +279,7 @@ public class CreateModule extends JavaModule {
         LWCPlayer player = lwc.wrapPlayer(sender);
 
         String full = StringUtil.join(args, 0).trim();
-        String type = args[0].toLowerCase();
+        String type = args[0].toLowerCase(Locale.ROOT);
         String data = StringUtil.join(args, 1);
         event.setCancelled(true);
 

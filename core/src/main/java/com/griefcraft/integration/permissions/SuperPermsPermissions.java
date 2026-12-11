@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Locale;
 
 public class SuperPermsPermissions implements IPermissions {
 
@@ -134,7 +135,7 @@ public class SuperPermsPermissions implements IPermissions {
             // case-insensitively (Protection.getAccess uses equalsIgnoreCase,
             // LimitsV2 lowercases the key), so "group.Builder" and
             // "group.builder" are one group here as well
-            if (seen.add(name.toLowerCase())) {
+            if (seen.add(name.toLowerCase(Locale.ROOT))) {
                 groups.add(name);
             }
         }
