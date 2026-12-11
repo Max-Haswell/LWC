@@ -459,6 +459,29 @@ public class EconomyHookSourceTest {
                 module.contains("warned.clear()"));
     }
 
+    @Test
+    public void aNonNumericBlockChargeIsReportedRatherThanSwallowed() throws Exception {
+        String body = method(read(module()), "public void onRegisterProtection(LWCProtectionRegisterEvent event)");
+
+        // the block override comes from protections.yml ("charge: 5 dollars"),
+        // and the NumberFormatException around it was an empty catch: the charge
+        // stayed 0D, the player got a free protection and nothing was logged
+        int parse = body.indexOf("Double.parseDouble(value)");
+
+        assertTrue("the block override is no longer parsed at all", parse > 0);
+
+        int catchAt = body.indexOf("catch (NumberFormatException e)", parse);
+
+        assertTrue("the block override parse is no longer guarded", catchAt > parse);
+
+        int nextCatch = body.indexOf("} else {", parse);
+        String guarded = body.substring(catchAt, nextCatch > catchAt ? nextCatch : body.length());
+
+        assertTrue("a non-numeric charge override is still swallowed silently: the protection is "
+                        + "free and the owner is never told why",
+                guarded.contains("warnOnce("));
+    }
+
     private static File plugin() {
         return economy("bukkit", "LWCEconomyPlugin.java");
     }

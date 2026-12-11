@@ -3285,7 +3285,7 @@ public class PhysDB extends Database {
      * The protections are read inside the same loop with a plain SELECT instead
      * of {@code loadProtection()}: that call goes through the cached statements
      * of this class, and re-executing one of them closes the ResultSet this
-     * method is walking (see {@code Database.lockStatement}).
+     * method is walking (see {@code Database.prepareUncached()}).
      *
      * @return true if a migration step failed
      */

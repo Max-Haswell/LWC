@@ -309,11 +309,21 @@ public class DoorsModule extends JavaModule {
             return null;
         }
 
-        Block found;
+        // The vanilla half is matched with the same rule: looking only for the
+        // *material* also accepted a neighbouring door that is a different one -
+        // its top half (bit 0x8 set, i.e. the block above a door in a corner) or
+        // a door facing another way. Toggling 0x4 on either of those opened or
+        // closed a door nobody clicked, and both are "doors" by material, so the
+        // lookup never noticed.
+        for (BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
+            Block relative = block.getRelative(face);
 
-        for (Material material : DoorMatcher.PROTECTABLES_DOORS) {
-            if ((found = lwc.findAdjacentBlock(block, material)) != null) {
-                return found;
+            if (!DoorMatcher.PROTECTABLES_DOORS.contains(relative.getType())) {
+                continue;
+            }
+
+            if (DoorMatcher.isDoubleDoorPartner(block.getTypeId(), block.getData(), relative.getTypeId(), relative.getData())) {
+                return relative;
             }
         }
 

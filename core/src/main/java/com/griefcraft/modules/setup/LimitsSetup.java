@@ -253,18 +253,38 @@ public class LimitsSetup extends JavaModule {
      * @return
      */
     private String getCaseCorrectPlayerName(Configuration configuration, String player) {
-        try {
-            List<String> keys = configuration.getKeys("players");
+        return resolvePlayerSectionName(configuration.getKeys("players"), player);
+    }
 
-            for (String key : keys) {
-                if (key.equalsIgnoreCase(player)) {
+    /**
+     * The section name a player's limits are written under.
+     * <p/>
+     * An existing entry keeps its spelling, so "/lwc setup limits Notch stone
+     * 5" edits the same "players.Notch" that is already in limitsv2.yml. A new
+     * one is created in the lowercase form LimitsV2 looks up
+     * (loadLimits() keys playerLimits on name.toLowerCase()): writing the name
+     * as typed created "players.Notch" next to the "players.notch" the plugin
+     * reads, so the admin was told the limits were set and the player kept the
+     * defaults until the entry was renamed by hand.
+     *
+     * @param existing the keys of the players section, may be null
+     * @param player   the player name as typed
+     * @return the section name to write
+     */
+    static String resolvePlayerSectionName(List<String> existing, String player) {
+        if (player == null) {
+            return null;
+        }
+
+        if (existing != null) {
+            for (String key : existing) {
+                if (key != null && key.equalsIgnoreCase(player)) {
                     return key;
                 }
             }
-        } catch (NullPointerException e) { }
+        }
 
-        // Not found, so we assume we're creating a new one
-        return player;
+        return player.toLowerCase(Locale.ROOT);
     }
 
 }

@@ -631,6 +631,14 @@ public class EconomyModule extends JavaModule {
             try {
                 charge = Double.parseDouble(value);
             } catch (NumberFormatException e) {
+                // A block override is text from protections.yml, and one typo
+                // ("5 dollars" instead of "5") used to be swallowed here: the
+                // charge stayed 0D and the player got a free protection without
+                // a word in the log, while every other nonsense price is
+                // reported by warnOnce(). Zero is still the answer - there is
+                // no number to charge - but say why.
+                warnOnce("charge-override:" + value, "LWC-iConomy: the charge override \"" + value
+                        + "\" for " + block.getType() + " is not a number, so that protection is free. Fix the charge in protections.yml.");
             }
         } else {
             charge = resolveDouble(player, "charge", false);

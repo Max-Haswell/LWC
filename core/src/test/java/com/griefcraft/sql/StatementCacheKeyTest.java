@@ -76,6 +76,32 @@ public class StatementCacheKeyTest {
         assertSame(plain, cache(database).get("INSERT INTO lwc_history VALUES (?)"));
     }
 
+    @Test
+    public void thereIsNoSecondStatementReservationAnyMore() {
+        // lockStatement()/releaseStatement() were never called by anything (the
+        // full protection scan uses prepareUncached() instead), so the
+        // "reservedStatement" branch in prepare() could only ever be true and
+        // the private-copy path behind it was dead code. A statement that is
+        // asked for twice has to be the cached one - that is the whole point of
+        // the cache on SQLite.
+        for (String name : new String[]{"lockStatement", "releaseStatement"}) {
+            boolean found = false;
+
+            for (java.lang.reflect.Method method : Database.class.getDeclaredMethods()) {
+                if (method.getName().equals(name)) {
+                    found = true;
+                }
+            }
+
+            assertFalse("Database still declares " + name + "(), which nothing calls", found);
+        }
+
+        for (java.lang.reflect.Field field : Database.class.getDeclaredFields()) {
+            assertFalse("Database still keeps the never-used reservedStatement field",
+                    field.getName().equals("reservedStatement"));
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> cache(Database database) throws Exception {
         Field field = Database.class.getDeclaredField("statementCache");

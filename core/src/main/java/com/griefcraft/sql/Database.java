@@ -166,43 +166,6 @@ public abstract class Database {
     private volatile boolean useStatementCache = true;
 
     /**
-     * The statement that is currently open for one row at a time.
-     * <p/>
-     * A cached statement is handed out again by {@link #prepare(String)}, and
-     * executing it again closes the {@code ResultSet} of the previous execution.
-     * Reading two of them in the same call therefore silently truncated the first
-     * one. {@link #lockStatement} marks the one statement that may stay open, so
-     * that a second cached statement is handed out as a private copy instead.
-     */
-    private PreparedStatement reservedStatement;
-
-    /**
-     * Take a cached statement for exclusive use until {@link #releaseStatement}.
-     * <p/>
-     * Re-entering it (the same statement asked for twice) drops the reservation:
-     * two open statements of the same SQL would otherwise share one handle again,
-     * and the caller then gets a private copy, which is what it needs.
-     *
-     * @param declared the statement returned by {@link #prepare(String)}
-     * @return the statement to use - the cached one, or a fresh copy
-     * @throws SQLException when a copy could not be prepared
-     */
-    public PreparedStatement lockStatement(PreparedStatement declared) throws SQLException {
-        if (declared == null) {
-            return null;
-        }
-
-        // the same statement is already open: give this caller its own handle
-        if (reservedStatement == declared) {
-            reservedStatement = null;
-            return connection.prepareStatement(declared.toString());
-        }
-
-        reservedStatement = declared;
-        return declared;
-    }
-
-    /**
      * Use this connection instead of {@link #connect()}.
      * <p/>
      * For a database that is already open (the backup helpers open their own
@@ -222,13 +185,6 @@ public abstract class Database {
      */
     public void setPrefix(String prefix) {
         this.prefix = prefix == null ? "" : prefix;
-    }
-
-    /**
-     * Allow a statement taken by {@link #lockStatement} to be handed out again.
-     */
-    public void releaseStatement() {
-        reservedStatement = null;
     }
 
     public Database() {
@@ -749,10 +705,7 @@ public abstract class Database {
             // row for good.
             PreparedStatement cached = statementCache.get(sql);
 
-            // A statement that is already open is not handed out again: the
-            // driver closes the ResultSet of the previous execution, which
-            // truncated the caller's cursor. That caller gets a private copy.
-            if (cached != null && reservedStatement != cached) {
+            if (cached != null) {
                 Statistics.addQuery();
                 return cached;
             }
@@ -765,10 +718,10 @@ public abstract class Database {
                 preparedStatement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
             } else {
                 preparedStatement = connection.prepareStatement(sql);
-            }
 
-            if (useStatementCache && !returnGeneratedKeys) {
-                statementCache.put(sql, preparedStatement);
+                if (useStatementCache) {
+                    statementCache.put(sql, preparedStatement);
+                }
             }
 
             Statistics.addQuery();
