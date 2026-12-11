@@ -267,7 +267,20 @@ public class AdminCleanup extends JavaModule {
                 // TODO separate stream logic to somewhere else :)
                 // Create a new database connection, we are just reading
                 database = new PhysDB();
-                database.connect();
+
+                // connect() answers "this did not work" and leaves the
+                // connection null; the three dereferences right below then threw
+                // an NPE, which the catch at the bottom reported as
+                // "Exception caught during cleanup: null" - an admin reading
+                // that line had no way to know the second connection (the usual
+                // reason on MySQL: max_connections, or a server that went away)
+                // was what failed. The main handle is checked above for the same
+                // reason.
+                if (!database.connect()) {
+                    sender.sendMessage(Colors.Red + "Could not open a second database connection for the cleanup, nothing was cleaned up.");
+                    return;
+                }
+
                 database.load();
 
                 resultStatement = database.getConnection().createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);

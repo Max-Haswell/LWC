@@ -58,7 +58,42 @@ public class UpdaterFile {
 
         UpdaterFile other = (UpdaterFile) obj;
 
-        return other.getLocalLocation().equals(localLocation) && other.getRemoteLocation().equals(remoteLocation);
+        // getLocalLocation()/getRemoteLocation() answer whatever was handed to
+        // the constructor, and both constructors are called with whatever the
+        // updater list held: reading them from `other` and calling equals() on
+        // them makes the comparison asymmetric as well as nullable - the same
+        // object compared from the other side answered differently, and a null
+        // location threw out of contains()/remove().
+        return equal(localLocation, other.getLocalLocation())
+                && equal(remoteLocation, other.getRemoteLocation());
+    }
+
+    /**
+     * Null-safe string equality.
+     *
+     * @param a one value, may be null
+     * @param b the other value, may be null
+     * @return TRUE when both are null or both are equal
+     */
+    private static boolean equal(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    /**
+     * Equal objects must answer the same hash.
+     * <p/>
+     * {@link #equals(Object)} compares the two locations, and this class did not
+     * override hashCode() at all: two equal UpdaterFile objects fell into
+     * different buckets of a HashSet/HashMap, so a file the updater had already
+     * seen was offered again.
+     */
+    @Override
+    public int hashCode() {
+        int hash = 17;
+        hash = hash * 31 + (localLocation == null ? 0 : localLocation.hashCode());
+        hash = hash * 31 + (remoteLocation == null ? 0 : remoteLocation.hashCode());
+
+        return hash;
     }
 
     /**
