@@ -137,7 +137,14 @@ public class AdminRebuild extends JavaModule {
             // Protection's creator
             String creator = history.getString("creator");
 
-            if (creator == null) {
+            // getString() answers "" for a row without the key (it never answers
+            // null), so the old null check never fired: a history row that lost
+            // its creator - removed by hand, written by a build that did not add
+            // the metadata, or a shortened metadata column - was rebuilt into a
+            // protection owned by the empty string. Nobody could open that chest
+            // afterwards, not even the player who built it, and the command
+            // reported a success.
+            if (!hasUsableCreator(creator)) {
                 sender.sendMessage(String.format("Unable to match owner at Id:%d", history.getId()));
                 failed ++;
                 iter.remove();
@@ -206,6 +213,24 @@ public class AdminRebuild extends JavaModule {
         int total = created + failed;
 
         return total > 0 ? ((float) created / total) * 100 : 0.0f;
+    }
+
+    /**
+     * Is this history "creator" value usable as the owner of the rebuilt
+     * protection?
+     * <p/>
+     * {@link History#getString(String)} answers an empty string for a row
+     * without the key - it never answers null - so the old
+     * {@code creator == null} test was dead code: a row that had lost its
+     * creator was rebuilt into a protection owned by the empty string. Nobody
+     * could open that block afterwards, not even the player who built it, and
+     * the command reported the rebuild as a success.
+     *
+     * @param creator the value read from the history metadata
+     * @return TRUE when it can be used as an owner
+     */
+    static boolean hasUsableCreator(String creator) {
+        return creator != null && !creator.trim().isEmpty();
     }
 
     /**

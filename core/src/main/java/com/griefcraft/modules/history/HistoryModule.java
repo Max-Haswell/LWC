@@ -103,6 +103,37 @@ public class HistoryModule extends JavaModule {
     }
 
     /**
+     * Read the page number stored in the "history" action.
+     * <p/>
+     * The page is free-form text: it is written by LWC itself, but an action can
+     * also be left over from an older build, put there by another plugin, or
+     * hand-edited. Two bugs came out of trusting it:
+     * <ul>
+     * <li>a value that is not a number (and a missing data, which parses as
+     * null) threw NumberFormatException out of the click handler;</li>
+     * <li>a negative value parses perfectly well, so it survived and the only
+     * bound checked afterwards was the upper one - the lookup then indexed the
+     * history list with a negative position and threw
+     * IndexOutOfBoundsException, again out of the click handler, because the
+     * comment above the check claimed the negative case was impossible.</li>
+     * </ul>
+     *
+     * @param pageData the action data, may be null
+     * @return the page index, never negative
+     */
+    static int parsePage(String pageData) {
+        int page;
+
+        try {
+            page = pageData == null ? 0 : Integer.parseInt(pageData.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+
+        return page < 0 ? 0 : page;
+    }
+
+    /**
      * History tool logic
      *
      * @param player
@@ -120,22 +151,7 @@ public class HistoryModule extends JavaModule {
         }
 
         // the current "page"
-        // The page is stored as text in the action. If it cannot be read (an
-        // action left over from an older build, or hand-edited data), the player
-        // used to get an internal error from inside the tool handler.
-        int page;
-
-        // getData() is null for an action that was created without any (another
-        // plugin, or an older build): Integer.parseInt(null) throws
-        // NumberFormatException too, but only by accident, and the message said
-        // "cannot parse null" instead of using the first page
-        String pageData = action.getData();
-
-        try {
-            page = pageData == null ? 0 : Integer.parseInt(pageData);
-        } catch (NumberFormatException e) {
-            page = 0;
-        }
+        int page = parsePage(action.getData());
 
         // load the history objects for the protection
         List<History> relatedHistory = null;
@@ -155,9 +171,16 @@ public class HistoryModule extends JavaModule {
 
         relatedHistory = filterByWorld(lwc, relatedHistory, world);
 
-        // only the upper bound can be out of range here: an unreadable or
-        // negative value was already turned into 0 above, so the "page < 0" half
-        // of this test was dead code
+        // the loader answers an empty list, never null, but the world filter is
+        // free to answer the null it was handed: a null here used to throw an
+        // NPE out of the click handler instead of saying "no results"
+        if (relatedHistory == null) {
+            relatedHistory = new ArrayList<History>();
+        }
+
+        // the page of an action that outlived its history (rows deleted by
+        // /lwc admin cleanup, a filter that dropped the last page) is past the
+        // end of the list: fall back to the first page instead of the throw
         if (page >= relatedHistory.size()) {
             page = 0;
         }
