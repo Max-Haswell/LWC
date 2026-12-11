@@ -47,6 +47,27 @@ public class UUIDFetcherTimeoutTest {
                 connect > open);
     }
 
+    /**
+     * The reverse lookup (UUID -> name) is the same class of defect.
+     * <p/>
+     * {@code NameFetcher} is reached from {@code UUIDRegistry.getName()}, which
+     * /lwc history, /lwc info and the owner column of every protection call - on
+     * the main thread. It had neither timeout, so a stalled sessionserver froze
+     * the server exactly like the profile endpoint did.
+     */
+    @Test
+    public void theReverseLookupGivesUpToo() throws Exception {
+        String source = read("NameFetcher.java");
+
+        assertTrue("NameFetcher sets no connect timeout", source.contains("setConnectTimeout("));
+        assertTrue("NameFetcher sets no read timeout", source.contains("setReadTimeout("));
+
+        int open = source.indexOf("openConnection()");
+
+        assertTrue("the timeouts are set before the connection is opened, which is too early to matter",
+                source.indexOf("setConnectTimeout(") > open);
+    }
+
     private static String read(String name) throws Exception {
         for (String prefix : new String[]{"", ".." + File.separator, ".." + File.separator + ".." + File.separator}) {
             File file = new File(prefix + "core" + File.separator + "src" + File.separator + "main"

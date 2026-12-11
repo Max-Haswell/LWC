@@ -21,6 +21,17 @@ import java.util.concurrent.Callable;
 
 public class NameFetcher implements Callable<Map<UUID, String>> {
     private static final String PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
+
+    /**
+     * Up to this long for the TCP handshake, and the same for every read.
+     * <p/>
+     * The same defect UUIDFetcher had (fixed in 4.6.11): URLConnection waits
+     * forever by default. getName() is reached from /lwc history, /lwc info and
+     * the owner column of every protection, i.e. from the main thread, so a
+     * Mojang endpoint that accepted the connection and then stopped answering
+     * froze the whole server rather than one lookup.
+     */
+    private static final int TIMEOUT = 5000;
     private final JSONParser jsonParser = new JSONParser();
     private final List<UUID> uuids;
 
@@ -32,6 +43,10 @@ public class NameFetcher implements Callable<Map<UUID, String>> {
         Map<UUID, String> uuidStringMap = new HashMap<UUID, String>();
         for (UUID uuid : uuids) {
             HttpURLConnection connection = (HttpURLConnection) new URL(PROFILE_URL + uuid.toString().replace("-", "")).openConnection();
+
+            // without these the read below blocks forever (see TIMEOUT)
+            connection.setConnectTimeout(TIMEOUT);
+            connection.setReadTimeout(TIMEOUT);
             Object parsed;
 
             // The stream was never closed and the connection never released:

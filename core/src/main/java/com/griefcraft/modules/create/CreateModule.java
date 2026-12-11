@@ -150,8 +150,22 @@ public class CreateModule extends JavaModule {
             return;
         }
 
+        // The owner column holds a UUID for everything written by a current
+        // build, but getUniqueId() is null for a wrapper whose Player is gone
+        // (and on very old servers): three call sites below called toString() on
+        // it and threw a NullPointerException out of the middle of a
+        // registration. registerProtection() resolves a name itself, so the
+        // name is a valid fallback and the registration still succeeds.
+        String ownerKey = player.getUniqueId() != null ? player.getUniqueId().toString() : player.getName();
+
+        if (ownerKey == null) {
+            lwc.sendLocale(player, "protection.interact.create.failed");
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         // misc data we'll use later
-        String playerName = player.getName();
         String worldName = block.getWorld().getName();
         int blockX = block.getX();
         int blockY = block.getY();
@@ -170,11 +184,11 @@ public class CreateModule extends JavaModule {
         Protection protection = null;
 
         if (protectionType.equals("public")) {
-            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PUBLIC, worldName, player.getUniqueId().toString(), "", blockX, blockY, blockZ);
+            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PUBLIC, worldName, ownerKey, "", blockX, blockY, blockZ);
         } else if (protectionType.equals("password")) {
             String password = lwc.encrypt(protectionData);
 
-            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PASSWORD, worldName, player.getUniqueId().toString(), password, blockX, blockY, blockZ);
+            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.PASSWORD, worldName, ownerKey, password, blockX, blockY, blockZ);
 
             // registerProtection() returns null when the row cannot be read
             // back right after the INSERT, so this must not be added blindly
@@ -187,7 +201,7 @@ public class CreateModule extends JavaModule {
             // two names, silently granting the wrong ones)
             String[] rights = StringUtil.splitLiteral(protectionData, " ");
 
-            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.matchType(protectionType), worldName, player.getUniqueId().toString(), "", blockX, blockY, blockZ);
+            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.matchType(protectionType), worldName, ownerKey, "", blockX, blockY, blockZ);
 
             if (protection != null) {
                 lwc.processRightsModifications(player, protection, rights);

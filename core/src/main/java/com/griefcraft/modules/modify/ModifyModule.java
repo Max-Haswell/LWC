@@ -84,6 +84,11 @@ public class ModifyModule extends JavaModule {
 
         if (!lwc.isAdmin(bPlayer) && Boolean.parseBoolean(readonly)) {
             lwc.sendLocale(player, "protection.accessdenied");
+
+            // the action /cmodify armed stayed in the player's list: the next
+            // click anywhere was then consumed as another rights change on that
+            // block. Every other exit of this handler clears it
+            lwc.removeModes(player);
             return;
         }
 
