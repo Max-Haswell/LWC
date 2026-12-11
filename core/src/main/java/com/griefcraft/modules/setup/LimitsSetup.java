@@ -261,11 +261,11 @@ public class LimitsSetup extends JavaModule {
      * <p/>
      * An existing entry keeps its spelling, so "/lwc setup limits Notch stone
      * 5" edits the same "players.Notch" that is already in limitsv2.yml. A new
-     * one is created in the lowercase form LimitsV2 looks up
-     * (loadLimits() keys playerLimits on name.toLowerCase()): writing the name
-     * as typed created "players.Notch" next to the "players.notch" the plugin
-     * reads, so the admin was told the limits were set and the player kept the
-     * defaults until the entry was renamed by hand.
+     * one is created in the lowercase form LimitsV2 looks up (loadLimits()
+     * keys playerLimits on the lower-cased name): writing the name as typed
+     * created "players.Notch" next to the "players.notch" the plugin reads, so
+     * the admin was told the limits were set and the player kept the defaults
+     * until the entry was renamed by hand.
      *
      * @param existing the keys of the players section, may be null
      * @param player   the player name as typed
