@@ -133,6 +133,23 @@ public class CreateModule extends JavaModule {
         String protectionType = split[0].toLowerCase();
         String protectionData = StringUtil.join(split, 1);
 
+        // The action's data is free text: onCommand() writes what the player
+        // typed, but an action is a plain object any module (or a reload of the
+        // plugin) can leave behind, and matchType() below throws for anything
+        // that is not a protection type. onCommand() catches exactly this
+        // exception; here it escaped out of the click handler, i.e. as an
+        // internal error on every click with the mode still armed - the player
+        // could not even get rid of it by clicking again.
+        Protection.Type protectionKind;
+
+        try {
+            protectionKind = Protection.Type.matchType(protectionType);
+        } catch (IllegalArgumentException e) {
+            lwc.removeModes(player);
+            event.setResult(Result.CANCEL);
+            return;
+        }
+
         // check permissions again (DID THE LITTLE SHIT MOVE WORLDS??!?!?!?!?!?)
         if (!lwc.hasPermission(event.getPlayer(), "lwc.create." + protectionType, "lwc.create", "lwc.protect")) {
             lwc.sendLocale(player, "protection.accessdenied");
@@ -201,7 +218,7 @@ public class CreateModule extends JavaModule {
             // two names, silently granting the wrong ones)
             String[] rights = StringUtil.splitLiteral(protectionData, " ");
 
-            protection = physDb.registerProtection(block.getTypeId(), Protection.Type.matchType(protectionType), worldName, ownerKey, "", blockX, blockY, blockZ);
+            protection = physDb.registerProtection(block.getTypeId(), protectionKind, worldName, ownerKey, "", blockX, blockY, blockZ);
 
             if (protection != null) {
                 lwc.processRightsModifications(player, protection, rights);
