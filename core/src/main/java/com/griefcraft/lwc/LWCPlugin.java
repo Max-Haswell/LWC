@@ -409,7 +409,7 @@ public class LWCPlugin extends JavaPlugin {
             // build that lost the lang/ folder, therefore failed to start with
             // no explanation at all. Report it as a missing resource instead, so
             // the handler below says what is wrong.
-            defaultBundle = new PropertyResourceBundle(new InputStreamReader(openLocaleEntry(file, "lang/lwc_en.properties"), "UTF-8"));
+            defaultBundle = readLocaleBundle(file, "lang/lwc_en.properties");
             locale = new LWCResourceBundle(defaultBundle);
 
             try {
@@ -423,7 +423,7 @@ public class LWCPlugin extends JavaPlugin {
 
             // and now check if a bundled locale the same as the server's locale exists
             try {
-                optionalBundle = new PropertyResourceBundle(new InputStreamReader(openLocaleEntry(file, "lang/lwc_" + localization + ".properties"), "UTF-8"));
+                optionalBundle = readLocaleBundle(file, "lang/lwc_" + localization + ".properties");
             } catch (MissingResourceException e) {
             } catch (NullPointerException e) {
                 // file wasn't found :p - that's ok
@@ -511,6 +511,36 @@ public class LWCPlugin extends JavaPlugin {
             try {
                 stream.close();
             } catch (IOException e) {
+            }
+        }
+    }
+
+    /**
+     * Read one locale bundle out of the plugin jar.
+     * <p/>
+     * The stream is closed here, in a finally: it used to be handed to
+     * {@link InputStreamReader} and never closed. The reader is not reachable
+     * afterwards (the bundle copies the values in its constructor), so every
+     * <code>/lwc admin reload</code> leaked one open entry of the jar - and on
+     * Windows an open handle can stop the jar from being replaced.
+     *
+     * @param file the plugin jar
+     * @param path the entry path
+     * @return the bundle
+     * @throws IOException                 when the entry cannot be read
+     * @throws MissingResourceException    when the jar does not contain it
+     */
+    private static PropertyResourceBundle readLocaleBundle(JarFile file, String path) throws IOException {
+        InputStream stream = openLocaleEntry(file, path);
+
+        try {
+            return new PropertyResourceBundle(new InputStreamReader(stream, "UTF-8"));
+        } finally {
+            try {
+                stream.close();
+            } catch (IOException e) {
+                // the bundle has already been read; a failing close of a jar
+                // entry is not worth failing startup for
             }
         }
     }

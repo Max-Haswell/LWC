@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Similar to LRUCache but instead uses WeakReferences.
@@ -53,18 +54,29 @@ public class WeakLRUCache<K, V> implements Map<K, V> {
 
     /**
      * The cache's max capacity
+     * <p/>
+     * Not final: {@code ProtectionCache.increaseIfNecessary()} raises the limit
+     * of every cache it owns while the server is running, from the main thread,
+     * and the eviction rule of the backing map reads it from whichever thread
+     * is inserting. Without volatile the raised limit is not required to become
+     * visible, so the adaptive growth could be ignored on other threads.
      */
-    protected int maxCapacity;
+    protected volatile int maxCapacity;
 
     /**
      * Amount of reads performed on the cache
+     * <p/>
+     * Atomic, like the counters of {@link LRUCache}: the cache is read from the
+     * main thread and from async tasks (the admin cleanup walks every
+     * protection), and a plain <code>reads++</code> from two threads loses
+     * updates and publishes a half-written long on 32-bit JVMs.
      */
-    private long reads = 0;
+    private final AtomicLong reads = new AtomicLong();
 
     /**
      * Amount of writes performed on the cache
      */
-    private long writes = 0;
+    private final AtomicLong writes = new AtomicLong();
 
     public WeakLRUCache(int capacity) {
         this.maxCapacity = capacity;
@@ -81,14 +93,14 @@ public class WeakLRUCache<K, V> implements Map<K, V> {
      * @return amount of reads on the cache
      */
     public long getReads() {
-        return reads;
+        return reads.get();
     }
 
     /**
      * @return amount of writes on the cache
      */
     public long getWrites() {
-        return writes;
+        return writes.get();
     }
 
     /**
@@ -97,8 +109,31 @@ public class WeakLRUCache<K, V> implements Map<K, V> {
     private void processQueue() {
         WeakValue<V, K> weakValue;
         while ((weakValue = (WeakValue<V, K>) queue.poll()) != null) {
-            // remove it from the cache
-            weakCache.remove(weakValue.key);
+            // remove the entry this reference came from, not whatever sits under
+            // its key now: the value of a key can have been replaced between the
+            // garbage collection and this poll (put() installs a new reference
+            // for the same key), and removing by key alone threw that live value
+            // away - the protection then disappeared from the cache and every
+            // lookup for it went back to the database, or answered "no
+            // protection" for a block that was still locked
+            evictIfStale(weakValue.key, weakValue);
+        }
+    }
+
+    /**
+     * Drop a collected entry, unless its key has been given a new value since.
+     * <p/>
+     * Package visible so the rule can be checked without waiting for a garbage
+     * collection.
+     *
+     * @param key       the key the collected value was stored under
+     * @param reference the collected reference
+     */
+    void evictIfStale(Object key, Object reference) {
+        // a conditional remove: Map.remove(key, value) is a Java 8 default
+        // method, and LWC still runs on Java 7 servers (1.7.10)
+        if (weakCache.get(key) == reference) {
+            weakCache.remove(key);
         }
     }
 
@@ -138,7 +173,7 @@ public class WeakLRUCache<K, V> implements Map<K, V> {
     }
 
     public V get(Object key) {
-        reads++;
+        reads.incrementAndGet();
         processQueue();
 
         WeakValue<V, K> weakRef = weakCache.get(key);
@@ -157,7 +192,7 @@ public class WeakLRUCache<K, V> implements Map<K, V> {
     }
 
     public V put(K key, V value) {
-        writes++;
+        writes.incrementAndGet();
         processQueue();
 
         WeakValue<V, K> oldRef = weakCache.put(key, new WeakValue<V, K>(value, key, queue));

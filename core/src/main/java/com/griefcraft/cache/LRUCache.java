@@ -29,23 +29,33 @@
 package com.griefcraft.cache;
 
 import java.util.LinkedHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class LRUCache<K, V> extends LinkedHashMap<K, V> {
 
     /**
      * The max number of entries allowed
+     * <p/>
+     * Changed at runtime by {@code ProtectionCache.increaseIfNecessary()} (the
+     * adaptive growth of the protection cache), so it cannot be final; volatile
+     * so the new limit is seen by whichever thread inserts next.
      */
-    protected int maxCapacity;
+    protected volatile int maxCapacity;
 
     /**
      * Amount of reads performed on the cache
+     * <p/>
+     * Atomic: the cache is read from the main thread and from async tasks (the
+     * admin cleanup walks every protection), and a plain <code>reads++</code>
+     * loses updates when two threads do it at once - and publishes a half
+     * written long on a 32-bit JVM.
      */
-    private long reads = 0;
+    private final AtomicLong reads = new AtomicLong();
 
     /**
      * Amount of writes performed on the cache
      */
-    private long writes = 0;
+    private final AtomicLong writes = new AtomicLong();
 
     public LRUCache(int maxCapacity) {
         super(maxCapacity, 0.75f, true);
@@ -54,13 +64,13 @@ public class LRUCache<K, V> extends LinkedHashMap<K, V> {
 
     @Override
     public V get(Object key) {
-        reads++;
+        reads.incrementAndGet();
         return super.get(key);
     }
 
     @Override
     public V put(K key, V value) {
-        writes++;
+        writes.incrementAndGet();
         return super.put(key, value);
     }
 
@@ -73,14 +83,14 @@ public class LRUCache<K, V> extends LinkedHashMap<K, V> {
      * @return amount of reads on the cache
      */
     public long getReads() {
-        return reads;
+        return reads.get();
     }
 
     /**
      * @return amount of writes on the cache
      */
     public long getWrites() {
-        return writes;
+        return writes.get();
     }
 
 }

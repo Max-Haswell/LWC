@@ -65,17 +65,40 @@ public class Tuple<X, Y> {
 
     @Override
     public boolean equals(Object object) {
+        // identity first, then the fields with equals(), not with ==: two tuples
+        // built from equal-but-distinct values (two Strings, two Integers above
+        // the autobox cache range of 127) were not equal, so a Tuple used as a
+        // map key could never be found again.
+        if (this == object) {
+            return true;
+        }
+
         if (!(object instanceof Tuple)) {
             return false;
         }
 
-        Tuple tuple = (Tuple) object;
-        return tuple.x == x && tuple.y == y;
+        Tuple<?, ?> tuple = (Tuple<?, ?>) object;
+
+        return equal(x, tuple.x) && equal(y, tuple.y);
+    }
+
+    /**
+     * Null-safe equality, matching {@link #hashCode()}.
+     */
+    private static boolean equal(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     @Override
     public int hashCode() {
-        return x.hashCode() ^ y.hashCode();
+        // either half may be null (new Tuple<String, String>(null, "x")), and
+        // dereferencing it turned an ordinary map put() into a
+        // NullPointerException
+        int hash = 17;
+        hash = hash * 31 + (x == null ? 0 : x.hashCode());
+        hash = hash * 31 + (y == null ? 0 : y.hashCode());
+
+        return hash;
     }
 
 }

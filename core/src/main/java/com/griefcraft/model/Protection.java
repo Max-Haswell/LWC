@@ -570,12 +570,20 @@ public class Protection {
      * @return
      */
     public void removeFlag(Flag flag) {
-        if (removed) {
+        // addFlag() refuses a null and answers false; this one dereferenced it.
+        // The caller is /lwc flag <name> off (BaseFlagModule), which builds a
+        // Flag from the name it read - but the flag is also part of the public
+        // API, and a null there threw out of the middle of the command after the
+        // event had already been cancelled.
+        if (removed || flag == null || flag.getType() == null) {
             return;
         }
 
-        flags.remove(flag.getType());
-        this.modified = true;
+        // only a real change counts as one: marking the protection modified for
+        // a flag it does not have queued a database write on every command
+        if (flags.remove(flag.getType()) != null) {
+            this.modified = true;
+        }
     }
 
     /**

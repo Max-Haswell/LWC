@@ -52,7 +52,11 @@ public class Configuration extends ConfigurationNode {
     /**
      * List of loaded config files
      */
-    private static Map<String, Configuration> loaded = new HashMap<String, Configuration>();
+    // Loaded from the main thread, but read from any thread: ServerLanguage
+    // looks core.yml up while a message is being formatted (including from the
+    // async cleanup and backup tasks). A plain HashMap read during a resize can
+    // answer null or loop, and the answer here is the server's language.
+    private static final Map<String, Configuration> loaded = new java.util.concurrent.ConcurrentHashMap<String, Configuration>();
 
     /**
      * The config updater for config files
