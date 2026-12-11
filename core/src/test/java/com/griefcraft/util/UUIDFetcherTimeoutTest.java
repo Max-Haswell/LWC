@@ -68,6 +68,44 @@ public class UUIDFetcherTimeoutTest {
                 source.indexOf("setConnectTimeout(") > open);
     }
 
+    /**
+     * Both directions of the lookup have to remember what the API answered.
+     * <p/>
+     * getName() used to return a fetched name without caching it, so every later
+     * lookup for the same UUID (each /lwc info, each history line, the owner of
+     * every protection) went back to sessionserver.mojang.com - on the main
+     * thread. Same for a UUID the API does not know: an offline-mode server
+     * asked again for every message.
+     * <p/>
+     * A source scan: the lookup goes through the static Bukkit server, which a
+     * unit test cannot provide.
+     */
+    @Test
+    public void theReverseLookupRemembersWhatItLearned() throws Exception {
+        String source = read("UUIDRegistry.java");
+
+        int getName = source.indexOf("public static String getName(UUID uuid)");
+
+        assertTrue("getName(UUID) is gone", getName > 0);
+
+        // a hit is cached before it is returned
+        int fetched = source.indexOf("String fetched = results.get(uuid);", getName);
+
+        assertTrue("the fetched name is not read into a variable", fetched > getName);
+
+        int cache = source.indexOf("updateCache(uuid, fetched);", fetched);
+
+        assertTrue("the fetched name is returned without being cached, so the next lookup asks "
+                + "Mojang again for the same player", cache > fetched);
+
+        // a miss is remembered, so an offline-mode UUID is asked about once
+        assertTrue("an unknown UUID is not remembered: every message re-queries the API",
+                source.contains("unresolvedUUIDs.add(uuid);"));
+
+        assertTrue("a UUID that was learned later is not cleared from the miss set",
+                source.contains("unresolvedUUIDs.remove(uuid);"));
+    }
+
     private static String read(String name) throws Exception {
         for (String prefix : new String[]{"", ".." + File.separator, ".." + File.separator + ".." + File.separator}) {
             File file = new File(prefix + "core" + File.separator + "src" + File.separator + "main"

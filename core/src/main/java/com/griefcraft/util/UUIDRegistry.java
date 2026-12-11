@@ -30,6 +30,16 @@ public class UUIDRegistry {
      */
     private static final Set<String> unresolvedNames = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
+    /**
+     * UUIDs the account servers did not know (an offline-mode server, or a
+     * player who never joined a Mojang account).
+     * <p/>
+     * The same idea as {@link #unresolvedNames}, in the other direction: without
+     * it, every owner column of every protection of such a player went to the
+     * web API again - once per message, per history line, on the main thread.
+     */
+    private static final Set<UUID> unresolvedUUIDs = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
+
     static class PlayerInfo {
 
         private UUID uuid;
@@ -70,6 +80,7 @@ public class UUIDRegistry {
 
         if (uuid != null) {
             UUIDToNameCache.put(uuid, playerInfo);
+            unresolvedUUIDs.remove(uuid);
         }
     }
 
@@ -105,6 +116,10 @@ public class UUIDRegistry {
             return UUIDToNameCache.get(uuid).getName();
         }
 
+        if (unresolvedUUIDs.contains(uuid)) {
+            return null;
+        }
+
         // First way: if they're on the server already
         Player player = Bukkit.getPlayer(uuid);
 
@@ -132,11 +147,24 @@ public class UUIDRegistry {
         try {
             Map<UUID, String> results = new NameFetcher(Arrays.asList(uuid)).call();
 
-            if (results.containsKey(uuid)) {
-                return results.get(uuid);
-            } else {
+            // the API answered and did not know this UUID: that is a real
+            // negative answer worth remembering (offline-mode servers are one)
+            String fetched = results.get(uuid);
+
+            if (fetched == null) {
+                unresolvedUUIDs.add(uuid);
                 return null;
             }
+
+            // The answer used to be returned and thrown away, so it was never in
+            // the cache: every later lookup (each /lwc info, each /lwc history
+            // line, each owner column of a protection) went back to the web API
+            // for the same UUID, on the main thread. With the timeouts added in
+            // 4.6.15 that is a stalled tick rather than a frozen server, but it
+            // is still a network round trip per message.
+            updateCache(uuid, fetched);
+
+            return fetched;
         } catch (Exception e) {
             return null;
         }
