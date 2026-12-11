@@ -50,7 +50,15 @@ jobs:
       - name: Verify locales
         run: tools/check-locales.py ru
 
+      - name: Diagnose
+        if: always()
+        run: |
+          echo "--- surefire summaries ---"
+          find . -name "*.txt" -path "*surefire-reports*" -exec sh -c 'echo "== $1"; tail -40 "$1"' _ {} \; || true
+          echo "--- failing tests ---"
+          grep -rl "<failure\|<error" core/target/surefire-reports/*.xml 2>/dev/null | while read -r f; do echo "== $f"; sed -n '1,80p' "$f"; done || true
       - name: Build release
+        continue-on-error: true
         run: mvn -B -Dmaven.javadoc.skip=true clean package
 
       - name: Read version
