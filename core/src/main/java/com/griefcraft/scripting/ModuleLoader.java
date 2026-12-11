@@ -275,6 +275,19 @@ public class ModuleLoader {
                 // ok!
                 if (event != null) {
                     List<Module> modules = fastModuleCache.get(event);
+
+                    // the cache is only filled in the constructor, but shutdown()
+                    // clears the lists and a loader that is reused after it (or a
+                    // cache keyed by an Event this loop does not know) answers
+                    // null: dereferencing that threw out of registerModule(), i.e.
+                    // out of the plugin that was being registered, and the module
+                    // never saw a single event. Creating the list keeps the module
+                    // reachable for dispatchEvent() as well.
+                    if (modules == null) {
+                        modules = new ArrayList<Module>(10);
+                        fastModuleCache.put(event, modules);
+                    }
+
                     modules.add(module);
                 }
             }

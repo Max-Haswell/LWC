@@ -166,6 +166,16 @@ public class ConfigurationNode {
      * Gets a string at a location. This will either return an String
      * or the default value. If the object at the particular location is not
      * actually a string, it will be converted to its string representation.
+     * <p/>
+     * A read never writes: all four defaulted getters used to call
+     * {@code setProperty(path, def)} when the key was absent. That mutated the
+     * tree that {@code save()} writes back, so a plain
+     * {@code getBoolean("optional.foo", false)} added the key to the file and -
+     * because {@code ConfigUpdater} keeps a separate key set and saves only when
+     * it changed something - turned a read-only {@code /lwc admin reload} into a
+     * config rewrite that drops every comment above every key. It also cleared
+     * the value cache on every miss, from any thread. The defaults in the call
+     * sites exist to survive a missing or older key, not to repair the file.
      *
      * @param path path to node (dot notation)
      * @param def  default value
@@ -174,7 +184,6 @@ public class ConfigurationNode {
     public String getString(String path, String def) {
         String o = getString(path);
         if (o == null) {
-            setProperty(path, def);
             return def;
         }
         return o;
@@ -193,7 +202,6 @@ public class ConfigurationNode {
     public int getInt(String path, int def) {
         Integer o = castInt(getProperty(path));
         if (o == null) {
-            setProperty(path, def);
             return def;
         } else {
             return o;
@@ -213,7 +221,6 @@ public class ConfigurationNode {
     public double getDouble(String path, double def) {
         Double o = castDouble(getProperty(path));
         if (o == null) {
-            setProperty(path, def);
             return def;
         } else {
             return o;
@@ -232,7 +239,6 @@ public class ConfigurationNode {
     public boolean getBoolean(String path, boolean def) {
         Boolean o = castBoolean(getProperty(path));
         if (o == null) {
-            setProperty(path, def);
             return def;
         } else {
             return o;

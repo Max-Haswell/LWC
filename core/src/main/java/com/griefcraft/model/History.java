@@ -480,6 +480,17 @@ public class History {
             return;
         }
 
+        // nothing queues the row without the flush thread: it is null between
+        // LWC.destruct() and the next load(), and after a startup that never
+        // created it. Protection.save() then answers without queueing anything,
+        // yet the flag below stayed true for the rest of the object's life - so
+        // every later save() of this history row returned at the top and the row
+        // was never written, not even after the database came back. modified is
+        // left alone, i.e. the next save() simply tries again.
+        if (lwc.getDatabaseThread() == null) {
+            return;
+        }
+
         // wait!
         this.saving = true;
 
@@ -498,6 +509,12 @@ public class History {
         // and the database can be gone (reload, disable, failed startup): the old
         // dereference threw and the queued history row was lost for good.
         if (LWC.getInstance().getPhysicalDatabase() == null) {
+            // the row stays modified so a later save() tries again, but the
+            // "waiting to be flushed" flag has to be dropped here as well:
+            // save() bails out at the top for a row that still looks queued, so
+            // leaving it set meant the history row was never written, even once
+            // the database was back.
+            this.saving = false;
             return;
         }
 
