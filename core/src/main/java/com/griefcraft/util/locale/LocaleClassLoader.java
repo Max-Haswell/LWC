@@ -40,8 +40,18 @@ public class LocaleClassLoader extends ClassLoader {
         // working when the plugins folder is renamed
         File file = new File(new File(com.griefcraft.scripting.ModuleLoader.ROOT_PATH, "locale"), name);
 
+        // A URL built by concatenation was not escaped: every character that is
+        // syntax in a URL was interpreted instead of being part of the name. A
+        // folder such as "plugins/LWC #2" (or a name with "?" / "%") cut the
+        // path short at that character, so the stream pointed at a file that
+        // does not exist and a custom locale was silently ignored - the server
+        // kept the bundled messages with nothing in the log to explain it.
+        // toURI() escapes the path the way the URL then expects.
         try {
-            return new URL("file:" + file.getAbsolutePath());
+            // and only for a file that is really there: findResource() has to
+            // answer null for a resource it does not have, while a URL built
+            // from the path alone was handed out for a file that never existed
+            return file.isFile() ? file.toURI().toURL() : super.findResource(name);
         } catch (MalformedURLException e) {
             e.printStackTrace();
         }
