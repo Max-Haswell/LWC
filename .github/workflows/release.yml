@@ -51,18 +51,7 @@ jobs:
         run: tools/check-locales.py ru
 
       - name: Build release
-        run: mvn -B -Dmaven.javadoc.skip=true clean package 2>&1 | tee /tmp/build.log
-
-      # TEMPORARY diagnostics: the sandbox that reads this run cannot download
-      # the step log, so the tail of the build is published as a commit comment.
-      - name: Publish build tail (temporary)
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X POST "repos/${{ github.repository }}/comments" \
-            -f body="$(tail -c 60000 /tmp/build.log 2>/dev/null | head -c 60000 || echo 'no log')" \
-            -f commit_id="${{ github.sha }}" || true
+        run: mvn -B -Dmaven.javadoc.skip=true clean package
 
       - name: Read version
         id: version
