@@ -112,12 +112,31 @@ public class Towny extends JavaModule {
             return;
         }
 
+        // A protection can name several towns (/cmodify t:TownA t:TownB), and
+        // the permissions are a HashSet - the loop walks them in no fixed order.
+        // Writing the answer straight into the event made the result depend on
+        // that order: one town the player is a resident of granted PLAYER, and
+        // the next town they are NOT in then set it back to NONE. The same
+        // protection then opened or refused depending on how the set happened to
+        // be ordered, i.e. differently after a restart.
+        //
+        // The rule is the one WorldGuard already uses: a permission can only
+        // raise the access, never take away what another one granted.
+        Permission.Access access = event.getAccess();
+        String playerName = player.getName();
+
         for (Permission permission : protection.getPermissions()) {
             if (permission.getType() != Permission.Type.TOWN) {
                 continue;
             }
 
             String townName = permission.getName();
+
+            if (playerName == null || townName == null) {
+                // a player with no name yet (1.7.10, right after joining) is a
+                // resident of nothing, and hasResident(null) throws
+                continue;
+            }
 
             // Does the town exist?
             try {
@@ -132,12 +151,9 @@ public class Towny extends JavaModule {
                 }
 
                 // check if the player is a resident of said town
-                if (!town.hasResident(player.getName())) {
-                    // Uh-oh!
-                    event.setAccess(Permission.Access.NONE);
-                } else {
+                if (town.hasResident(playerName)) {
                     // They're in the town :-)
-                    event.setAccess(Permission.Access.PLAYER);
+                    access = raise(access, Permission.Access.PLAYER, permission);
                 }
 
                 // If they're the major, let them admin the protection.
@@ -148,9 +164,8 @@ public class Towny extends JavaModule {
                 // (kept as plain null checks on each getter so no extra Towny
                 // type has to be imported into the core module)
                 if (town.getMayor() != null && town.getMayor().getName() != null
-                        && player.getName() != null
-                        && town.getMayor().getName().equalsIgnoreCase(player.getName())) {
-                    event.setAccess(Permission.Access.ADMIN);
+                        && town.getMayor().getName().equalsIgnoreCase(playerName)) {
+                    access = raise(access, Permission.Access.ADMIN, permission);
                 }
             } catch (Exception e) {
                 // Towny answers a checked exception for an unknown town; this
@@ -158,6 +173,44 @@ public class Towny extends JavaModule {
                 continue;
             }
         }
+
+        event.setAccess(access);
+    }
+
+    /**
+     * Raise an access level to a candidate, never lower it.
+     * <p/>
+     * Split out so the rule can be checked without Towny: the level granted by
+     * one TOWN permission must not be revoked by another one that does not
+     * apply, because the loop order is the order of a HashSet.
+     *
+     * @param current    the level collected so far
+     * @param candidate  the level this permission would grant
+     * @param permission the permission the candidate came from
+     * @return the higher of the two levels, never null
+     */
+    static Permission.Access raise(Permission.Access current, Permission.Access candidate, Permission permission) {
+        if (current == null) {
+            current = Permission.Access.NONE;
+        }
+
+        if (candidate == null) {
+            return current;
+        }
+
+        // the entry itself caps what it can grant: a TOWN permission stored with
+        // NONE grants nothing, whatever the player's standing in that town is.
+        // An entry without a level (a row written before rights were stored, or
+        // hand-edited) is read as a plain grant, the same way
+        // Permission.decodeJSON() reads a missing one.
+        Permission.Access ceiling = permission == null || permission.getAccess() == null
+                ? Permission.Access.PLAYER : permission.getAccess();
+
+        if (candidate.ordinal() > ceiling.ordinal()) {
+            candidate = ceiling;
+        }
+
+        return candidate.ordinal() > current.ordinal() ? candidate : current;
     }
 
     /**
