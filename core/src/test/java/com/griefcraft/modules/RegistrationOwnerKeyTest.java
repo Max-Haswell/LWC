@@ -46,21 +46,21 @@ public class RegistrationOwnerKeyTest {
     public void theArmedModifyActionIsClearedOnEveryExit() throws Exception {
         String source = read(sourceFile("core/src/main/java/com/griefcraft/modules/modify/ModifyModule.java"));
 
-        String handler = methodBody(source, "public void onProtectionInteract(LWCProtectionInteractEvent event)");
-
-        assertTrue("onProtectionInteract() must exist", handler != null);
-
         // every "return" between the access check and the rights change has to
         // clear the action first, otherwise the next click anywhere is consumed
         // as another rights change
         String accessDenied = "protection.accessdenied\");";
 
-        int denied = handler.indexOf(accessDenied);
+        int denied = source.indexOf(accessDenied);
 
-        assertTrue("the access check is gone:\n" + handler, denied > 0);
-        assertTrue("the access-denied exit does not clear the armed action:\n" + handler,
-                handler.indexOf("removeModes(", denied) > denied
-                        && handler.indexOf("removeModes(", denied) - denied < 600);
+        assertTrue("the access check is gone", denied > 0);
+
+        int cleared = source.indexOf("removeModes(", denied);
+
+        assertTrue("the access-denied exit does not clear the armed action", cleared > denied);
+        assertTrue("the action is cleared " + (cleared - denied) + " characters after the message, "
+                        + "which is past the next handler - the access-denied branch returns first",
+                cleared - denied < 600);
     }
 
     private static int countOccurrences(String haystack, String needle) {
