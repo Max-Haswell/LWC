@@ -1134,33 +1134,30 @@ public class EconomyModule extends JavaModule {
     }
 
     /**
-     * Get the amount of protections the player purchased for  the given discount price
-     *
-     * @param lwc
-     * @param player
-     * @param discountPrice
-     * @param discountId
-     * @param onlyCountActiveTransactions
-     * @return
-     */
-    /**
-     * Load the transaction rows of a player for the refund and discount paths.
+     * Load the transaction rows that can matter to one player.
      * <p/>
-     * These callers walk the whole list, so paging does not help them; what does
-     * is not loading rows that cannot matter. Three rules, each of which used to
-     * be applied only after the row was already in memory - in a list that is
-     * one row per protection the player ever bought, built on the main thread:
+     * The discount counter and the refund path both need "the purchases of this
+     * player", and the old way to get them was {@code protection
+     * .getRelatedHistory(TRANSACTION)} - {@code SELECT * ... WHERE player = ?
+     * ORDER BY id DESC} with no LIMIT, i.e. one row per protection the player
+     * ever bought, parsed and held in memory on the main thread, once per chest
+     * placed. This loader pages through the same rows ({@link #HISTORY_SCAN_PAGES}
+     * pages of {@link #HISTORY_SCAN_PAGE_SIZE}) and keeps only the ones a caller
+     * can act on:
      * <ul>
-     * <li>{@code charge > 0} - the refund paths skip a row with no charge, and
+     * <li>{@code type == TRANSACTION};</li>
+     * <li>{@code charge > 0} - the refund path skips a row with no charge, and
      * the discount counter only compares charges;</li>
-     * <li>{@code status == ACTIVE} - {@code onPostRemoval()} skips the inactive
-     * ones, and the IN_USE count asks for active ones only;</li>
-     * <li>the row must carry the discount, when only discounted rows are asked
-     * for.</li>
+     * <li>{@code status == ACTIVE}, when asked - {@code onPostRemoval()} skips
+     * the inactive ones and IN_USE counts active ones only;</li>
+     * <li>{@code discount == true}, when only discounted rows are asked for. A
+     * row written before the tag existed has no charge to pay back either, so
+     * the first rule already keeps the behaviour of
+     * {@link #countDiscountedProtections}, which counts it against the default
+     * discount.</li>
      * </ul>
-     * The remaining rows are handed to the caller's filter unchanged, so the
-     * behaviour is the same; the difference is how much of the history is
-     * parsed out of the database to be thrown away.
+     * The caller's own filter still runs over the result, so the answer is the
+     * same; the difference is how much of the history is ever parsed.
      *
      * @param lwc the LWC instance
      * @param player the player whose history is read
@@ -1173,6 +1170,14 @@ public class EconomyModule extends JavaModule {
         LWCPlayer lwcPlayer = lwc.wrapPlayer(player);
         List<History> matches = new ArrayList<History>();
         int rows = 0;
+
+        // wrapPlayer() answers null for the console and for a player whose
+        // wrapper had already gone: getRelatedHistory() on it threw an NPE out
+        // of the registration handler (the discount was active, so every single
+        // chest a player placed went through this)
+        if (lwcPlayer == null || limit <= 0) {
+            return matches;
+        }
 
         int page;
 
@@ -1284,13 +1289,13 @@ public class EconomyModule extends JavaModule {
             }
         }
 
-        // A player whose discounted purchases are buried deeper than this gets the
-        // answer "fewer than requested". That is the safe direction: the discount
-        // is applied, and a discount that is handed out once too often is the bug
-        // the limit exists to prevent - but it is capped, so a history the size of
-        // a small database cannot freeze the server on a chest placement either.
-        logger.warning("LWC-iConomy: the discount limit was checked against the newest " + (HISTORY_SCAN_PAGES * HISTORY_SCAN_PAGE_SIZE) + " history rows of " + player.getName() + "; older purchases were not counted");
-
+        // A player whose discounted purchases are buried deeper than the scan
+        // reaches gets the answer "fewer than requested". That is the safe
+        // direction for the limit, and the loader already warns that the history
+        // was truncated. This used to log the same thing again, and it logged it
+        // *unconditionally*: a player with three rows in their history, i.e. the
+        // scan complete, was told on every single chest they placed that their
+        // older purchases had been ignored.
         return counted;
     }
 

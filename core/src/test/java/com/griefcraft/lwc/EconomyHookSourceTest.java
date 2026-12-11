@@ -302,6 +302,31 @@ public class EconomyHookSourceTest {
     }
 
     @Test
+    public void theDiscountWarningIsOnlyForATruncatedScan() throws Exception {
+        String module = read(module());
+        String counter = method(module, "private int countDiscountedProtections(LWC lwc, Player player, double discountPrice, String discountId, boolean onlyCountActiveTransactions, int amount)");
+
+        // the loader warns when it ran out of pages; the counter warned on every
+        // call, so a player with a handful of rows was told on every chest they
+        // placed that their older purchases had been ignored
+        assertFalse("the counter warns about a truncated history unconditionally: the scan "
+                + "usually completes, and the loader is the one that knows", counter.contains("logger.warning("));
+    }
+
+    @Test
+    public void theLoaderSurvivesAPlayerWithoutAWrapper() throws Exception {
+        String loader = method(read(module()), "private List<History> loadTransactions(LWC lwc, Player player, boolean activeOnly, boolean discountedOnly, int limit)");
+
+        // lwc.wrapPlayer() answers null for the console and for a sender whose
+        // player had already gone; getRelatedHistory() on it threw an NPE out of
+        // the registration handler
+        assertTrue("loadTransactions() dereferences the wrapper without a null check",
+                loader.contains("lwcPlayer == null"));
+        assertTrue("loadTransactions() no longer stops at the caller's limit",
+                loader.contains("limit <= 0"));
+    }
+
+    @Test
     public void theUsageFeeIsNeverChargedFromTheUnsetSentinel() throws Exception {
         String body = method(read(module()), "public void onProtectionInteract(LWCProtectionInteractEvent event)");
 
