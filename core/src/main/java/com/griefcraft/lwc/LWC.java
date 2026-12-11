@@ -503,6 +503,16 @@ public class LWC {
      * @return
      */
     public boolean canAdminProtection(Player player, Block block) {
+        // Same guard as canAccessProtection(Player, Block) right above: a block
+        // in an unloaded chunk has no location to look up, and the dereference
+        // threw out of every caller. The answer here is "no" rather than the
+        // "nothing is protected there, come in" of the access check - this
+        // method decides whether to *change* a lock, and a block that cannot be
+        // looked up is not evidence of anything to administer.
+        if (block == null || block.getLocation() == null) {
+            return false;
+        }
+
         Protection protection = findProtection(block.getLocation());
 
         return protection != null && canAdminProtection(player, protection);
@@ -2009,6 +2019,14 @@ public class LWC {
     }
 
     public boolean isProtectable(Block block) {
+        // Every caller passes whatever Bukkit or a protection handed it, and a
+        // block whose world was unloaded answers a null location: the settings
+        // lookup then threw out of the admin rebuild loop, which walks every
+        // coordinate of every protection it was asked to rebuild
+        if (block == null) {
+            return false;
+        }
+
         // No early return for a null Material: a block from a mod has none, and
         // bailing out here made it impossible to protect such a block even
         // after it was added to core.yml by id (#676, #748, #847, #559). The
@@ -2064,6 +2082,19 @@ public class LWC {
      * @return
      */
     public boolean isProtectable(BlockState state) {
+        // A BlockState answers the world it was taken from, so a protection in a
+        // disabled world has to be refused here too: ProtectionFinder derives
+        // its protectables through this overload, and without the check a broken
+        // double chest in a world LWC is switched off for still reported
+        // "protectable" and the half that remained was offered a lock.
+        if (state == null) {
+            return false;
+        }
+
+        if (state.getWorld() != null && isWorldExcluded(state.getWorld())) {
+            return false;
+        }
+
         // see isProtectable(Block): modded blocks have no Material
         return Boolean.parseBoolean(resolveProtectionConfiguration(state, "enabled"));
     }
@@ -2123,6 +2154,13 @@ public class LWC {
      * @return
      */
     public String resolveProtectionConfiguration(BlockState state, String node) {
+        // See resolveProtectionConfiguration(Block, String): a caller can hand
+        // in the state of a block whose chunk is gone, and the dereference below
+        // threw out of the lookup. Answer with the global default.
+        if (state == null) {
+            return configuration.getString("protections." + node);
+        }
+
         // See resolveProtectionConfiguration(Block, String): a modded block has
         // no Material and only its numeric id is available.
         Material material = state.getType();
