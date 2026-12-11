@@ -1161,11 +1161,18 @@ public class Protection {
             flagStr = flagStr.substring(0, flagStr.length() - 1);
         }
 
-        // format the last accessed time
-        String lastAccessed = TimeUtil.timeToString((System.currentTimeMillis() / 1000L) - this.lastAccessed);
+        // format the last accessed time.
+        // lastAccessed is a timestamp, so this is the time since then - the old
+        // call subtracted it and handed the *duration* to a method that expects
+        // an epoch timestamp, and the duration was then treated as one more
+        // subtraction, i.e. two years read as "729 days".
+        String lastAccessed;
 
-        if (!lastAccessed.equals("Not yet known")) {
-            lastAccessed += " ago";
+        if (this.lastAccessed <= 0) {
+            lastAccessed = "Not yet known";
+        } else {
+            long elapsed = (System.currentTimeMillis() / 1000L) - this.lastAccessed;
+            lastAccessed = TimeUtil.durationToString(elapsed > 0 ? elapsed : 0) + " ago";
         }
 
         return String.format("%s %s" + Colors.White + " " + Colors.Green + "Id=%d Owner=%s Location=[%s %d,%d,%d] Created=%s Flags=%s LastAccessed=%s", typeToString(), (blockId > 0 ? (LWC.materialToString(blockId)) : "Not yet cached"), id, owner, world, x, y, z, creation, flagStr, lastAccessed);

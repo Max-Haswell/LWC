@@ -395,7 +395,7 @@ public class HistoryModule extends JavaModule {
 
         // Only show how long ago it was if we know when it was created
         if (creation != null) {
-            lwc.sendLocale(sender, "lwc.history.details.timeago", "time", TimeUtil.timeToString((System.currentTimeMillis() / 1000L) - history.getTimestamp()));
+            lwc.sendLocale(sender, "lwc.history.details.timeago", "time", TimeUtil.timeToString(history.getTimestamp()));
         }
 
         // if its been removed, it most likely will have this key
@@ -417,7 +417,7 @@ public class HistoryModule extends JavaModule {
 
             // Parse a date to show
             String absoluteDestroyDate = destroyed > 0 ? new Date(destroyed * 1000L).toString() : "Unknown";
-            String relativeDestroyDate = destroyed > 0 ? TimeUtil.timeToString((System.currentTimeMillis() / 1000L) - destroyed) : "Unknown";
+            String relativeDestroyDate = destroyed > 0 ? TimeUtil.timeToString(destroyed) : "Unknown";
 
             // Send the exact time if known
             lwc.sendLocale(sender, "lwc.history.details.destroyed", "date", absoluteDestroyDate);

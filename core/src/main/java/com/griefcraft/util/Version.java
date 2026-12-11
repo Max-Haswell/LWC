@@ -168,6 +168,29 @@ public final class Version implements Comparable {
         return version.compareTo(this) == 0;
     }
 
+    /**
+     * Equal versions must answer the same hash.
+     * <p/>
+     * {@link #equals(Object)} compares only the four numbers that
+     * {@link #compareTo(Version)} compares (and, when both sides carry one, the
+     * build number), so hashing the raw string instead - or not overriding
+     * hashCode() at all, which is what this class did - put two equal versions
+     * into different buckets of a HashMap.
+     *
+     * @return a hash consistent with equals()
+     */
+    @Override
+    public int hashCode() {
+        int hash = 17;
+        hash = hash * 31 + major;
+        hash = hash * 31 + minor;
+        hash = hash * 31 + patch;
+        hash = hash * 31 + releaseLevel;
+        hash = hash * 31 + releaseLevelWeight;
+
+        return hash;
+    }
+
     public int compareTo(Object o) {
         if (!(o instanceof Version)) {
             return 0;

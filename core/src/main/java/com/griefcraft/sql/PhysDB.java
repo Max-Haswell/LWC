@@ -3349,7 +3349,16 @@ public class PhysDB extends Database {
                         continue;
                     }
 
-                    converted.add(new Permission(entity, Permission.typeAt(set.getInt("type")), Permission.accessAt(set.getInt("rights"))));
+                    Permission.Access access = accessFromLwc3(set.getInt("rights"));
+
+                    // an explicit "no access" row from 3.x is not a grant:
+                    // converting it would either add a right that grants nothing
+                    // (harmless) or, read as a plain ordinal, a level that does
+                    if (access == null) {
+                        continue;
+                    }
+
+                    converted.add(new Permission(entity, Permission.typeAt(set.getInt("type")), access));
                 }
 
                 if (lastId != Integer.MIN_VALUE) {
@@ -3396,6 +3405,42 @@ public class PhysDB extends Database {
         }
 
         return false;
+    }
+
+    /**
+     * Map an LWC3 rights value to the LWC4 access level.
+     * <p/>
+     * The two numbering schemes are not the same, and the columns were copied
+     * over as if they were. LWC 3 stored
+     * {@code AccessRight.RIGHT_NOACCESS = -1}, {@code RIGHT_PLAYER = 0} and
+     * {@code RIGHT_ADMIN = 1}; LWC 4's enum is {@code NONE = 0}, {@code PLAYER
+     * = 1}, {@code ADMIN = 2}. Reading the old number as the new ordinal
+     * therefore moved every right one level down - a converted player lost
+     * access ("converted rights from LWC 3 were not able to access
+     * protections"), a converted admin became a player - and the -1 of a
+     * revoked row fell out of the enum range, where {@code accessAt()} answers
+     * PLAYER: a row that denied access ended up granting it.
+     *
+     * @param rights the value in the LWC3 rights table
+     * @return the matching access level, or null for a "no access" row
+     */
+    static Permission.Access accessFromLwc3(int rights) {
+        switch (rights) {
+            // AccessRight.RIGHT_NOACCESS
+            case -1:
+                return null;
+            // AccessRight.RIGHT_PLAYER
+            case 0:
+                return Permission.Access.PLAYER;
+            // AccessRight.RIGHT_ADMIN
+            case 1:
+                return Permission.Access.ADMIN;
+            default:
+                // a value neither build writes: a damaged row. Keep it out of
+                // the enum lookup, which would hand back a level it does not
+                // actually carry.
+                return null;
+        }
     }
 
     /**

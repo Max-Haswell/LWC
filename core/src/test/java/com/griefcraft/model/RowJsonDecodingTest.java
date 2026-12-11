@@ -83,6 +83,17 @@ public class RowJsonDecodingTest {
     }
 
     @Test
+    public void aStoredZeroIsAPlayerRight() {
+        // ordinal 0 is NONE in the enum, but in this column it means "player
+        // rights": the 4.0 conversion of the LWC3 rights table copied 0 = player
+        // / 1 = admin over unchanged, and LWC 4 itself only writes 1 and 2.
+        // Reading it as NONE would revoke every right of a converted database
+        // on the next load, so this must stay PLAYER.
+        assertEquals(Permission.Access.PLAYER, Permission.decodeJSON(entry(null, 1L, 0L)).getAccess());
+        assertEquals(Permission.Access.PLAYER, Permission.decodeJSON(entry(null, "1", "0")).getAccess());
+    }
+
+    @Test
     public void aFlagWithoutAnIdIsIgnored() {
         JSONObject node = new JSONObject();
 

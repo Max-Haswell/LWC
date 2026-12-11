@@ -55,6 +55,29 @@ public class Backup {
     public static final int CURRENT_REVISION = 2;
 
     /**
+     * The most items one backed up block can hold.
+     * <p/>
+     * {@code writeRestorable()} writes the count with writeShort(), and the
+     * largest inventory this build can restore into is a double chest (54
+     * slots). A count above this is a damaged file, not a big chest, and the
+     * reader refuses it instead of walking into the next record.
+     */
+    static final int MAX_ITEMS_PER_BLOCK = 4096;
+
+    /**
+     * The largest {@code data} blob a protection entry may carry: the JSON with
+     * every right and flag.
+     * <p/>
+     * The length in the file is a full int, so a truncated or hand-edited entry
+     * can name almost 2 GiB. {@code new byte[dataLength]} then tried to allocate
+     * it - an OutOfMemoryError, which is an Error and escapes the restore's
+     * {@code catch (IOException)} / {@code catch (RuntimeException)} - in the
+     * middle of /lwc admin restore. A chest with a few thousand rights stays far
+     * below this.
+     */
+    static final int MAX_DATA_LENGTH = 64 * 1024 * 1024;
+
+    /**
      * The operations the backup is allowed to perform
      */
     public enum OperationMode {
@@ -208,8 +231,8 @@ public class Backup {
             } else {
                 int dataLength = inputStream.readInt();
 
-                if (dataLength < 0) {
-                    throw new IOException("Corrupt backup: negative data length " + dataLength);
+                if (dataLength < 0 || dataLength > MAX_DATA_LENGTH) {
+                    throw new IOException("Corrupt backup: implausible data length " + dataLength);
                 }
 
                 byte[] dataBytes = new byte[dataLength];
@@ -229,7 +252,16 @@ public class Backup {
             rblock.setY(inputStream.readShort());
             rblock.setZ(inputStream.readInt());
             rblock.setData(inputStream.read() & 0xFF);
+            // The count is a signed short in the file: a truncated frame or a
+            // hand-edited one can hold a negative number (the loop then never
+            // ran and the block was restored without a word) or a large one
+            // (the loop walked past the end of the frame and read whatever the
+            // next record held). Both are a damaged file, not an empty block.
             int itemCount = inputStream.readShort();
+
+            if (itemCount < 0 || itemCount > MAX_ITEMS_PER_BLOCK) {
+                throw new IOException("Corrupt backup: implausible item count " + itemCount);
+            }
 
             for (int i = 0; i < itemCount; i++) {
                 // Read in us some RestorableItems

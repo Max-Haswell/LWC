@@ -83,50 +83,74 @@ public class TimeUtil {
     }
 
     /**
+     * How a duration is spelled out.
+     * <p/>
+     * The units and their lengths are the ones {@link #parseTime(String)} uses,
+     * so "2 years" round-trips: a duration that was written as "2 years" is
+     * printed back as "2 years" and not as "729 days".
+     */
+    private static final String[] UNIT_NAMES = {"year", "month", "day", "hour", "minute", "second"};
+    private static final long[] UNIT_LENGTHS = {31556926L, 2629743L, 86400L, 3600L, 60L, 1L};
+
+    /**
      * Convert a given time in seconds to a more readable format
      *
-     * @param time
-     * @return the time in a more readable format (e.g 2 days 5 hours 1 minute 34  seconds)
+     * @param time a timestamp in epoch seconds
+     * @return how long ago it was (e.g. "2 days 5 hours 1 minute 34 seconds"),
+     * or "Not yet known" for a timestamp that is not in the past
      */
     public static String timeToString(long time) {
-        String str = "";
+        long elapsed = (System.currentTimeMillis() / 1000L) - time;
 
-        if ((System.currentTimeMillis() / 1000L) - time <= 0) {
+        if (elapsed <= 0) {
             return "Not yet known";
         }
 
-        long days = time / 86400;
-        time -= days * 86400;
+        return durationToString(elapsed);
+    }
 
-        long hours = time / 3600;
-        time -= hours * 3600;
-
-        long minutes = time / 60;
-        time -= minutes * 60;
-
-        long seconds = time;
-
-        if (days > 0) {
-            str += days + " day" + (days == 1 ? "" : "s") + " ";
+    /**
+     * Convert a duration in seconds to a more readable format.
+     * <p/>
+     * This is the method for a length of time, and {@link #timeToString(long)}
+     * is the method for a point in time. They are easy to mix up, and every
+     * caller of the old single method did: it took an epoch timestamp but was
+     * handed a duration, so the duration was divided down as if it were one -
+     * two years of last-accessed time came out as "729 days", and the running
+     * time in /lwc admin report as "2 days" after two days of uptime.
+     *
+     * @param seconds the number of seconds, negative answers "less than a second"
+     * @return the time in a more readable format (e.g. "2 years 5 hours")
+     */
+    public static String durationToString(long seconds) {
+        if (seconds < 0) {
+            seconds = 0;
         }
 
-        if (hours > 0) {
-            str += hours + " hour" + (hours == 1 ? "" : "s") + " ";
+        StringBuilder str = new StringBuilder();
+        long remaining = seconds;
+
+        for (int index = 0; index < UNIT_LENGTHS.length; index++) {
+            long amount = remaining / UNIT_LENGTHS[index];
+
+            if (amount <= 0) {
+                continue;
+            }
+
+            remaining -= amount * UNIT_LENGTHS[index];
+
+            if (str.length() > 0) {
+                str.append(' ');
+            }
+
+            str.append(amount).append(' ').append(UNIT_NAMES[index]).append(amount == 1 ? "" : "s");
         }
 
-        if (minutes > 0) {
-            str += minutes + " minute" + (minutes == 1 ? "" : "s") + " ";
-        }
-
-        if (seconds > 0) {
-            str += seconds + " second" + (seconds == 1 ? "" : "s") + " ";
-        }
-
-        if (str.equals("")) {
+        if (str.length() == 0) {
             return "less than a second";
         }
 
-        return str.trim();
+        return str.toString();
     }
 
 }

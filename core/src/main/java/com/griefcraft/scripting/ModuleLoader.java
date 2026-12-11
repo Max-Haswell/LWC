@@ -50,9 +50,11 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 
 public class ModuleLoader {
@@ -187,6 +189,16 @@ public class ModuleLoader {
      */
     private final Map<String, Boolean> overrideCache = new HashMap<String, Boolean>();
 
+    /**
+     * Modules that were already reported as throwing in dispatchEvent(), keyed
+     * by class name and event.
+     * <p/>
+     * A module that throws on every interaction would otherwise write one stack
+     * trace per click into the log. The failure is still thrown to the caller
+     * every time; only the log line is written once.
+     */
+    private final Set<String> reportedFailures = Collections.synchronizedSet(new HashSet<String>());
+
     public ModuleLoader(LWC lwc) {
         this.lwc = lwc;
         populateFastModuleCache();
@@ -206,21 +218,15 @@ public class ModuleLoader {
      * @param module
      */
     private void registerFastCache(Module module) {
-        // get all of the methods from the module's superclass
-        Class<?> superclass = module.getClass().getSuperclass();
-
-        // Impossible
-        if (superclass == null) {
-            throw new IllegalArgumentException("Method cannot be its own superclass (?)");
-        }
-        if (superclass == Object.class) {
-            // then it implements the Module interface but doesn't extend any class
-            // also means getDeclaredMethods() below wouldn't show the interface methods when acting on Object.class
-            // modules would then fail to register if they just implement the Module interface instead of extending JavaModule
-            superclass = Module.class;// the easy way
-        }
-        // The methods that are possible to implement
-        Method[] methods = superclass.getDeclaredMethods();
+        // The methods that are possible to implement.
+        //
+        // The interface's own methods, not those of the module's direct
+        // superclass: a module that sits on an intermediate base class (a
+        // plugin's own helper between JavaModule and the module, or a module
+        // that implements Module without extending JavaModule at all) has a
+        // superclass that declares no handlers, so the loop below registered
+        // nothing and the module silently received no events.
+        Method[] methods = Module.class.getDeclaredMethods();
 
         // Now check each method to see if the module implements it
         for (Method method : methods) {
@@ -304,16 +310,26 @@ public class ModuleLoader {
             return overrideCache.get(cacheKey);
         }
 
-        // The class to compare to; the assumed superclass
-        Class<?> compare = JavaModule.class;
-
-        // The result; does it actually override the method?
+        // Does it actually override the method?
+        //
+        // The whole hierarchy is walked, not just the concrete class: a module
+        // that inherits its handler from an intermediate base class (the usual
+        // shape for a plugin's own helpers, or LWC's own BaseFlagModule) did not
+        // declare it, so the module was never registered for that event.
+        // The default is the empty handler of JavaModule / Module, so a class
+        // that still points at those does not override anything.
         boolean result = false;
 
-        // Compare the methods the object declares
-        for (Method declaredMethod : object.getClass().getDeclaredMethods()) {
-            if (declaredMethod.getName().equals(methodName)) {
-                result = true;
+        for (Class<?> type = object.getClass(); type != null && type != Object.class
+                && type != JavaModule.class && type != Module.class; type = type.getSuperclass()) {
+            for (Method declaredMethod : type.getDeclaredMethods()) {
+                if (declaredMethod.getName().equals(methodName)) {
+                    result = true;
+                    break;
+                }
+            }
+
+            if (result) {
                 break;
             }
         }
@@ -332,38 +348,85 @@ public class ModuleLoader {
             return;
         }
 
-        try {
-            List<Module> modules = fastModuleCache.get(event.getEventType());
-            Event type = event.getEventType();
-            for (Module module : modules) {
-                if (type == Event.INTERACT_PROTECTION) {
-                    module.onProtectionInteract((LWCProtectionInteractEvent) event);
-                } else if (type == Event.INTERACT_BLOCK) {
-                    module.onBlockInteract((LWCBlockInteractEvent) event);
-                } else if (type == Event.SEND_LOCALE) {
-                    module.onSendLocale((LWCSendLocaleEvent) event);
-                } else if (type == Event.ACCESS_REQUEST) {
-                    module.onAccessRequest((LWCAccessEvent) event);
-                } else if (type == Event.COMMAND) {
-                    module.onCommand((LWCCommandEvent) event);
-                } else if (type == Event.DROP_ITEM) {
-                    module.onDropItem((LWCDropItemEvent) event);
-                } else if (type == Event.DESTROY_PROTECTION) {
-                    module.onDestroyProtection((LWCProtectionDestroyEvent) event);
-                }else if (type == Event.REGISTER_PROTECTION) {
-                    module.onRegisterProtection((LWCProtectionRegisterEvent) event);
-                } else if (type == Event.POST_REMOVAL) {
-                    module.onPostRemoval((LWCProtectionRemovePostEvent) event);
-                } else if (type == Event.POST_REGISTRATION) {
-                    module.onPostRegistration((LWCProtectionRegistrationPostEvent) event);
-                } else if (type == Event.REDSTONE) {
-                    module.onRedstone((LWCRedstoneEvent) event);
-                } else if (type == Event.RELOAD_EVENT) {
-                    module.onReload((LWCReloadEvent) event);
+        List<Module> modules = fastModuleCache.get(event.getEventType());
+
+        if (modules == null) {
+            return;
+        }
+
+        Event type = event.getEventType();
+
+        // Snapshot the list before iterating: a module is allowed to register or
+        // remove modules while it handles the event, and every other event
+        // handler of this loader iterates the same live ArrayList.
+        Module[] snapshot = modules.toArray(new Module[modules.size()]);
+
+        // A module that throws used to abort the loop: every module after it
+        // never saw the event, which for ACCESS_REQUEST means "no other plugin
+        // may grant this player access" and for SEND_LOCALE means every message
+        // after the first failing one. The failure is still reported - the
+        // callers rely on ModuleException to say so - but only after the rest of
+        // the modules have handled the event.
+        Throwable failure = null;
+
+        for (Module module : snapshot) {
+            if (module == null) {
+                continue;
+            }
+
+            try {
+                dispatchTo(module, type, event);
+            } catch (Throwable throwable) {
+                if (failure == null) {
+                    failure = throwable;
+                }
+
+                String key = module.getClass().getName() + "#" + type;
+
+                if (reportedFailures.add(key)) {
+                    logger.severe("LWC module " + module.getClass().getName()
+                            + " threw an uncaught exception while handling " + type + " (reported once): " + throwable);
                 }
             }
-        } catch (Throwable throwable) {
-            throw new ModuleException("LWC Module threw an uncaught exception! LWC version: " + LWCInfo.FULL_VERSION, throwable);
+        }
+
+        if (failure != null) {
+            throw new ModuleException("LWC Module threw an uncaught exception! LWC version: " + LWCInfo.FULL_VERSION, failure);
+        }
+    }
+
+    /**
+     * Hand an event to one module
+     *
+     * @param module the module
+     * @param type   the event type
+     * @param event  the event
+     */
+    private void dispatchTo(Module module, Event type, LWCEvent event) {
+        if (type == Event.INTERACT_PROTECTION) {
+            module.onProtectionInteract((LWCProtectionInteractEvent) event);
+        } else if (type == Event.INTERACT_BLOCK) {
+            module.onBlockInteract((LWCBlockInteractEvent) event);
+        } else if (type == Event.SEND_LOCALE) {
+            module.onSendLocale((LWCSendLocaleEvent) event);
+        } else if (type == Event.ACCESS_REQUEST) {
+            module.onAccessRequest((LWCAccessEvent) event);
+        } else if (type == Event.COMMAND) {
+            module.onCommand((LWCCommandEvent) event);
+        } else if (type == Event.DROP_ITEM) {
+            module.onDropItem((LWCDropItemEvent) event);
+        } else if (type == Event.DESTROY_PROTECTION) {
+            module.onDestroyProtection((LWCProtectionDestroyEvent) event);
+        } else if (type == Event.REGISTER_PROTECTION) {
+            module.onRegisterProtection((LWCProtectionRegisterEvent) event);
+        } else if (type == Event.POST_REMOVAL) {
+            module.onPostRemoval((LWCProtectionRemovePostEvent) event);
+        } else if (type == Event.POST_REGISTRATION) {
+            module.onPostRegistration((LWCProtectionRegistrationPostEvent) event);
+        } else if (type == Event.REDSTONE) {
+            module.onRedstone((LWCRedstoneEvent) event);
+        } else if (type == Event.RELOAD_EVENT) {
+            module.onReload((LWCReloadEvent) event);
         }
     }
 
@@ -388,6 +451,7 @@ public class ModuleLoader {
             }
 
             overrideCache.clear();
+            reportedFailures.clear();
         }
     }
 
@@ -426,10 +490,23 @@ public class ModuleLoader {
             }
 
             for (MetaData metaData : modules) {
-                if (metaData != null && !metaData.isLoaded()) {
-                    metaData.getModule().load(lwc);
-                    metaData.trigger();
+                if (metaData == null || metaData.isLoaded() || metaData.getModule() == null) {
+                    continue;
                 }
+
+                // One module that throws out of load() used to abort the loop:
+                // every module registered after it was never loaded at all, with
+                // no line in the log that said which one was skipped. The failing
+                // module is still marked as loaded, because retrying it on every
+                // reload would take the same modules down again.
+                try {
+                    metaData.getModule().load(lwc);
+                } catch (Throwable throwable) {
+                    logger.severe("LWC module " + metaData.getModule().getClass().getName()
+                            + " failed to load: " + throwable);
+                }
+
+                metaData.trigger();
             }
         }
     }

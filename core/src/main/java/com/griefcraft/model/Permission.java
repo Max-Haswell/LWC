@@ -170,11 +170,7 @@ public class Permission {
         // a value written as a string ("rights":"Admin") threw
         // ClassCastException - both from inside resolveProtection(), i.e. the
         // whole protection failed to load.
-        Access access = accessAt(numberAt(node.get("rights")));
-
-        if (access.ordinal() == 0) {
-            access = Access.PLAYER;
-        }
+        Access access = decodeAccess(node.get("rights"));
 
         // The values are stored as longs internally, despite us passing an int
         Object name = node.get("name");
@@ -183,6 +179,51 @@ public class Permission {
         permission.setAccess(access);
 
         return permission;
+    }
+
+    /**
+     * Read the access level out of the untyped JSON column.
+     * <p/>
+     * Ordinal 0 is {@link Access#NONE}, but in this column it means "player
+     * rights", not "no rights": the 4.0 conversion of the LWC3 {@code rights}
+     * table copied the old numbers over unchanged (0 = player, 1 = admin, see
+     * {@code PhysDB.doUpdate400_2}), and LWC 4 only writes 1 or 2. So a stored
+     * 0 can only be one of those converted rows, and an entry that names no
+     * level at all is a right as well. Both answer PLAYER.
+     * <p/>
+     * This must not be "cleaned up" into returning NONE for a 0: every access
+     * a chest had on a database converted from LWC 3 would be revoked at once
+     * on the next load.
+     *
+     * @param value the raw JSON value, may be null
+     * @return the access level, never null
+     */
+    static Access decodeAccess(Object value) {
+        if (value instanceof Number) {
+            return promotedAccess(((Number) value).intValue());
+        }
+
+        if (value != null) {
+            try {
+                return promotedAccess(Integer.parseInt(value.toString().trim()));
+            } catch (NumberFormatException e) {
+                // an entry that names no level still grants access
+            }
+        }
+
+        return Access.PLAYER;
+    }
+
+    /**
+     * The access a stored ordinal stands for, with 0 read as PLAYER.
+     *
+     * @param ordinal the stored value
+     * @return the access level, never null
+     */
+    private static Access promotedAccess(int ordinal) {
+        Access access = accessAt(ordinal);
+
+        return access == Access.NONE ? Access.PLAYER : access;
     }
 
     /**

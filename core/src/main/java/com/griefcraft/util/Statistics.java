@@ -140,7 +140,7 @@ public class Statistics {
         sender.sendMessage(" ");
         sender.sendMessage(Colors.Red + "LWC Report");
         sender.sendMessage("  Version: " + Colors.Green + LWCInfo.FULL_VERSION);
-        sender.sendMessage("  Running time: " + Colors.Green + TimeUtil.timeToString(getTimeRunningSeconds()));
+        sender.sendMessage("  Running time: " + Colors.Green + TimeUtil.durationToString(getTimeRunningSeconds()));
         sender.sendMessage("  Players: " + Colors.Green + Bukkit.getServer().getOnlinePlayers().size() + "/" + Bukkit.getServer().getMaxPlayers());
         sender.sendMessage("  Item entities: " + Colors.Green + getEntityCount(Item.class) + "/" + getEntityCount(null));
         // Both handlers are plain fields, assigned in load(): a report triggered
