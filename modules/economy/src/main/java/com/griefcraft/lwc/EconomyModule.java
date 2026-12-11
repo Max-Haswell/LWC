@@ -1172,9 +1172,9 @@ public class EconomyModule extends JavaModule {
         int rows = 0;
 
         // wrapPlayer() answers null for the console and for a player whose
-        // wrapper had already gone: getRelatedHistory() on it threw an NPE out
-        // of the registration handler (the discount was active, so every single
-        // chest a player placed went through this)
+        // wrapper had already gone, and the paged history read below then threw
+        // an NPE out of the registration handler (the discount was active, so
+        // every single chest a player placed went through this)
         if (lwcPlayer == null || limit <= 0) {
             return matches;
         }
