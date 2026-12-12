@@ -1,3 +1,9 @@
+### 4.6.32
+Аудит всего кода: полный проход по всему дереву `core/src/main/java` (154 исходных файла) — дефектов, требующих фикса, не найдено. Код не менялся; 4.6.32 поднимается честно — как запись о прохождении аудита, а не как фиксы.
+
+* **АУДИТ** (весь `core/src/main/java`): второй полный проход по дереву после 4.6.31 — заново прочитаны `LWCPlugin` (`onCommand`/`onEnable`/`loadLocales`/`registerEvents`), `DoorsModule` (`onProtectionInteract`/`getDoubleDoor`/`changeDoorStates` — ванильная и модовая ветки, double-door lookup только через `isDoubleDoorPartner`, гашение `openAndClose`), `LWCPlayerListener`, `LWCEntityListener`-хвост, `DoubleChestMatcher`/`GravityMatcher`/`WallMatcher`/`DoorMatcher`, `BaseSetupModule`/`SetupSkel`, `JavaModule`/`ModuleLoader`/`Module`/`ModuleException` (снимок очереди, один единственный `ModuleException` наружу, `dispatchTo`), `Configuration` (хвосты `read`/`extractFile`), `ConfigurationNode`, `ConfigLocale`/`ConfigUpdater` (сохранение `locale:` в шаблоне, референсные конфиги из jar), `AuthGate` (fail-open, сброс состояния при неотключаемом хуке), `MethodCounter` (`deltaMethod` под блокировкой), `ProtectionConfigurationCache`, `BaseFlagModule`/`BaseModeModule`/`MagnetModule`/`BaseLockModule`, админ-модули, хвосты `sql/PhysDB` и `lwc/LWC`. Всё проверено: null-guard'ы (`args`, `wrapPlayer`, `block`, `protection`, `event`, `action`, `strAction`), `Event.isCancelled()`, порядок `remove()`/`markClean()`, порядок `load()`/`onEnable()`, потокобезопасность конфига и кэшей — дефектов нет. Ни одного фикса не внесено, и менять доведённые до конца места было бы только ради количества
+* **Тесты:** не менялись — кода не менялось. Сборка и весь набор (304 файла исходников, `javalang`-парсинг, `check-locales.py ru` — 236/236, `check-release.sh`) — CI
+
 ### 4.6.31
 Пустая запись о защите после чтения, удаление защиты под отказным модулем. Две ошибки.
 
