@@ -1426,6 +1426,7 @@ public class PhysDB extends Database {
             String data = set.getString("data");
 
             if (data == null || data.trim().isEmpty()) {
+                protection.markClean();
                 return protection;
             }
 
@@ -1435,12 +1436,15 @@ public class PhysDB extends Database {
             try {
                 object = jsonParser.parse(data);
             } catch (Exception e) {
+                protection.markClean();
                 return protection;
             } catch (Error e) {
+                protection.markClean();
                 return protection;
             }
 
             if (!(object instanceof JSONObject)) {
+                protection.markClean();
                 return protection;
             }
 
@@ -1498,6 +1502,11 @@ public class PhysDB extends Database {
                 }
             }
 
+            // the object was read, not changed: without this line every
+            // protection the cache loaded counted as modified, and the first
+            // save() (an interaction with the chest, an access check) wrote the
+            // row back with nothing different from what was on disk
+            protection.markClean();
             return protection;
         } catch (SQLException e) {
             printException(e);

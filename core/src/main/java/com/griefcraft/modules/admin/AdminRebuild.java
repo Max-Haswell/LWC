@@ -187,17 +187,19 @@ public class AdminRebuild extends JavaModule {
             // rebuilt from is safely written.
             //
             // history.remove() used to run before protection.saveNow(), and the
-            // two are not one transaction. registerProtection() above only
-            // INSERTs the row; the in-memory object is marked modified, so
-            // saveNow() writes it, but remove() had already deleted the history
-            // row. If that write failed - a lost connection halfway through a
-            // rebuild of thousands of rows, a lock timeout - the loop carried on
-            // (the exception is swallowed by the SQL layer) and the admin got
-            // "rebuild complete ... 5000 success": the 5000 protections existed
-            // in memory and in the cache, and neither they nor their history were
-            // in the database. Nothing was left to rebuild them from on the next
-            // start either. With this order a failed write loses at most the
-            // booking of one row, and the history is still there to try again.
+            // two are not one transaction. registerProtection() above writes
+            // the protection row itself (a plain INSERT, and the in-memory
+            // object it returns is not marked modified - a load is not a
+            // change - so the saveNow() below is a belt-and-braces re-write
+            // rather than a real one).
+            // If this order is ever inverted again, a failed re-write of the
+            // row - a lost connection halfway through a rebuild of thousands of
+            // rows, a lock timeout - would leave the history row deleted while
+            // the protection row was not: the protection existed in memory and
+            // in the cache, neither it nor its history was in the database, and
+            // nothing was left to rebuild it from on the next start. With this
+            // order the history row survives until the protection is safely
+            // written, and a failure loses at most the booking of one row.
             protection.saveNow();
             history.remove();
             iter.remove();

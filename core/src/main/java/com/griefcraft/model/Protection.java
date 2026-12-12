@@ -30,6 +30,7 @@ package com.griefcraft.model;
 
 import com.griefcraft.cache.ProtectionCache;
 import com.griefcraft.lwc.LWC;
+import com.griefcraft.scripting.ModuleException;
 import com.griefcraft.scripting.event.LWCProtectionRemovePostEvent;
 import com.griefcraft.util.Colors;
 import com.griefcraft.util.ProtectionFinder;
@@ -943,6 +944,20 @@ public class Protection {
     }
 
     /**
+     * Mark the protection as loaded from the database.
+     * <p/>
+     * {@code PhysDB.resolveProtection()} fills the object through the regular
+     * setters, and every one of them sets {@code modified = true}. A protection
+     * that was merely <i>read</i> therefore counted as changed, and
+     * {@code saveNow()} wrote it straight back - once per interaction with the
+     * protection, with nothing different from what was on disk. A load is not a
+     * change.
+     */
+    public void markClean() {
+        this.modified = false;
+    }
+
+    /**
      * Remove the protection from the database
      */
     public void remove() {
@@ -959,7 +974,19 @@ public class Protection {
 
         // broadcast the removal event
         // we broadcast before actually removing to give them a chance to use any password that would be removed otherwise
-        lwc.getModuleLoader().dispatchEvent(new LWCProtectionRemovePostEvent(this));
+        //
+        // A module that throws here must not abort the removal: the mark-remove,
+        // the history status update and the database/cache cleanup below are
+        // what keeps the server consistent. Without this catch the failure
+        // propagated out of the destroy/remove command and left the protection
+        // in the database and the cache as a ghost, with its related history
+        // transactions still ACTIVE. The failure is still reported - the event
+        // loader logs the module that threw - but the removal must go on.
+        try {
+            lwc.getModuleLoader().dispatchEvent(new LWCProtectionRemovePostEvent(this));
+        } catch (ModuleException e) {
+            lwc.log("a module threw while handling the removal event for protection " + id + ": " + e.getMessage());
+        }
 
         // mark related transactions as inactive
         for (History history : getRelatedHistory(History.Type.TRANSACTION)) {
