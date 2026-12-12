@@ -51,35 +51,7 @@ jobs:
         run: tools/check-locales.py ru
 
       - name: Build release
-        run: mvn -B -Dmaven.javadoc.skip=true clean package 2>&1 | tee /tmp/build.log
-
-      - name: Collect build diagnostics
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          out = []
-          for path in sorted(glob.glob('core/target/surefire-reports/*.xml')):
-              try:
-                  root = ET.parse(path).getroot()
-              except Exception as e:
-                  out.append('unparsed ' + path + ': ' + str(e))
-                  continue
-              for case in root.iter('testcase'):
-                  for tag in ('failure', 'error'):
-                      node = case.find(tag)
-                      if node is None:
-                          continue
-                      message = (node.get('message') or '').strip()
-                      out.append(case.get('classname') + '.' + case.get('name')
-                                 + ' :: ' + message[:300])
-                      body = (node.text or '').strip().splitlines()
-                      out.extend('    ' + b.strip()[:200] for b in body[:12])
-          if not out:
-              out = ['no failures in xml']
-          for line in out[:120]:
-              print('::error::' + line.replace('%', '%25'))
-          PY
+        run: mvn -B -Dmaven.javadoc.skip=true clean package
 
       - name: Read version
         id: version

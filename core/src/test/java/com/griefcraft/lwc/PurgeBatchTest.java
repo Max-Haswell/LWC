@@ -69,6 +69,11 @@ public class PurgeBatchTest {
                     executed.add(history.toString());
                     executed.add(protections.toString());
 
+                    // the real method empties both builders here; without this
+                    // every batch would carry the ids of the previous one and
+                    // the length check below would measure the whole run
+                    history.setLength(0);
+                    protections.setLength(0);
                     count = 0;
                 }
             }
