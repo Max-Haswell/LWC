@@ -34,12 +34,32 @@ import java.util.List;
 import java.util.Map;
 
 public class ConfigurationNode {
-    Map<String, Object> root;
 
     /**
-     * Added by Hidendra
+     * The parsed tree.
+     * <p/>
+     * Volatile, and only replaced under the instance lock (see
+     * {@code Configuration.read()}): the object is read from the main thread
+     * (every config lookup) and from other threads as well - the flush thread
+     * reads {@code core.flushInterval} once a second, the async cleanup reads
+     * the database settings, and {@link com.griefcraft.util.locale.ServerLanguage}
+     * reads {@code core.locale} while a console line is being formatted. A plain
+     * field meant a reader could keep the old tree after a reload, or read a
+     * half built one.
      */
-    protected final Map<String, Object> cache = new HashMap<String, Object>();
+    volatile Map<String, Object> root;
+
+    /**
+     * Memoised {@link #getProperty(String)} results.
+     * <p/>
+     * Added by Hidendra.
+     * <p/>
+     * Concurrent, like {@link Configuration#getLoaded()}: the lookup is made
+     * from several threads at once, and a plain {@code HashMap} read while
+     * another thread writes (a {@code setProperty()} clears it) can answer a
+     * stale value, answer null for a key that is there, or spin in a resize.
+     */
+    protected final Map<String, Object> cache = new java.util.concurrent.ConcurrentHashMap<String, Object>();
 
     ConfigurationNode(Map<String, Object> root) {
         this.root = root;
@@ -56,7 +76,7 @@ public class ConfigurationNode {
      * @return object or null
      */
     @SuppressWarnings("unchecked")
-    Object getProperty(String path) {
+    synchronized Object getProperty(String path) {
         // Check the cache
         if (cache.containsKey(path)) {
             return cache.get(path);
@@ -104,7 +124,7 @@ public class ConfigurationNode {
      * @param value
      */
     @SuppressWarnings("unchecked")
-    public void setProperty(String path, Object value) {
+    public synchronized void setProperty(String path, Object value) {
         // getProperty() memoises two kinds of entries: the exact path, and the
         // *intermediate* map when a deeper path is resolved. Writing a value
         // without dropping the memoised map made the API half-apply itself:
@@ -253,7 +273,7 @@ public class ConfigurationNode {
      * @return list of keys
      */
     @SuppressWarnings("unchecked")
-    public List<String> getKeys(String path) {
+    public synchronized List<String> getKeys(String path) {
         if (path == null) return new ArrayList<String>(root.keySet());
         Object o = getProperty(path);
         if (o == null) {
@@ -544,7 +564,7 @@ public class ConfigurationNode {
      * @param path
      */
     @SuppressWarnings("unchecked")
-    public void removeProperty(String path) {
+    public synchronized void removeProperty(String path) {
         // same reason as setProperty(): dropping only the exact path left the
         // memoised parent map holding the entry that was just deleted
         cache.clear();

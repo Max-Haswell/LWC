@@ -274,17 +274,26 @@ public class Configuration extends ConfigurationNode {
         // same time. Clearing it up front also covers the failure path below and
         // callers of load(InputStream), which used to write `root` behind the
         // back of the cache.
-        cache.clear();
+        //
+        // The swap happens under the instance lock as well: a reload replaces the
+        // whole tree while other threads look values up in it (the flush thread
+        // reads core.flushInterval once a second, the async cleanup reads the
+        // database settings, a console line asks for core.locale). The memo has
+        // to be dropped in the same step, otherwise a reader can pair the new
+        // tree with values memoised from the old one.
+        synchronized (this) {
+            cache.clear();
 
-        try {
-            if (null == input) {
+            try {
+                if (null == input) {
+                    root = new HashMap<String, Object>();
+                } else {
+                    root = (Map<String, Object>) input;
+                }
+            } catch (ClassCastException e) {
                 root = new HashMap<String, Object>();
-            } else {
-                root = (Map<String, Object>) input;
+                throw new ConfigurationException("Root document must be an key-value structure");
             }
-        } catch (ClassCastException e) {
-            root = new HashMap<String, Object>();
-            throw new ConfigurationException("Root document must be an key-value structure");
         }
     }
 

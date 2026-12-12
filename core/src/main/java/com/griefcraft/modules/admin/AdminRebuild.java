@@ -182,8 +182,24 @@ public class AdminRebuild extends JavaModule {
 
             // Hell yeah
             created ++;
-            history.remove();
+
+            // The history row goes LAST, and only once the protection row it was
+            // rebuilt from is safely written.
+            //
+            // history.remove() used to run before protection.saveNow(), and the
+            // two are not one transaction. registerProtection() above only
+            // INSERTs the row; the in-memory object is marked modified, so
+            // saveNow() writes it, but remove() had already deleted the history
+            // row. If that write failed - a lost connection halfway through a
+            // rebuild of thousands of rows, a lock timeout - the loop carried on
+            // (the exception is swallowed by the SQL layer) and the admin got
+            // "rebuild complete ... 5000 success": the 5000 protections existed
+            // in memory and in the cache, and neither they nor their history were
+            // in the database. Nothing was left to rebuild them from on the next
+            // start either. With this order a failed write loses at most the
+            // booking of one row, and the history is still there to try again.
             protection.saveNow();
+            history.remove();
             iter.remove();
 
             // Clean up the cache, we want to conserve as much memory as possible at this time
