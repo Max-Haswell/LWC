@@ -57,22 +57,28 @@ jobs:
         if: always()
         run: |
           python3 - <<'PY'
-          import glob, re
-          bad = []
-          for path in sorted(glob.glob('core/target/surefire-reports/*.txt')):
-              text = open(path, encoding='utf-8', errors='replace').read()
-              for line in text.splitlines():
-                  s = line.strip()
-                  if s.startswith('>>>') or 'Failures: 0, Errors: 0' in s and False:
-                      continue
-                  m = re.search(r'Failures: (\d+), Errors: (\d+)', s)
-                  if m and (m.group(1) != '0' or m.group(2) != '0'):
-                      bad.append(s[:200])
-                  elif s.startswith('<<<') or s.startswith('Tests run:') and 'FAILURE' in s:
-                      bad.append(s[:300])
-          for line in bad[:200]:
+          import glob, xml.etree.ElementTree as ET
+          out = []
+          for path in sorted(glob.glob('core/target/surefire-reports/*.xml')):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception as e:
+                  out.append('unparsed ' + path + ': ' + str(e))
+                  continue
+              for case in root.iter('testcase'):
+                  for tag in ('failure', 'error'):
+                      node = case.find(tag)
+                      if node is None:
+                          continue
+                      message = (node.get('message') or '').strip()
+                      out.append(case.get('classname') + '.' + case.get('name')
+                                 + ' :: ' + message[:300])
+                      body = (node.text or '').strip().splitlines()
+                      out.extend('    ' + b.strip()[:200] for b in body[:12])
+          if not out:
+              out = ['no failures in xml']
+          for line in out[:120]:
               print('::error::' + line.replace('%', '%25'))
-          print('::notice::total failing lines: ' + str(len(bad)))
           PY
 
       - name: Read version
