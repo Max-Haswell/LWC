@@ -612,8 +612,19 @@ public abstract class Database {
         }
 
         try {
-            // the last path segment, minus the ".jar" (and any "!/" a nested
-            // jar URL leaves behind)
+            // a code source is not always a plain jar URL: the driver that a
+            // 1.7.10 server puts in front of the bundled one reports
+            // "file:/.../sqlite-jdbc-3.7.2.jar!/org/sqlite/JDBC.class", and the
+            // last path segment of THAT is "JDBC.class" - so the version was
+            // "unknown" on the very line that printed the jar name next to it.
+            // Cut the entry off first, then the folders.
+            int entry = path.indexOf("!/");
+
+            if (entry >= 0) {
+                path = path.substring(0, entry);
+            }
+
+            // the last path segment, minus the ".jar"
             int slash = path.lastIndexOf('/');
             String name = slash < 0 ? path : path.substring(slash + 1);
 

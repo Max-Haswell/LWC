@@ -84,6 +84,13 @@ public class StartupDiagnosticsTest {
                 Database.versionFromJarPath(
                         "/home/server/libraries/org/xerial/sqlite-jdbc/3.7.2/sqlite-jdbc-3.7.2.jar"));
 
+        // the shape a code source takes when the driver is a nested entry: the
+        // 1.7.10 server reports .../sqlite-jdbc-3.7.2.jar!/org/sqlite/JDBC.class
+        assertEquals("the entry part of the code source was read as the jar name", "3.7.2",
+                Database.versionFromJarPath(
+                        "file:/C:/Users/x/Desktop/TEST/libraries/org/xerial/sqlite-jdbc/3.7.2/"
+                                + "sqlite-jdbc-3.7.2.jar!/org/sqlite/JDBC.class"));
+
         // the plugin's own name must not be read as a driver version
         assertEquals("the plugin jar name was read as a version", null,
                 Database.versionFromJarPath("file:/opt/mc/plugins/LWC-v4.6.28.jar"));
