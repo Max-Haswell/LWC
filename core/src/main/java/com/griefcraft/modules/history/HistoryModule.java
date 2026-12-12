@@ -400,7 +400,13 @@ public class HistoryModule extends JavaModule {
 
         // If it had an economy charge, show it
         if (history.hasKey("charge")) {
-            lwc.sendLocale(sender, "lwc.history.details.econcharge", "charge", history.getDouble("charge"), "moneyname", moneyName(lwc),
+            // the bind name has to match the placeholder of the message: the
+            // text of lwc.history.details.econcharge uses %currencyname%, while
+            // this call bound "moneyname" - so the currency name was never
+            // substituted and every entry with a charge ended with a literal
+            // "%currencyname%" on screen, in every language, because all of them
+            // carry the same placeholder.
+            lwc.sendLocale(sender, "lwc.history.details.econcharge", "charge", history.getDouble("charge"), "currencyname", moneyName(lwc),
                     "discount",
                     // Rest your eyes and avoid the line two lines below
                     // Its format: Yes|No (ID)  -- (ID) is only shown if Yes is shown.

@@ -57,6 +57,23 @@ public class DatabaseMigrator {
             int historyCount = fromDatabase.getHistoryCount();
             int expectedProtections = protectionCount + startProtections;
 
+            // A conversion copies the ids of the source rows: saveProtection()
+            // writes "REPLACE INTO protections (id, ...)", and REPLACE deletes
+            // the row that is already there under the same id. Converting into a
+            // target that holds protections therefore overwrote them - the
+            // source row won, the target row (its owner, its rights, its flags)
+            // was gone, and the log said nothing: the expected and the found
+            // number of rows agree, because both databases hold one row per id.
+            // Refusing leaves the operator with the data they still have.
+            if (startProtections > 0) {
+                logger.info("The target database already contains " + startProtections
+                        + " protections, and the conversion keeps the ids of the rows it copies,"
+                        + " so converting into it would overwrite them. The conversion was not"
+                        + " attempted; empty the target database (or point LWC at a fresh one)"
+                        + " and run it again.");
+                return false;
+            }
+
             if (protectionCount > 0) {
                 List<Protection> tmp = fromDatabase.loadProtections();
 

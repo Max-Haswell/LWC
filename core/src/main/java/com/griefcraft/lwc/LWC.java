@@ -1419,7 +1419,6 @@ public class LWC {
         List<Integer> exemptedBlocks = configuration.getIntList("optional.exemptBlocks", new ArrayList<Integer>());
         List<Integer> toRemove = new LinkedList<Integer>();
         List<Block> removeBlocks = null;
-        int totalProtections = physicalDatabase.getProtectionCount();
         int completed = 0;
         int count = 0;
 
@@ -1472,10 +1471,18 @@ public class LWC {
                     continue;
                 }
 
+                // The old line printed "count / totalProtections", and the total
+                // was the whole table - read before the WHERE clause was applied -
+                // so "/lwc admin purge owner Notch" reported progress against
+                // every protection in the database and the number never reached
+                // its own total. How many rows the filter matches is not known
+                // before the stream has been read to the end, so report what has
+                // been visited instead of inventing a total.
                 count++;
+                processed++;
 
-                if (count % 100000 == 0 || count == totalProtections || count == 1) {
-                    sender.sendMessage(Colors.Red + count + " / " + totalProtections);
+                if (count % 100000 == 0 || count == 1) {
+                    sender.sendMessage(Colors.Red + "" + count + " protections scanned so far");
                 }
 
                 if (world == null) {
@@ -1564,6 +1571,7 @@ public class LWC {
         StringBuilder deleteHistoryQuery = new StringBuilder();
         int total = toRemove.size();
         int count = 0;
+        int processed = 0;
 
         // iterate over the items to remove
         Iterator<Integer> iter = toRemove.iterator();
@@ -1596,12 +1604,18 @@ public class LWC {
                 // command, and a negative count made hasAllProtectionsCached()
                 // answer "everything is cached" with an empty cache, so locked
                 // blocks reported no protection at all.
-                if (count % 10000 == 0 || count == total) {
+                if (count % 10000 == 0 || processed == total) {
                     deleteProtectionsQuery.append(")");
                     deleteHistoryQuery.append(")");
 
-                    int removed = statement.executeUpdate(deleteProtectionsQuery.toString());
+                    // history first, then the rows it belongs to. The other order
+                    // was not atomic: when the UPDATE threw (a lost connection, a
+                    // lock timeout) the DELETE had already been applied, so a purge
+                    // that reported a failure had permanently removed the
+                    // protections and left their history rows ACTIVE.
                     statement.executeUpdate(deleteHistoryQuery.toString());
+
+                    int removed = statement.executeUpdate(deleteProtectionsQuery.toString());
                     deleteProtectionsQuery.setLength(0);
                     deleteHistoryQuery.setLength(0);
 
@@ -1609,7 +1623,13 @@ public class LWC {
                         physicalDatabase.decrementProtectionCount(removed);
                     }
 
-                    sender.sendMessage(Colors.Green + "REMOVED " + count + " / " + total);
+                    // the rows the DELETE actually removed, not the ids that were
+                    // handed in: rows that were already gone (an overlapping admin
+                    // command, a second purge of the same list) are not removed,
+                    // and the old line counted them anyway
+                    sender.sendMessage(Colors.Green + "REMOVED " + removed + " rows, "
+                            + processed + " / " + total + " ids processed");
+                    count = 0;
                 }
             }
         } finally {

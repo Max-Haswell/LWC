@@ -348,9 +348,16 @@ public abstract class Database {
         // if we're using mysql, append the database info
         if (currentType == Type.MySQL) {
             LWC lwc = LWC.getInstance();
+
+            // the constructor already tolerates a missing configuration (an LWC
+            // that was destructed, one being built); connect() is public API as
+            // well, and dereferencing it here turned "connect to MySQL" into a
+            // NullPointerException instead of a failed connection
+            Configuration configuration = lwc != null ? lwc.getConfiguration() : null;
+
             properties.put("autoReconnect", "true");
-            properties.put("user", lwc.getConfiguration().getString("database.username"));
-            properties.put("password", lwc.getConfiguration().getString("database.password"));
+            properties.put("user", configuration != null ? configuration.getString("database.username") : "");
+            properties.put("password", configuration != null ? configuration.getString("database.password") : "");
 
             // Works for both MySQL and MariaDB servers
             properties.put("useUnicode", "true");

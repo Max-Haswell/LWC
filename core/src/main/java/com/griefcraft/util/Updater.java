@@ -74,9 +74,15 @@ public class Updater {
     private final static int TIMEOUT = 5000;
 
     /**
-     * If the update check has already been done in this server session
+     * If the update check has already been done in this server session.
+     * <p/>
+     * Volatile: the check runs on an async task (and {@code /lwc admin version}
+     * runs a second one) while {@link #hasChecked()} is read on the main thread
+     * by that same command. A reader that kept seeing "not checked yet" after a
+     * finished check started another HTTP request - with a five second connect
+     * and a five second read timeout - on every invocation.
      */
-    private boolean checked = false;
+    private volatile boolean checked = false;
 
     /**
      * The release the last completed check saw, or null.

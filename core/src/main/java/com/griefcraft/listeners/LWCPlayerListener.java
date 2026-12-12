@@ -262,7 +262,10 @@ public class LWCPlayerListener implements Listener {
         InventoryHolder holder;
 
         try {
-            holder = event.getInventory().getHolder();
+            // the inventory is already in hand: calling getInventory() a second
+            // time resolves the holder from the event again, and a null left in
+            // `holder` by that path is what the recovery branch below reads
+            holder = inventory.getHolder();
         } catch (AbstractMethodError e) {
             return;
         }

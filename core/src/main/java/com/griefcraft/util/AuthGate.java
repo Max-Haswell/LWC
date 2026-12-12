@@ -53,12 +53,21 @@ public final class AuthGate {
 
     /**
      * Null = not resolved yet, FALSE = no usable login plugin
+     * <p/>
+     * Volatile together with the other two fields. {@link #resolve()} writes them
+     * under the class lock, but every reader ({@link #isActive()},
+     * {@link #isAuthenticated(Player)}, {@link #getPluginName()}) reads them
+     * without one, and {@link #isAuthenticated(Player)} clears them from the
+     * server thread when the plugin's API throws. Without volatile a reader could
+     * pair the new {@code active} with a stale {@code check} or a stale
+     * {@code pluginName} - which is exactly the pair {@code /lwc admin debug}
+     * prints - and could keep answering from a hook that was switched off.
      */
-    private static Boolean active = null;
+    private static volatile Boolean active = null;
 
-    private static Check check = null;
+    private static volatile Check check = null;
 
-    private static String pluginName = null;
+    private static volatile String pluginName = null;
 
     private AuthGate() {
     }
