@@ -1479,7 +1479,6 @@ public class LWC {
                 // before the stream has been read to the end, so report what has
                 // been visited instead of inventing a total.
                 count++;
-                processed++;
 
                 if (count % 100000 == 0 || count == 1) {
                     sender.sendMessage(Colors.Red + "" + count + " protections scanned so far");
@@ -1595,6 +1594,7 @@ public class LWC {
                 }
 
                 count++;
+                processed++;
 
                 // per BATCH, not per id: the batch is what the DELETE removes,
                 // and ids that were already gone (an overlapping /lwc admin
