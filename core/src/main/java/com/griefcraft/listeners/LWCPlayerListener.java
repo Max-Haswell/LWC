@@ -262,10 +262,7 @@ public class LWCPlayerListener implements Listener {
         InventoryHolder holder;
 
         try {
-            // the inventory is already in hand: calling getInventory() a second
-            // time resolves the holder from the event again, and a null left in
-            // `holder` by that path is what the recovery branch below reads
-            holder = inventory.getHolder();
+            holder = event.getInventory().getHolder();
         } catch (AbstractMethodError e) {
             return;
         }
@@ -496,7 +493,10 @@ public class LWCPlayerListener implements Listener {
         InventoryHolder holder = null;
 
         try {
-            holder = event.getInventory().getHolder();
+            // the inventory is already in hand: calling getInventory() a second
+            // time resolves the holder from the event again, and the catch below
+            // then describes a holder from a second lookup
+            holder = inventory.getHolder();
         } catch (AbstractMethodError e) {
             lwc.log("Caught issue with Bukkit's Inventory.getHolder() method! This is occuring NEAR the player: " + player.getName());
             lwc.log("This player is located at: " + player.getLocation().toString());
