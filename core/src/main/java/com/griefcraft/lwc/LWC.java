@@ -2337,18 +2337,11 @@ public class LWC {
         // the plugin folder, for MySQL/MariaDB the server and database name.
         if (Database.DefaultType == Database.Type.SQLite) {
             log(ServerLanguage.message("startup.database.path.sqlite", physicalDatabase.getDatabasePath()));
-
-            // which engine is really loaded, not the one the pom asks for: the
-            // server can put its own older org.sqlite.JDBC in front of the
-            // bundled one, and then ALTER TABLE ... DROP COLUMN is rejected with
-            // a syntax error nobody can explain from the log
-            try {
-                log(physicalDatabase.describeSQLiteEngine());
-            } catch (Throwable e) {
-                // diagnostics must never keep the plugin from starting
-            }
         } else {
-            log(ServerLanguage.message("startup.database.path.server", Database.DefaultType, physicalDatabase.getDatabasePath()));
+            // the MySQL branch used to print the same "local file" wording for a
+            // server and database, so the line named a file that does not exist
+            log(ServerLanguage.message("startup.database.path.server", Database.DefaultType,
+                    physicalDatabase.getServerPath()));
         }
         try {
             // before the connection exists, so the keepalive thread knows that
@@ -2359,6 +2352,25 @@ public class LWC {
                 Bukkit.getPluginManager().disablePlugin(plugin);
                 return;
             }
+
+            // which engine is really loaded, not the one the pom asks for: the
+            // server can put its own older org.sqlite.JDBC in front of the
+            // bundled one, and then ALTER TABLE ... DROP COLUMN is rejected with
+            // a syntax error nobody can explain from the log.
+            //
+            // AFTER connect(), and that is the whole point: the version comes
+            // from "SELECT sqlite_version()" on the open connection, so the
+            // line printed before connect() could only ever say "engine unknown
+            // (driver unknown)", which is exactly the line it printed - and it
+            // looked like an old driver while the driver was the bundled one.
+            if (Database.DefaultType == Database.Type.SQLite) {
+                try {
+                    log(physicalDatabase.describeSQLiteEngine());
+                } catch (Throwable e) {
+                    // diagnostics must never keep the plugin from starting
+                }
+            }
+
             physicalDatabase.load();
         } catch (ModuleException e) {
             // The schema could not be brought up to date, so the tables the

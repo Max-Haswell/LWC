@@ -827,9 +827,16 @@ public class PhysDB extends Database {
 
         // say which schema this build expects, not the row that was just written:
         // "version 7" of an internal counter told the admin nothing, and on a
-        // fresh install it was the only line that mentioned a version at all
-        if (databaseVersion != startingVersion) {
-            log(ServerLanguage.message("startup.schema.migrated", databaseVersion, SCHEMA_VERSION));
+        // fresh install it was the only line that mentioned a version at all.
+        //
+        // The first argument is the NUMBER OF STEPS, which is what the message
+        // prints ("%1% steps applied"): it used to be databaseVersion, so a
+        // fresh install logged "version 7 ... 7 steps applied" whether it ran
+        // seven steps or one, and the count always equalled the version.
+        int steps = databaseVersion - startingVersion;
+
+        if (steps > 0) {
+            log(ServerLanguage.message("startup.schema.migrated", steps, SCHEMA_VERSION));
         } else {
             log(ServerLanguage.message("startup.schema.version", SCHEMA_VERSION));
         }

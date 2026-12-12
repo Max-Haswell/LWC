@@ -527,16 +527,32 @@ public abstract class Database {
 
         try {
             // SELECT sqlite_version() answers the library version of the loaded
-            // driver - the only place it is visible without a native handle
+            // driver - the only place it is visible without a native handle.
+            // The Scalar helper answers null for that probe as well, so a
+            // connection that is not open any more reports "unknown" instead of
+            // taking the driver and the jar with it.
             engine = scalar("SELECT sqlite_version()");
         } catch (Exception e) {
+            engine = null;
+        }
+
+        if (engine == null) {
             engine = "unknown";
         }
 
         String driver;
 
         try {
+            // getImplementationVersion() is an attribute of the jar's manifest,
+            // and a shaded or repackaged copy does not always carry one - a
+            // server that substituted its own older driver answered null while
+            // the origin below named sqlite-jdbc-3.7.2.jar, so the version was
+            // right there in the same line and still printed as "unknown"
             driver = org.sqlite.JDBC.class.getPackage().getImplementationVersion();
+
+            if (driver == null || driver.length() == 0) {
+                driver = versionFromJarName(org.sqlite.JDBC.class);
+            }
         } catch (Throwable e) {
             driver = null;
         }
@@ -559,6 +575,74 @@ public abstract class Database {
     }
 
     /**
+     * The version the jar in the class path is named after.
+     * <p/>
+     * {@code sqlite-jdbc-3.36.0.3.jar} answers {@code 3.36.0.3}. Only used when
+     * the manifest carries no implementation version, which is how a driver
+     * that a 1.7.10 server put in front of the bundled one (from
+     * {@code libraries/org/xerial/sqlite-jdbc/3.7.2/}) ends up as "unknown" in
+     * the one line that was added to identify exactly that.
+     *
+     * @param type the driver class
+     * @return the version, or null when the jar name carries none
+     */
+    private static String versionFromJarName(Class<?> type) {
+        try {
+            java.security.CodeSource source = type.getProtectionDomain().getCodeSource();
+
+            if (source == null || source.getLocation() == null) {
+                return null;
+            }
+
+            return versionFromJarPath(source.getLocation().getPath());
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * The version in a jar path, for {@link #versionFromJarName(Class)}.
+     *
+     * @param path the location of the jar, as the code source reports it
+     * @return the version, or null when the name carries none
+     */
+    static String versionFromJarPath(String path) {
+        if (path == null) {
+            return null;
+        }
+
+        try {
+            // the last path segment, minus the ".jar" (and any "!/" a nested
+            // jar URL leaves behind)
+            int slash = path.lastIndexOf('/');
+            String name = slash < 0 ? path : path.substring(slash + 1);
+
+            int jar = name.toLowerCase(Locale.ROOT).lastIndexOf(".jar");
+
+            if (jar >= 0) {
+                name = name.substring(0, jar);
+            }
+
+            // "sqlite-jdbc-3.7.2" -> "3.7.2": everything after the last dash
+            // that is followed by a digit
+            for (int index = name.length() - 1; index >= 0; index--) {
+                char current = name.charAt(index);
+
+                if (current == '-' && index + 1 < name.length()
+                        && Character.isDigit(name.charAt(index + 1))) {
+                    String version = name.substring(index + 1);
+
+                    return version.length() == 0 ? null : version;
+                }
+            }
+
+            return null;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
      * Run a query that answers a single string.
      *
      * @param query the SQL
@@ -567,6 +651,14 @@ public abstract class Database {
     private String scalar(String query) {
         Statement statement = null;
         ResultSet set = null;
+
+        // the SQLite branch of connect() is the only caller, but connect() is
+        // public API and this was reachable through it before the connection
+        // existed: "connection.createStatement()" is then a NullPointerException,
+        // not a SQLException, so it escaped the catch below
+        if (connection == null) {
+            return null;
+        }
 
         try {
             statement = connection.createStatement();
@@ -606,10 +698,49 @@ public abstract class Database {
         Configuration lwcConfiguration = LWC.getInstance().getConfiguration();
 
         if (currentType == Type.MySQL) {
-            return "//" + lwcConfiguration.getString("database.host") + "/" + lwcConfiguration.getString("database.database");
+            return "//" + describeHost(lwcConfiguration) + "/" + lwcConfiguration.getString("database.database");
         }
 
         return prepareSQLiteFile();
+    }
+
+    /**
+     * The server and database an SQLite-only line would not describe.
+     * <p/>
+     * The startup log printed {@code startup.database.path.server} with
+     * {@link #getDatabasePath()}, which answers the JDBC suffix
+     * ({@code //host/database}), and the message itself was worded "local file:
+     * %2%" - so a MySQL install was told it was using a local file whose name
+     * was a JDBC URL.
+     *
+     * @return {@code host:port/database}
+     */
+    public String getServerPath() {
+        Configuration lwcConfiguration = LWC.getInstance().getConfiguration();
+
+        if (lwcConfiguration == null) {
+            return "unknown";
+        }
+
+        String database = lwcConfiguration.getString("database.database", "");
+
+        return describeHost(lwcConfiguration) + "/" + (database == null ? "" : database);
+    }
+
+    /**
+     * The configured host, or {@code localhost}.
+     * <p/>
+     * The port is not a separate key: core.yml documents
+     * {@code database.host: 'localhost:3307'} for a non-default one.
+     */
+    private static String describeHost(Configuration configuration) {
+        String host = configuration == null ? null : configuration.getString("database.host", "localhost");
+
+        if (host == null || host.length() == 0) {
+            return "localhost";
+        }
+
+        return host;
     }
 
     /**
