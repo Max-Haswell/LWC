@@ -1,3 +1,10 @@
+### 4.6.34
+Аудит кода, третья волна по хвостам обработчиков. Одна ошибка.
+
+* **FIX** (`listeners/LWCEntityListener.java`, `entityInteract`): **пустой блок не рвёт обработчик.** `EntityInteractEvent` может приходить без блока (взаимодействие вне блока, или сборка, стреляющая событием без основания) — обработчик возвращал NPE из `block.getLocation()` прямо из обработчика события, то есть «внутренние ошибки» на обычном пинке. Каждый другой обработчик в этом классе и в `LWCBlockListener` уже гасит `null`-блок и просто отступает. Теперь `entityInteract()` проверяет `block == null` **до** любого обращения и возвращается, оставляя взаимодействие нетронутым
+* **Тесты:** новый `EntityInteractNullBlockTest` — скан: `entityInteract()` читает блок из события и отказывается от `null`-блока **до** первого обращения к нему (brace-depth метод). Сборка и весь набор — CI
+* **Проверено, но не менялось** (и почему): `modules/modes/Credits.java` (`catch (Exception) {}` после `InterruptedException` в daemon-цикле credits — намеренно тупая ветка, остановка по `interrupt()` уже работает; смена поведения сделала бы модуль шумнее, а не безопаснее); `integration/currency/VaultCurrency` (`usingCentralBank()`/`canCentralBankAfford()` всегда ложь — это осознанная заглушка: Vault API не знает «серверного счёта», а вызывающий код идёт по `usingCentralBank()` — `EconomyModule.onDestroyProtection` возвращает раной, если центральный банк не используется, то есть ветка проверок не доходит до вызываемого метода); `model/History.removeMetaData()` (production-call site отсутствует — удаляется из базы только в тестах; оставлена как публичный API, рефакторинг не нужен); `listeners/LWCPlayerListener.onPlayerInteract` (контракт dispatch: `LWCProtectionInteractEvent` создаётся только при `protection != null`, проверено в цикле `protection != null ? dispatch(protectionInteract) : dispatch(blockInteract)` — модулям Info/Owners/History null-guard не нужен)
+
 ### 4.6.33
 Аудит второй волны: Vault-мост разрешений и родные guard'ы — одна ошибка.
 

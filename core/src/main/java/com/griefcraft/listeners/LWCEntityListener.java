@@ -278,6 +278,14 @@ public class LWCEntityListener implements Listener {
 
         Block block = event.getBlock();
 
+        // getBlock() answers null for an interaction that is not with a block
+        // (or for a build that fires the event with nothing under the entity):
+        // the dereference below threw out of the event instead of simply
+        // leaving the interaction alone
+        if (block == null) {
+            return;
+        }
+
         Protection protection = plugin.getLWC().findProtection(block.getLocation());
 
         if (protection != null) {
