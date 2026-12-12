@@ -49,6 +49,13 @@ public class VaultPermissions extends SuperPermsPermissions {
         Permission perm = serviceProvider.getProvider();
 
         try {
+            // a Vault that hands out no provider (a service whose registration
+            // was never filled, a half-loaded plugin) answers with a null
+            // here, and the old line dereferenced it straight out of an access check
+            if (perm == null) {
+                return super.getGroups(player);
+            }
+
             // the player's groups
             String[] groups = perm.getPlayerGroups(player);
 
@@ -58,8 +65,12 @@ public class VaultPermissions extends SuperPermsPermissions {
             }
 
             return Arrays.asList(groups);
-        } catch (UnsupportedOperationException e) {
-            // Can be thrown by vault or asList. Thrown by Vault when using SuperPerms - getPlayerGroups() will throw it :-(
+        } catch (Throwable e) {
+            // getPlayerGroups() throws UnsupportedOperationException when Vault is
+            // backed by SuperPerms (an empty fallback). An optional permission
+            // plugin must never take an access check down with it, so every
+            // failure - not only that one - answers with the plain SuperPerms
+            // list instead of throwing out of the chest being opened.
             return super.getGroups(player);
         }
     }

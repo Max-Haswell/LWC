@@ -1,3 +1,9 @@
+### 4.6.33
+Аудит второй волны: Vault-мост разрешений и родные guard'ы — одна ошибка.
+
+* **FIX** (`integration/permissions/VaultPermissions.java`, `getGroups`): **не успевший Vault мог запереть у владельца его же сундук.** `getGroups()` ловил только `UnsupportedOperationException` (то, что Vault бросает при SuperPerms-мосте). Всё остальное — `null`-провайдер от `getProvider()` (не успевший мост), NPE при оборвавшемся mid-reload Vault, любое исключение бэкенда — вылетало из `canAccessProtection()` и отвечало отказом вместо обычной группы SuperPerms. Братья (`BukkitPermissions`, `PEXPermissions`) уже ловили всё с тем же контрактом. Теперь: проверка `null`-провайдера до вызова, `catch (Throwable)` с ответом суперкласса, вместо прежней узкой ветки. Пара Guard'ов: `perm == null` — отказ с `super.getGroups(player)`
+* **Тесты:** новый `VaultPermissionsSourceTest` — скан: `catch (Throwable)` вместо `UnsupportedOperationException`, guard на null-провайдера, ответ с `super.getGroups(player)`. Сборка и весь набор — CI
+
 ### 4.6.32
 Аудит всего кода: полный проход по всему дереву `core/src/main/java` (154 исходных файла) — дефектов, требующих фикса, не найдено. Код не менялся; 4.6.32 поднимается честно — как запись о прохождении аудита, а не как фиксы.
 
