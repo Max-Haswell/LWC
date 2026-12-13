@@ -1,6 +1,6 @@
 # Задание агенту HaswellCore: совместимость с LWC (1.7.10)
 
-Проверка выполнена не «на глаз»: LWC собран против API ядра (759 классов), каждый
+Проверка выполнена не «на глаз»: LWC собран против API ядра, каждый
 из **247** классов LWC загружен в JVM с этим API, проверены **973** ссылки на
 `org.bukkit.*` и все **26** обработчиков событий. **Код LWC совместим с ядром
 полностью — расхождений нет.**
@@ -9,9 +9,14 @@
 она опирается на события ядра; проверено по патчам, что ядро их действительно
 публикует — см. раздел «События для защиты сущностей».
 
-Ниже — что осталось. Сначала важное: **первый пункт прошлой ревизии этого
+Ниже — что осталось. **Состояние на 2026-12-13: оба действующих пункта (2 и 3)
+выполнены ядром** — `1014ca5` реализовал `NumberConversions.checkFinite` и
+`class-loader-of` (родительский загрузчик), `2296924` довёл проверку и CI; релиз
+`v167`. Проверка прогоняется через `tools/verify-haswellcore.sh` — исключение
+`BoundingBox`/`RayTraceResult` убрано, скрипт покрывает весь API.
+Сначала важное: **первый пункт прошлой ревизии этого
 документа оказался ошибкой, и его надо не выполнять, а не делать** (см. раздел
-«Снято с ядра»). Действующих пунктов к ядру — два, оба необязательные.
+«Снято с ядра»).
 
 Воспроизведение (из репозитория LWC):
 
@@ -136,6 +141,12 @@ tools/check-integrations.py <api-classes-dir>
 
 ## 2. `BoundingBox` и `RayTraceResult` не компилируются: нет `NumberConversions.checkFinite`
 
+**Статус: выполнен ядром** — коммит `1014ca5` (релиз v167). В ядре
+`NumberConversions.checkFinite(double, String)` и `checkFinite(float, String)`
+реализованы, дублирующая копия в `.patch` удалена (осталась `isFinite`).
+`tools/verify-haswellcore.sh` больше не исключает эти классы — проверка покрывает
+весь API.
+
 **Симптом**
 
 ```
@@ -145,20 +156,17 @@ ERROR in org/bukkit/util/BoundingBox.java (at line 181)
 The method checkFinite(double, String) is undefined for the type NumberConversions
 ```
 
-Сейчас не проявляется: ни ядро, ни LWC эти классы не грузят. Но классы лежат в
-API и **не входят в сборку** — `tools/verify-haswellcore.sh` вынужден их
-исключать (`grep -v -e BoundingBox.java -e RayTraceResult.java`), поэтому 759
-классов в проверке — это API без них. Класс, который нельзя скомпилировать,
-нельзя и использовать.
+Исторический симптом: ни ядро, ни LWC эти классы не грузиат. `tools/verify-haswellcore.sh`
+раньше вынужден был исключать их (`grep -v -e BoundingBox.java -e RayTraceResult.java`),
+поэтому проверка покрывала не весь API. После фикса ядра (v167) исключение убрано —
+проверка покрывает весь API; класс, который нельзя скомпилировать, нельзя и использовать.
 
 **Причина**
 
-`org/bukkit/util/NumberConversions.java` не содержит `checkFinite(double, String)`
-и `checkFinite(float, String)`, которые вызывают `BoundingBox` и
-`RayTraceResult`. В апстриме таких методов тоже нет (это бэкпорт из 1.9+), то есть
-классы скопированы без своей зависимости.
+~~`org/bukkit/util/NumberConversions.java` не содержит `checkFinite(double, String)`
+и `checkFinite(float, String)`~~ — **было**; в ядре v167 методы реализованы.
 
-**Что сделать** — добавить в `NumberConversions`:
+**Что сделано** (в ядре v167) — добавлено в `NumberConversions`:
 
 ```java
 public static void checkFinite(double d, String message) {
@@ -174,49 +182,52 @@ public static void checkFinite(float d, String message) {
 }
 ```
 
-Альтернатива, если классы не нужны: удалить `BoundingBox.java` и
-`RayTraceResult.java` из `bukkit/src/main/java` — тогда в API не будет
-некомпилируемых классов, и из `verify-haswellcore.sh` можно убрать исключение.
-Также у этих двух классов `import org.jetbrains.annotations.*`, которых нет в
-зависимостях `bukkit` — при сборке они тоже требуют стабов.
+Альтернатива была бы удаление этих двух файлов; **ядро выбрало добавление
+методов** (вариант A) — классы в API, поэтому они компилируются проверкой
+`verify-haswellcore.sh`. `org.jetbrains.annotations.*` и `lang3.Validate`
+покрыты существующими стабами (`tools/verify-haswellcore.sh`) — дополнительных
+правок скрипту не понадобилось.
 
 **Проверка**
 
 ```bash
 # в наборе исходников ядра больше нет ошибок компиляции:
 grep -c "ERROR in" <лог компиляции bukkit/src/main/java>
-# ожидается 0 — и в tools/verify-haswellcore.sh больше не нужен grep -v
+# ожидается 0 — и в tools/verify-haswellcore.sh убран grep -v
 ```
 
 ---
 
 ## 3. `PluginDescriptionFile#getClassLoaderOf()` помечен `@Deprecated unused`
 
-**Симптом** — не ошибка, а расхождение документации с поведением: ключ
-`class-loader-of:` парсится (`PluginDescriptionFile:947`) и сериализуется
-(`:1085`), но единственное чтение — сам геттер, помеченный `@Deprecated unused`
-(`:864–869`). `PluginClassLoader` его не читает. LWC-Economy (второй jar,
+**Статус: выполнен ядром** — коммит `1014ca5` + `2296924` (релиз v167), вариант A.
+Внизу — детали.
+
+**Симптом** (исторический) — расхождение документации с поведением: ключ
+`class-loader-of:` парсился (`PluginDescriptionFile:947`) и сериализовался
+(`:1085`), но единственный геттер был помечен `@Deprecated unused`
+(`:864–869`) и никто не читал ключ. LWC-Economy (второй jar,
 `modules/economy`) объявляет `class-loader-of: LWC`.
 
-Сегодня это **не блокирует** работу LWC на ядре: Cauldron держит общий реестр
-классов (`JavaPluginLoader.classes`), поэтому когда LWC-Economy грузится после
-LWC, классы `com.griefcraft.*` находятся через `getClassByName()`. Проверено по
-байткоду: `PluginClassLoader.findClass` вызывает `loader.getClassByName(name)`
-и попадает в общий реестр.
+До фикса ядра это **не блокировало** работу LWC — Cauldron держит общий реестр
+классов (`JavaPluginLoader.classes`), поэтому LWC-Economy находил `com.griefcraft.*`
+через `getClassByName()`. После фикса (v167) ключ работает и не зависит от общего
+реестра.
 
-**Что сделать** — на выбор:
+**Сделано (вариант A)** — `class-loader-of` добавляется в зависимости
+(`SimplePluginManager`), порядок загрузки провайдера перед потребителем гарантирован;
+`JavaPluginLoader` использует загрузчик указанного плагина как родителя
+(`UnknownDependencyException`, если провайдер не загрузился); порядок обхода
+каталога — `LinkedHashMap` (детерминирован).
 
-* **A (предпочтительно):** реализовать `class-loader-of` в
-  `JavaPluginLoader.loadPlugin` — при загрузке плагина передавать в
-  `PluginClassLoader` родителем загрузчик указанного плагина вместо общего.
-* **B:** убрать `@Deprecated unused` и добавить в `docs/config-files.md`
-  примечание, что ключ игнорируется, а общий реестр классов его заменяет.
-* **C:** ничего не делать — LWC-Economy работает и без этого. Учтите, что ключ
-  унаследован от upstream 1.7.9 дословно (там он тоже `@Deprecated unused`).
-
-**Проверка для варианта A** — собрать два тестовых плагина, где второй
-обращается к классу первого, которого нет в общем реестре (например, грузится
-раньше), и убедиться, что `NoClassDefFoundError` больше не возникает.
+**Проверка (выполнена ядром)** — два фикстурных плагина на лету: провайдер
+(FirstPlugin, `SharedApi.value()=42`) и потребитель (SecondPlugin,
+`class-loader-of: FirstPlugin`), потребитель стартует первым и грузит провайдера
+как родителя. Ядро проверяет: (1) провайдер загрузился первым, (2) родительский
+загрузчик потребителя — загрузчик провайдера, (3) `fixture.provider.SharedApi`
+разрешается потребителем через его загрузчик. В CI через
+`HaswellCoreCodeRegressionSelfTest` в `LaunchClassLoader` (коммиты `1014ca5`,
+`2296924`, релиз v167).
 
 ---
 

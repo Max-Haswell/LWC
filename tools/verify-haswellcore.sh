@@ -546,8 +546,7 @@ EOF
 find "$STUBS" -name '*.java' > "$WORK/stubs.txt"
 
 echo "==> API ядра"
-find "$CORE_DIR/bukkit/src/main/java" -name '*.java' \
-    | grep -v -e 'BoundingBox.java' -e 'RayTraceResult.java' > "$WORK/api.txt"
+find "$CORE_DIR/bukkit/src/main/java" -name '*.java' > "$WORK/api.txt"
 mkdir -p "$WORK/api-classes"
 "$JAVA_BIN" -cp "$JDT_JAR" org.eclipse.jdt.internal.compiler.batch.Main \
     -proc:none -nowarn -source 1.8 -target 1.8 \
