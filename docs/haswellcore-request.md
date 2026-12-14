@@ -336,6 +336,7 @@ AI жителя (`EntityAIOpenDoor`) или настройка ядра «жит
 | WorldGuard 5.0-alpha8, WorldEdit 4.3 | ✅ грузится |
 | Vault | ✅ грузится |
 | PermissionsEx 1.13 | ✅ грузится |
-| Heroes, MobArena, Showcase, iConomy5/6, CreeperHeal | ✅ грузятся |
+| Heroes, MobArena, Showcase, CreeperHeal | ✅ грузятся |
+| iConomy | адаптер идёт через рефлексию (свой форк iConomy) — никакой байткод-зависимости, грузится с самим плагином |
 | Towny 0.74 / Towny_Advanced 0.76.3.1 | ❌ ограничение плагина (2011, см. «Снято с ядра») — **не правится в ядре** |
 | BOSEconomy, Essentials, PermissionsBukkit (версии из `lib/plugins`) | ❌ пункт 1 |

@@ -35,8 +35,7 @@ import com.griefcraft.integration.currency.BOSECurrency;
 import com.griefcraft.integration.currency.EssentialsCurrency;
 import com.griefcraft.integration.currency.NoCurrency;
 import com.griefcraft.integration.currency.VaultCurrency;
-import com.griefcraft.integration.currency.iConomy5Currency;
-import com.griefcraft.integration.currency.iConomy6Currency;
+import com.griefcraft.integration.currency.iConomyCurrency;
 import com.griefcraft.integration.permissions.PEXPermissions;
 import com.griefcraft.integration.permissions.SuperPermsPermissions;
 import com.griefcraft.integration.permissions.VaultPermissions;
@@ -2309,22 +2308,13 @@ public class LWC {
         if (resolvePlugin("Vault") != null) {
             currency = new VaultCurrency();
         } else if (resolvePlugin("iConomy") != null) {
-            // We need to figure out which iConomy plugin we have...
-            Plugin plugin = resolvePlugin("iConomy");
-
-            // get the class name
-            String className = plugin.getClass().getName();
-
-            // check for the iConomy5 package
-            try {
-                if (className.startsWith("com.iConomy")) {
-                    currency = new iConomy5Currency();
-                } else {
-                    // iConomy 6!
-                    currency = new iConomy6Currency();
-                }
-            } catch (NoClassDefFoundError e) {
-            }
+            // Our own iConomy fork (Max-Haswell/iConomy) is the only iConomy LWC
+            // talks to: it ships the com.iCo6.* compatibility layer, and the
+            // adapter reaches it through reflection, so LWC carries no
+            // compile-time dependency on iConomy at all. The upstream iConomy 5
+            // and iConomy 6 jars are gone: nobody runs them and they are no
+            // longer available.
+            currency = new iConomyCurrency();
         } else if (resolvePlugin("BOSEconomy") != null) {
             currency = new BOSECurrency();
         } else if (resolvePlugin("Essentials") != null) {

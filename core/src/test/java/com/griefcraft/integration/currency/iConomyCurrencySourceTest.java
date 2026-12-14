@@ -10,33 +10,40 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The iConomy 5 adapter keeps LWC alive in front of a plugin that is disabled,
+ * The iConomy adapter keeps LWC alive in front of a plugin that is disabled,
  * absent or not enabled yet.
  * <p/>
  * LWC is {@code load: startup}, so its {@code load()} runs BEFORE iConomy is
- * enabled: every call into {@code com.iConomy.*} hits static state that is
- * still null, and the old adapter did exactly that in its constructor - a
- * server with a central bank account configured (the whole point of the
- * feature) died in the constructor with an NPE and LWC was never enabled. The
- * old adapter also captured {@code serverBankAccount} once at construction, so
+ * enabled: every call into the plugin hits static state that is still null, and
+ * the old adapters did exactly that in their constructor - a server with a
+ * central bank account configured (the whole point of the feature) died in the
+ * constructor with an NPE and LWC was never enabled. The old adapters also
+ * captured {@code serverBankAccount} once at construction, so
  * {@code /lwc admin reload} could not change it, and answered {@code true} to
  * {@code isActive()} forever, even for a plugin that had failed to load.
  * <p/>
- * This is a source scan: the adapter has no unit-testable seam (it needs a
- * live Bukkit server and a real iConomy), and the defects are call ordering and
- * call shape.
+ * The adapter is written against our own iConomy fork (Max-Haswell/iConomy),
+ * whose binary contract is the {@code com.iCo6.*} compatibility layer the fork
+ * ships. The upstream iConomy 5 / iConomy 6 jars are gone, so every call is
+ * made through reflection: a direct reference would either fail to compile
+ * (the jars are not vendored any more) or bind the stale descriptor of a
+ * vendored snapshot that disagrees with the wrapper at runtime.
+ * <p/>
+ * This is a source scan: the adapter has no unit-testable seam (it needs a live
+ * Bukkit server and a real iConomy), and the defects are call ordering and call
+ * shape.
  */
-public class iConomy5CurrencySourceTest {
+public class iConomyCurrencySourceTest {
 
     @Test
     public void theConstructorDoesNotTouchIConomy() throws Exception {
-        String body = method(code(), "public iConomy5Currency()");
+        String body = method(code(), "public iConomyCurrency()");
 
         assertNotNull("constructor must exist - the scan found nothing to check", body);
 
         assertFalse("the constructor looks the accounts up, and dies at startup for a server "
                         + "with a bank account configured:\n" + body,
-                body.contains("getAccount("));
+                body.contains("getAccount(") || body.contains("accounts()"));
 
         assertFalse("the constructor reads the configuration, and the bank account is then "
                         + "frozen for the rest of the session:\n" + body,
@@ -44,6 +51,9 @@ public class iConomy5CurrencySourceTest {
 
         assertFalse("the constructor assigns the bank account to a field:\n" + body,
                 body.contains("serverAccount ="));
+
+        assertFalse("the constructor reaches into the plugin at all:\n" + body,
+                body.contains("forName("));
     }
 
     @Test
@@ -120,6 +130,45 @@ public class iConomy5CurrencySourceTest {
     }
 
     @Test
+    public void theAdapterTalksToTheForkThroughReflectionOnly() throws Exception {
+        // the adapter must not import the iConomy API at all: the upstream jars
+        // are gone, and any compile-time link would have to be against our fork's ABI
+        String source = stripComments(read(source()));
+
+        assertFalse("the adapter imports the iConomy API at compile time - it must talk to the "
+                        + "plugin through reflection, or LWC would be tethered to one stale shape:\n" + source,
+                source.contains("import com.iCo") || source.contains("import com.iConomy"));
+
+        assertTrue("the accounts handle must be reached through reflection:\n" + source,
+                source.contains("Class.forName(\"com.iCo6.system.Accounts\")"));
+
+        assertTrue("the compatibility layer must be reached through reflection:\n" + source,
+                source.contains("Class.forName(\"com.iCo6.iConomy\")"));
+
+        assertTrue("the money name must be read through reflection:\n" + source,
+                source.contains("Class.forName(\"com.iCo6.Constants$Nodes\")")
+                        && source.contains("getField(\"Major\")")
+                        && source.contains("getMethod(\"getStringList\")"));
+
+        assertTrue("the balance must be read through reflection:\n" + source,
+                source.contains("getMethod(\"getBalance\")"));
+
+        assertTrue("money must be formatted through reflection:\n" + source,
+                source.contains("getMethod(\"format\""));
+
+        assertFalse("the adapter reads the balance via a compile-time call:\n" + source,
+                source.contains("holdings.getBalance()") || source.contains("holdings.hasEnough(")
+                        || source.contains("holdings.add(") || source.contains("holdings.subtract("));
+
+        assertFalse("the adapter reads the money name via a compile-time field:\n" + source,
+                source.contains("Constants.Nodes"));
+
+        assertFalse("the adapter calls the compatibility layer via a compile-time call:\n" + source,
+                source.contains("iConomy.format(") || source.contains("accounts.get(")
+                        || source.contains("account.getHoldings()"));
+    }
+
+    @Test
     public void theCentralBankIsTouchedInTheRightOrder() throws Exception {
         String source = code();
 
@@ -130,7 +179,7 @@ public class iConomy5CurrencySourceTest {
         // the player's account is looked up BEFORE the central bank is touched:
         // the other way round, a player without an iConomy account made the
         // money leave the server bank and never arrive anywhere
-        int lookUp = add.indexOf("iConomy.getAccount(player.getName())");
+        int lookUp = add.indexOf("getAccount(player.getName())");
         int central = add.indexOf("usingCentralBank()");
 
         assertTrue("addMoney() must look the player up before the central bank is touched:\n" + add,
@@ -142,7 +191,7 @@ public class iConomy5CurrencySourceTest {
 
         // checked BEFORE the central bank is credited: a refused purchase must
         // not grow the operator's bank balance for free
-        int enough = remove.indexOf("hasEnough");
+        int enough = remove.indexOf("hasEnough(");
         int credit = remove.indexOf("usingCentralBank()");
 
         assertTrue("removeMoney() must check the balance before the central bank is credited:\n" + remove,
@@ -183,14 +232,14 @@ public class iConomy5CurrencySourceTest {
         for (String prefix : new String[]{"", ".." + separator, ".." + separator + ".." + separator}) {
             File file = new File(prefix + "core" + separator + "src" + separator + "main" + separator + "java"
                     + separator + "com" + separator + "griefcraft" + separator + "integration" + separator + "currency"
-                    + separator + "iConomy5Currency.java");
+                    + separator + "iConomyCurrency.java");
 
             if (file.isFile()) {
                 return file;
             }
         }
 
-        throw new IllegalStateException("iConomy5Currency.java was not found from " + new File("").getAbsolutePath());
+        throw new IllegalStateException("iConomyCurrency.java was not found from " + new File("").getAbsolutePath());
     }
 
     private static String read(File file) throws Exception {

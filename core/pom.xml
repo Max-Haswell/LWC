@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.griefcraft</groupId>
         <artifactId>lwc-parent</artifactId>
-        <version>4.6.37</version>
+        <version>4.6.38</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -110,20 +110,6 @@
             <version>1.5.1-dev-b1666</version>
             <scope>system</scope>
             <systemPath>${project.basedir}/lib/plugins/Heroes.jar</systemPath>
-        </dependency>
-        <dependency>
-            <groupId>iConomy5</groupId>
-            <artifactId>iConomy5</artifactId>
-            <version>5.01</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/plugins/iConomy5.jar</systemPath>
-        </dependency>
-        <dependency>
-            <groupId>iConomy6</groupId>
-            <artifactId>iConomy6</artifactId>
-            <version>6.0</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/plugins/iConomy6.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>MobArena</groupId>
