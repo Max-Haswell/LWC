@@ -58,6 +58,11 @@ public class GravityMatcher implements ProtectionFinder.Matcher {
         // Easy to match, just try to match the block above the base block :P
         Block up = block.getRelative(BlockFace.UP);
 
+        // a post at the top of the world has no block above it: nothing to match
+        if (up == null) {
+            return false;
+        }
+
         if (PROTECTABLES_POSTS.contains(up.getType())) {
             finder.addBlock(up);
             return true;

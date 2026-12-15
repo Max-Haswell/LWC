@@ -154,6 +154,12 @@ public class DoorsModule extends JavaModule {
             block = DoorMatcher.getBottomHalf(block);
         }
 
+        // a door at the bottom of the world has no half below it: the relative
+        // block is null, and the dereferences below would NPE
+        if (block == null) {
+            return;
+        }
+
         // Should we look for double doors?
         boolean doubleDoors = usingDoubleDoors();
 
@@ -251,7 +257,9 @@ public class DoorsModule extends JavaModule {
                 continue;
             }
 
-            // Get the top half of the door
+            // Get the top half of the door. A door at the ceiling of the world
+            // has no block above it: the relative block is null and the
+            // dereferences below would NPE. The bottom half still toggles.
             Block topHalf = door.getRelative(BlockFace.UP);
 
             // Now xor both data values with 0x4, the flag that states if the door is open
@@ -265,6 +273,10 @@ public class DoorsModule extends JavaModule {
             // so a trap door with a fence gate above it toggled that fence gate
             // every time the trap door was opened.
             if (WallMatcher.PROTECTABLES_TRAP_DOORS.contains(door.getType())) {
+                continue;
+            }
+
+            if (topHalf == null) {
                 continue;
             }
 
@@ -298,6 +310,11 @@ public class DoorsModule extends JavaModule {
             for (BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
                 Block relative = block.getRelative(face);
 
+                // a relative block at the world edge can be null
+                if (relative == null) {
+                    continue;
+                }
+
                 // The other door of a pair: same block, both at the bottom
                 // level, facing the same way. Only a door next to another door
                 // can form a double door.
@@ -317,6 +334,11 @@ public class DoorsModule extends JavaModule {
         // lookup never noticed.
         for (BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
             Block relative = block.getRelative(face);
+
+            // a relative block at the world edge can be null
+            if (relative == null) {
+                continue;
+            }
 
             if (!DoorMatcher.PROTECTABLES_DOORS.contains(relative.getType())) {
                 continue;

@@ -738,6 +738,11 @@ public class LWC {
         for (BlockFace face : faces) {
             Block adjacentBlock = block.getRelative(face);
 
+            // an adjacent block at the world edge can be null
+            if (adjacentBlock == null) {
+                continue;
+            }
+
             if (adjacentBlock.getType() == material && !ignoreList.contains(adjacentBlock)) {
                 return adjacentBlock;
             }
@@ -760,6 +765,11 @@ public class LWC {
 
         for (BlockFace face : faces) {
             Block adjacentBlock = block.getRelative(face);
+
+            // an adjacent block at the world edge can be null
+            if (adjacentBlock == null) {
+                continue;
+            }
 
             if (adjacentBlock.getType() == material && !ignoreList.contains(adjacentBlock)) {
                 return adjacentBlock;
@@ -784,6 +794,11 @@ public class LWC {
         for (BlockFace face : faces) {
             Protection protection;
             Block adjacentBlock = block.getRelative(face);
+
+            // an adjacent block at the world edge can be null
+            if (adjacentBlock == null) {
+                continue;
+            }
 
             // ignoreList holds Blocks; comparing it with a Location made every
             // entry useless, so the ignore argument was never honoured (found by

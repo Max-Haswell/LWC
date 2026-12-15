@@ -1,3 +1,11 @@
+### 4.6.41
+Аудит — вторая волна: null-относительные блоки в матчерах, дверных модулях и piston-обработчиках.
+
+* **FIX** (`util/matchers/GravityMatcher.java`, `util/matchers/DoorMatcher.java`, `modules/doors/DoorsModule.java`): **`getRelative()` может вернуть null на границе мира — такие блоки больше не ловятся в NPE.** `GravityMatcher`: null-блок над пост/рейкой — «ничего не совпало». `DoorMatcher`: null-guard'ы на блоке над базой и над ним, на относительных блоках в цикле pressure-plate и в `findPressurePlate`, а также на части, добавляемой в finder (modded-door ветка и top-half-ветка). `DoorsModule`: null-guard при переходе «верхняя половина → нижняя»; null-guard на блоке над дверью (нижняя половина переключается всегда, верхняя пропускается); null-guardы в `getDoubleDoor` (modded и vanilla ветки).
+* **FIX** (`listeners/LWCBlockListener.java`): **поршень-ветки.** `moved` (блок, который вытолкнул поршень), `below`/`opposite` (поддерживающая дверь-support) и блоки в цикле проверки могут быть null на таком краю мира: теперь поршень, вытолкнувший блок за край, просто возвращается без отмены, цикл проверок прерывается на null, а ветки поршень-extend/retract больше не падают о `.getLocation()`/`.getType()` без проверки.
+* **FIX** (`lwc/LWC.java`, `findAdjacentBlock`, `findAdjacentBlockOnAllSides`, `findAdjacentProtectionsOnAllSides`): **те же guard'ы** для относительных блоков по шести сторонам — игрок, ставящий блок у края мира, больше не получает NPE из поиска соседних блоков/защит.
+* **Тесты:** не менялись — правки без новых тестовых сценариев, сборка и весь набор проходят в CI. Сборка и весь набор — CI
+
 ### 4.6.40
 Аудит — финальная волна: защита счётчиков лимитов от случайной чистки, закрытие ResultSet на каждом пути, лишние условия и null-guard'ы относительных блоков.
 

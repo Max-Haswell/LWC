@@ -202,23 +202,41 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
             Block bottomHalf = getBottomHalf(block);
 
             finder.addBlock(bottomHalf);
-            finder.addBlock(bottomHalf.getRelative(BlockFace.UP));
-            findPressurePlate(finder, bottomHalf);
+
+            // the top half of a door at the ceiling of the world cannot be
+            // relative to anything; adding it would NPE on addBlock(Block)
+            Block topHalf = bottomHalf == null ? null : bottomHalf.getRelative(BlockFace.UP);
+
+            if (topHalf != null) {
+                finder.addBlock(topHalf);
+            }
+
+            if (bottomHalf != null) {
+                findPressurePlate(finder, bottomHalf);
+            }
+
             return true;
         }
 
-        // Get the block above the base block
+        // Get the block above the base block. getRelative() can hand back null
+        // at the top of a world: the same null guard the wall and chest matchers
+        // use, so a door that sits at the ceiling cannot throw out of a lookup.
         Block aboveBaseBlock = block.getRelative(BlockFace.UP);
 
         // Get the block above the block above the base block
-        Block aboveAboveBaseBlock = aboveBaseBlock.getRelative(BlockFace.UP);
+        Block aboveAboveBaseBlock = aboveBaseBlock == null ? null : aboveBaseBlock.getRelative(BlockFace.UP);
 
         // look for door if they're clicking a pressure plate
-        if (PRESSURE_PLATES.contains(baseBlockState.getType()) || PRESSURE_PLATES.contains(aboveBaseBlock.getType())) {
+        if (PRESSURE_PLATES.contains(baseBlockState.getType()) || (aboveBaseBlock != null && PRESSURE_PLATES.contains(aboveBaseBlock.getType()))) {
             Block pressurePlate = PRESSURE_PLATES.contains(baseBlockState.getType()) ? block : aboveBaseBlock;
 
             for (BlockFace face : faces) {
                 Block relative = pressurePlate.getRelative(face);
+
+                // the same guard as the other matchers: no relative block, no door
+                if (relative == null) {
+                    continue;
+                }
 
                 // only check if it's a door
                 if (!PROTECTABLES_DOORS.contains(relative.getType())) {
@@ -243,7 +261,8 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
         }
 
         // Match the block UNDER the door
-        if(PROTECTABLES_DOORS.contains(aboveAboveBaseBlock.getType()) && PROTECTABLES_DOORS.contains(aboveBaseBlock.getType())) {
+        if(aboveAboveBaseBlock != null && aboveBaseBlock != null
+                && PROTECTABLES_DOORS.contains(aboveAboveBaseBlock.getType()) && PROTECTABLES_DOORS.contains(aboveBaseBlock.getType())) {
             finder.addBlock(aboveAboveBaseBlock);
             finder.addBlock(aboveBaseBlock);
             findPressurePlate(finder, aboveBaseBlock);
@@ -256,7 +275,7 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
         // unrelated block into the protection: it ended up in the cache as part
         // of this protection (ProtectionCache maps every block of the finder),
         // and a chest standing under a door became an alias for that door.
-        else if (PROTECTABLES_DOORS.contains(aboveBaseBlock.getType())) {
+        else if (aboveBaseBlock != null && PROTECTABLES_DOORS.contains(aboveBaseBlock.getType())) {
             finder.addBlock(aboveBaseBlock);
             findPressurePlate(finder, block);
             return true;
@@ -266,6 +285,12 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
         // the other half is the block below it (and the base is added already).
         else if (PROTECTABLES_DOORS.contains(baseBlockState.getType())) {
             Block bottomHalf = block.getRelative(BlockFace.DOWN);
+
+            // no block below a block at the bottom of the world: a null relative
+            // would NPE in addBlock(Block) and findPressurePlate
+            if (bottomHalf == null) {
+                return false;
+            }
 
             finder.addBlock(bottomHalf);
             findPressurePlate(finder, bottomHalf);
@@ -301,6 +326,11 @@ public class DoorMatcher implements ProtectionFinder.Matcher {
     private void findPressurePlate(ProtectionFinder finder, Block block) {
         for (BlockFace face : faces) {
             Block relative = block.getRelative(face);
+
+            // the same null guard as the other matchers
+            if (relative == null) {
+                continue;
+            }
 
             if (PRESSURE_PLATES.contains(relative.getType())) {
                 finder.addBlock(relative);

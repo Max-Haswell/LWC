@@ -277,13 +277,23 @@ public class LWCBlockListener implements Listener {
         // the block that the piston moved
         Block moved = piston.getRelative(direction, 2);
 
+        // a piston at the edge of a world pushes into nothing; the relative
+        // block can be null and the dereference below threw out of the handler
+        if (moved == null) {
+            return;
+        }
+
         // TODO remove this when spout fixes their shit
         if (moved.getType() == Material.WOODEN_DOOR || moved.getType() == Material.IRON_DOOR_BLOCK) {
-            Block below = moved.getRelative(BlockFace.DOWN).getRelative(direction.getOppositeFace());
+            Block below = moved.getRelative(BlockFace.DOWN);
 
-            if (lwc.findProtection(below.getLocation()) != null) {
-                event.setCancelled(true);
-                return;
+            if (below != null) {
+                Block opposite = below.getRelative(direction.getOppositeFace());
+
+                if (opposite != null && lwc.findProtection(opposite.getLocation()) != null) {
+                    event.setCancelled(true);
+                    return;
+                }
             }
         }
 
@@ -312,6 +322,12 @@ public class LWCBlockListener implements Listener {
         Block above = block.getRelative(BlockFace.UP);
 
         for (int i = 0; i < 2; i++) {
+            // a relative block at the top of the world can be null; nothing
+            // stands above it, so it cannot carry a protection either
+            if (above == null) {
+                return false;
+            }
+
             Material type = above.getType();
 
             if (type == Material.AIR || type == Material.WATER || type == Material.LAVA) {
@@ -346,11 +362,15 @@ public class LWCBlockListener implements Listener {
             direction = ((PistonBaseMaterial) data).getFacing();
             Block block = event.getBlock().getRelative(direction);
 
-            Protection protection = lwc.findProtection(block.getLocation());
+            // a protected block at the edge of the world cannot be pushed;
+            // the relative block can be null and the lookup would NPE
+            if (block != null) {
+                Protection protection = lwc.findProtection(block.getLocation());
 
-            if (protection != null) {
-                event.setCancelled(true);
-                return;
+                if (protection != null) {
+                    event.setCancelled(true);
+                    return;
+                }
             }
         }
 
@@ -362,6 +382,13 @@ public class LWCBlockListener implements Listener {
         // Check the affected blocks
         for (int i = 0; i < event.getLength() + 2; i++) {
             Block block = piston.getRelative(direction, i);
+
+            // the affected block can be null (a world edge); nothing at that
+            // offset to protect, and the dereference below would NPE
+            if (block == null) {
+                break;
+            }
+
             Protection protection = lwc.findProtection(block.getLocation());
 
             // We don't want that!
