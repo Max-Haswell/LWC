@@ -566,12 +566,67 @@ public abstract class Database {
         try {
             java.security.CodeSource source = org.sqlite.JDBC.class.getProtectionDomain().getCodeSource();
 
-            origin = source == null || source.getLocation() == null ? "unknown" : source.getLocation().getPath();
+            // The code source reports the raw URL path ("file:/C:/Users/%d0%90..."
+            // on a Russian install), and the one line printed to tell an admin
+            // what its own driver is called would print percent escapes instead
+            // of the path. %XX escapes are decoded (a driver's folder is UTF-8
+            // on every platform LWC runs on); the raw string keeps its separators
+            // and its "jar!/class" entry exactly as the old code printed it,
+            // so the entry cut in versionFromJarPath() is unaffected.
+            origin = source == null || source.getLocation() == null ? "unknown"
+                    : decodePath(source.getLocation().getPath());
         } catch (Throwable e) {
             origin = "unknown";
         }
 
         return ServerLanguage.message("startup.database.sqlite.engine", engine, driver, origin);
+    }
+
+    /**
+     * Decode the %XX escapes in a code-source path without touching anything else.
+     * <p/>
+     * A 1.7.10 server can put its own older driver in front of the bundled one:
+     * {@code CodeSource.getLocation()} then reports a jar under a folder whose
+     * name is cyrillic ("C:/Users/Администратор/.../sqlite-jdbc-3.7.2.jar!/..."),
+     * and {@code URL.getPath()} leaves that folder's bytes percent-encoded -
+     * so the one line that is printed to tell an admin what its own driver is
+     * called would print "%d0%90%d0%bc..." instead of the path. The class also
+     * refuses to decode anything on its own, so the escapes are resolved here,
+     * byte by byte, and everything else - including any literal {@code +} in a
+     * folder name and the {@code "jar!/class"} entry - is left as it came.
+     *
+     * @param raw the raw path the code source reported
+     * @return the same string with its percent escapes resolved
+     */
+    private static String decodePath(String raw) {
+        if (raw == null || raw.indexOf('%') < 0) {
+            return raw;
+        }
+
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int i = 0;
+
+        while (i < raw.length()) {
+            char current = raw.charAt(i);
+
+            if (current == '%' && i + 2 < raw.length()
+                    && isHex(raw.charAt(i + 1)) && isHex(raw.charAt(i + 2))) {
+                out.write(Integer.parseInt(raw.substring(i + 1, i + 3), 16));
+                i += 3;
+                continue;
+            }
+
+            // characters that arrived un-encoded are added as their UTF-8 bytes
+            byte[] bytes = String.valueOf(current).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            out.write(bytes, 0, bytes.length);
+            i++;
+        }
+
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static boolean isHex(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
     /**
@@ -594,7 +649,10 @@ public abstract class Database {
                 return null;
             }
 
-            return versionFromJarPath(source.getLocation().getPath());
+            // decoded the same way as the origin line above: the raw code-source
+            // string with its percent escapes resolved, so versionFromJarPath()
+            // sees the path shape it already understands
+            return versionFromJarPath(decodePath(source.getLocation().getPath()));
         } catch (Throwable e) {
             return null;
         }
@@ -602,8 +660,11 @@ public abstract class Database {
 
     /**
      * The version in a jar path, for {@link #versionFromJarName(Class)}.
+     * <p/>
+     * The path is percent-decoded by the caller: what reaches here is the path
+     * the code source reports, with its escapes resolved ("file:/C:/Users/Администратор/...").
      *
-     * @param path the location of the jar, as the code source reports it
+     * @param path the location of the jar as the code source reports it, percent escapes resolved
      * @return the version, or null when the name carries none
      */
     static String versionFromJarPath(String path) {

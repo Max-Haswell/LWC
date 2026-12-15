@@ -91,6 +91,19 @@ public class StartupDiagnosticsTest {
                         "file:/C:/Users/x/Desktop/TEST/libraries/org/xerial/sqlite-jdbc/3.7.2/"
                                 + "sqlite-jdbc-3.7.2.jar!/org/sqlite/JDBC.class"));
 
+        // the shape a Russian-Windows install reports after the escapes are
+        // decoded: the cyrillic directory, forward slashes and the "file:/"
+        // prefix the raw code source carries
+        assertEquals("the decoded Windows jar path was not read", "3.7.2",
+                Database.versionFromJarPath(
+                        "file:/C:/Users/Администратор/Desktop/TEST/libraries/org/xerial/sqlite-jdbc/3.7.2/sqlite-jdbc-3.7.2.jar"));
+
+        // the entry form on the same decoded path: the entry part is cut off
+        // before the version scan, so it cannot be read as the jar name
+        assertEquals("the entry part of a decoded path was read as the jar name", "3.7.2",
+                Database.versionFromJarPath(
+                        "file:/C:/Users/Администратор/Desktop/TEST/libraries/org/xerial/sqlite-jdbc/3.7.2/sqlite-jdbc-3.7.2.jar!/org/sqlite/JDBC.class"));
+
         // the plugin's own name must not be read as a driver version
         assertEquals("the plugin jar name was read as a version", null,
                 Database.versionFromJarPath("file:/opt/mc/plugins/LWC-v4.6.28.jar"));
