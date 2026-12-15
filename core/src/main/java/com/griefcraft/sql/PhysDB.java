@@ -249,13 +249,13 @@ public class PhysDB extends Database {
 
             ResultSet set = statement.executeQuery();
 
-            if (set.next()) {
-                Object object = set.getObject(column);
+            try {
+                if (set.next()) {
+                    return set.getObject(column);
+                }
+            } finally {
                 set.close();
-                return object;
             }
-
-            set.close();
         } catch (Exception e) {
             printException(e);
         }
@@ -371,11 +371,13 @@ public class PhysDB extends Database {
 
             ResultSet set = statement.executeQuery();
 
-            if (set.next()) {
-                count = set.getInt("count");
+            try {
+                if (set.next()) {
+                    count = set.getInt("count");
+                }
+            } finally {
+                set.close();
             }
-
-            set.close();
         } catch (SQLException e) {
             printException(e);
         }
@@ -399,11 +401,13 @@ public class PhysDB extends Database {
 
             ResultSet set = statement.executeQuery();
 
-            if (set.next()) {
-                count = set.getInt("count");
+            try {
+                if (set.next()) {
+                    count = set.getInt("count");
+                }
+            } finally {
+                set.close();
             }
-
-            set.close();
         } catch (SQLException e) {
             printException(e);
         }
@@ -428,11 +432,13 @@ public class PhysDB extends Database {
 
             ResultSet set = statement.executeQuery();
 
-            if (set.next()) {
-                count = set.getInt("count");
+            try {
+                if (set.next()) {
+                    count = set.getInt("count");
+                }
+            } finally {
+                set.close();
             }
-
-            set.close();
         } catch (SQLException e) {
             printException(e);
         }

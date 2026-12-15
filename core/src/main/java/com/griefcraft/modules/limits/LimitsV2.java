@@ -261,7 +261,7 @@ public class LimitsV2 extends JavaModule {
         String playerName;
 
         if (args.length == 0) {
-            if (args.length == 0 && !(sender instanceof Player)) {
+            if (!(sender instanceof Player)) {
                 sender.sendMessage(Colors.Red + "You are not a player!");
                 return;
             }

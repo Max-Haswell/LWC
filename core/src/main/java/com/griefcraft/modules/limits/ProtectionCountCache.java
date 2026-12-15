@@ -148,7 +148,16 @@ public class ProtectionCountCache {
      * @return the cached count, or null if it is not known
      */
     public synchronized Integer get(String owner, int blockId) {
-        return counts.get(key(owner, blockId));
+        String cacheKey = key(owner, blockId);
+        Integer value = counts.get(cacheKey);
+
+        // a read is a use: without this the entry could look idle and be swept
+        // by expireIdle() even while it is being read on every block placed
+        if (value != null) {
+            writtenAt.put(cacheKey, System.currentTimeMillis());
+        }
+
+        return value;
     }
 
     /**

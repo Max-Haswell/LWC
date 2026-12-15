@@ -64,6 +64,13 @@ public class DoubleChestMatcher implements ProtectionFinder.Matcher {
         for (BlockFace face : POSSIBLE_FACES) {
             Block relative = block.getRelative(face);
 
+            // the same guard the wall matcher uses: getRelative() can hand back
+            // null at the edge of a world, and an unchecked dereference would
+            // throw out of the matcher
+            if (relative == null) {
+                continue;
+            }
+
             // we only want chests
             if (baseBlockState.getType() == relative.getType()) {
                 finder.addBlock(relative);

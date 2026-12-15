@@ -58,7 +58,7 @@ public class UUIDFetcher implements Callable<Map<String, UUID>> {
             // The response stream was never closed and the connection never
             // released, so every lookup left its socket open until GC ran.
             try {
-                String body = JSONArray.toJSONString(names.subList(i * 100, Math.min((i + 1) * 100, names.size())));
+                String body = JSONArray.toJSONString(names.subList(i * (int) PROFILES_PER_REQUEST, Math.min((i + 1) * (int) PROFILES_PER_REQUEST, names.size())));
                 writeBody(connection, body);
 
                 Reader reader = new InputStreamReader(connection.getInputStream(), "UTF-8");

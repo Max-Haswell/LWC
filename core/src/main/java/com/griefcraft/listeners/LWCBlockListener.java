@@ -528,6 +528,12 @@ public class LWCBlockListener implements Listener {
             for (BlockFace blockFace : faces) {
                 Block face = block.getRelative(blockFace);
 
+                // the same null guard the matcher uses: a relative block at the
+                // edge of a world can be null
+                if (face == null) {
+                    continue;
+                }
+
                 //They're placing it beside a chest, check if it's already protected
                 if (face.getType() == block.getType()) {
                     if (lwc.findProtection(face.getLocation()) != null) {
