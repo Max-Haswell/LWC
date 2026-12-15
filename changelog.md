@@ -1,3 +1,9 @@
+### 4.6.42
+Аудит завершён: все 153 файла в `core/src/main/java` просмотрены, новые дефекты не найдены.
+
+* **Аудит** (`cache/`, `integration/`, `io/`, `listeners/`, `migration/`, `model/`, `modules/`, `scripting/`, `sql/`, `util/`, `lwc/`): все файлы проверены построчно; интеграции (все 5 currency- и 5 permission-адаптеров), все модули (admin, confirm, create, credits, debug, destroy, entities, fix, flag, free, history, info, limits, modes, modify, owners, pluginsupport, redstone, setup, unlock, doors), все классы событий `scripting/`, миграции, модели, бэкапы и ядро `LWC.java` (`canAccessProtection`, `sendLocale`, `depositItems`, `removeModes`). Новых дефектов не найдено — только ранее исправленные паттерны (null-guard'ы относительных блоков, `finally`-закрытие ResultSet, pagination и т.п.).
+* **Решение** (`modules/limits/LimitsV2.java`, `modules/setup/LimitsSetup.java`): «кандидат (d)» закрыт — ключи игроков оставлены по имени. Секция `players` в `limitsv2.yml` — человекочитаемый и документированный формат, а путь подсчёта уже резолвит имя/UUID в storage-ключи через `UUIDRegistry.storageKeys()` (`LOWER(owner) = LOWER(?)` для обеих записей), поэтому UUID-ключи в конфиге не нужны.
+
 ### 4.6.41
 Аудит — вторая волна: null-относительные блоки в матчерах, дверных модулях и piston-обработчиках.
 
